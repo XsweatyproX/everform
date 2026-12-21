@@ -64,9 +64,9 @@ export const RemindersSheet: React.FC<RemindersSheetProps> = ({ open, onClose })
       return;
     }
     const ok = await dispatchLocalNotification(
-      'Everform check-in',
+      'Habimora check-in',
       'Take a calm moment to review today’s habits and wellness routines.',
-      'everform_test_reminder'
+      'habimora_test_reminder'
     );
     showToast(ok ? 'Test reminder sent.' : 'Could not display notification on this device.');
   };
@@ -92,7 +92,7 @@ export const RemindersSheet: React.FC<RemindersSheetProps> = ({ open, onClose })
         <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5 flex gap-2.5 text-[12px] text-[var(--ef-ink-secondary)]">
           <Info className="w-4 h-4 text-[var(--ef-coral)] shrink-0 mt-0.5" />
           <p>
-            Web reminders use Service Worker notifications while Everform is open or active. For closed-app OS alarms, export <strong>.ics calendar alerts</strong> on any medication schedule or use native iOS/Android notifications.
+            Web reminders use Service Worker notifications while Habimora is open or active. For closed-app OS alarms, export <strong>.ics calendar alerts</strong> on any medication schedule or use native iOS/Android notifications.
           </p>
         </div>
 

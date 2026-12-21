@@ -1,5 +1,5 @@
 /**
- * Everform portable AI contracts & factual local fallback formatter.
+ * Habimora portable AI contracts & factual local fallback formatter.
  * Note: Never produces fake AI commentary — offline fallback reports strictly computed statistics.
  */
 

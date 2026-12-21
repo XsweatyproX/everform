@@ -6,10 +6,10 @@ interface LogoProps {
 }
 
 /**
- * Original Everform mark: an abstract continuous unfolding 'E' ring symbolizing
+ * Original Habimora mark: an abstract continuous unfolding 'E' ring symbolizing
  * steady daily formation, repetition, and calm progress.
  */
-export const EverformMark: React.FC<LogoProps> = ({ size = 28, className = '' }) => (
+export const HabimoraMark: React.FC<LogoProps> = ({ size = 28, className = '' }) => (
   <svg
     width={size}
     height={size}
@@ -38,11 +38,11 @@ export const EverformMark: React.FC<LogoProps> = ({ size = 28, className = '' })
   </svg>
 );
 
-export const EverformWordmark: React.FC<{ compact?: boolean }> = ({ compact = false }) => (
+export const HabimoraWordmark: React.FC<{ compact?: boolean }> = ({ compact = false }) => (
   <span className="inline-flex items-center gap-2 select-none whitespace-nowrap shrink-0">
-    <EverformMark size={compact ? 22 : 26} className="text-[var(--ef-ink)]" />
+    <HabimoraMark size={compact ? 22 : 26} className="text-[var(--ef-ink)]" />
     <span className={`font-editorial font-semibold tracking-tight text-[var(--ef-ink)] ${compact ? 'text-[19px]' : 'text-[22px]'}`}>
-      everform
+      habimora
     </span>
   </span>
 );

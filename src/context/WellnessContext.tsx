@@ -22,7 +22,7 @@ import {
   sanitizeText,
   timeToMinutes,
   type EverydayEssential,
-  type EverformWidgetSnapshot,
+  type HabimoraWidgetSnapshot,
   type GuidedActivity,
   type NormalizedAppError,
   type SleepDataSource,
@@ -57,7 +57,7 @@ import { useApp } from './AppContext';
 import { useFeatures } from './FeaturesContext';
 import { useHealth } from './HealthContext';
 
-const wKey = (uid: string, name: string) => `everform_${uid}_${name}`;
+const wKey = (uid: string, name: string) => `habimora_${uid}_${name}`;
 
 type WellnessSyncOp =
   | { opId: string; type: 'save_profile'; profile: WellnessProfile }
@@ -82,7 +82,7 @@ interface WellnessContextValue {
   todaySleep: SleepLog | null;
   weeklySleep: ReturnType<typeof calculateSleepConsistency>;
   activityCapabilities: ActivitySensorCapabilities;
-  widgetSnapshot: EverformWidgetSnapshot;
+  widgetSnapshot: HabimoraWidgetSnapshot;
   notificationHistory: NotificationHistoryItem[];
   pendingWellnessSync: number;
   completedActivityIdsToday: string[];
@@ -373,7 +373,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             await sendOnce(
               `ef_hab_${h.id}_${dateKey}_${h.reminderTime}`,
               'Habits',
-              `Everform · ${h.name}`,
+              `Habimora · ${h.name}`,
               `Scheduled habit reminder for ${h.reminderTime}.`
             );
           }
@@ -392,7 +392,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             await sendOnce(
               `ef_water_${dateKey}_${bucket}`,
               'Hydration',
-              'Everform · Hydration check',
+              'Habimora · Hydration check',
               'Take a moment for a glass of water.'
             );
           }
@@ -405,7 +405,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await sendOnce(
           `ef_move_${dateKey}_${moveTime}`,
           'Exercise',
-          'Everform · Movement break',
+          'Habimora · Movement break',
           'Take 3–5 minutes to stretch, walk, or reset your posture.'
         );
       }
@@ -415,7 +415,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await sendOnce(
           `ef_hygiene_${dateKey}`,
           'Hygiene',
-          'Everform · Evening hygiene',
+          'Habimora · Evening hygiene',
           'A quick evening reset: dental care, wash, and fresh prep for tomorrow.'
         );
       }
@@ -426,7 +426,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await sendOnce(
           `ef_sleep_${dateKey}_${bedTime}`,
           'Sleep',
-          'Everform · Bedtime routine',
+          'Habimora · Bedtime routine',
           'Time to dim screens and begin your evening wind-down.'
         );
       }
@@ -436,7 +436,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await sendOnce(
           `ef_review_${dateKey}_${reminderSettings.dailyReviewTime}`,
           'Routines',
-          'Everform · Daily check-in',
+          'Habimora · Daily check-in',
           'Take a quiet moment to review today’s habits and set tomorrow’s focus.'
         );
       }
@@ -446,7 +446,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await sendOnce(
           `ef_weekly_review_${dateKey}`,
           'Routines',
-          'Everform · Weekly reflection',
+          'Habimora · Weekly reflection',
           'Review your 7-day consistency trends and adjust next week’s plan.'
         );
       }
@@ -500,7 +500,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const weekStartsOn = profile?.weekStartsOn ?? 1;
-  const widgetSnapshot = useMemo<EverformWidgetSnapshot>(() => {
+  const widgetSnapshot = useMemo<HabimoraWidgetSnapshot>(() => {
     const progress = calculateDailyProgress(habits, entries, todayKey, weekStartsOn);
     const streak = calculateOverallDailyStreak(habits, entries, todayKey, weekStartsOn);
     const todayHabits = habits
@@ -544,8 +544,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Persist privacy-safe snapshot for native WebView/App Group/SharedPreferences bridges
   useEffect(() => {
     if (!user) return;
-    writeJson('everform_widget_snapshot', widgetSnapshot);
-    (window as unknown as { __EVERFORM_WIDGET_SNAPSHOT__?: EverformWidgetSnapshot }).__EVERFORM_WIDGET_SNAPSHOT__ =
+    writeJson('habimora_widget_snapshot', widgetSnapshot);
+    (window as unknown as { __EVERFORM_WIDGET_SNAPSHOT__?: HabimoraWidgetSnapshot }).__EVERFORM_WIDGET_SNAPSHOT__ =
       widgetSnapshot;
   }, [user, widgetSnapshot]);
 

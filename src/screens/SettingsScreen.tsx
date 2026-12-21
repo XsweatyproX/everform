@@ -133,7 +133,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `everform-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `habimora-export-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     void recordExportAudit();
@@ -263,7 +263,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <div className="min-w-0">
                 <p className="text-sm font-semibold">Subscription</p>
                 <p className="text-xs text-[var(--ef-ink-secondary)] truncate">
-                  {SUBSCRIPTION_PLANS.find((p) => p.id === (subscription?.planId ?? 'free'))?.name ?? 'Everform Free'}
+                  {SUBSCRIPTION_PLANS.find((p) => p.id === (subscription?.planId ?? 'free'))?.name ?? 'Habimora Free'}
                   {subscription?.cancelAtPeriodEnd ? ' · Canceling' : ''}
                 </p>
               </div>
@@ -334,7 +334,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <h2 className="font-editorial text-xl font-semibold">AI & privacy</h2>
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-sm font-medium">Everform AI coaching</div>
+              <div className="text-sm font-medium">Habimora AI coaching</div>
               <div className="text-xs text-[var(--ef-ink-secondary)]">Generate reviews from real statistics</div>
             </div>
             <button
@@ -612,7 +612,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             onClick={() => setConfirmDeleteAccount(true)}
             className="tap-press w-full min-h-[46px] rounded-full text-xs text-[#B53D30] dark:text-[#EB8C80] font-medium"
           >
-            Delete all my Everform data
+            Delete all my Habimora data
           </button>
         </section>
 
@@ -662,7 +662,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
       {confirmDeleteAccount && (
         <ConfirmDialog
-          title="Delete all Everform data?"
+          title="Delete all Habimora data?"
           description="This permanently deletes your profile, habits, health schedules, dose history, audit logs, journals, and saved AI reviews from Firestore and signs you out."
           confirmLabel="Delete everything"
           destructive

@@ -1,4 +1,4 @@
-# Everform Security Specification (Phase 0 TDD)
+# Habimora Security Specification (Phase 0 TDD)
 
 ## 1. Data Invariants
 1. **Strict Ownership Isolation**: Every document lives under `/users/{userId}` and can only be read, listed, created, updated, or deleted when `request.auth != null && request.auth.uid == userId`.

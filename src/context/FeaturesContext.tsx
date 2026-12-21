@@ -65,7 +65,7 @@ import { readJson, writeJson } from '../services/webStorage';
 import { useActionGuard } from '../hooks/useActionGuard';
 import { useApp } from './AppContext';
 
-const key = (uid: string, name: string) => `everform_${uid}_${name}`;
+const key = (uid: string, name: string) => `habimora_${uid}_${name}`;
 
 const VALID_SPACE_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -719,7 +719,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSubscription(next);
         writeJson(key(user.uid, 'subscription'), next);
         queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'save_subscription', subscription: next });
-        showToast(planId === 'free' ? 'Switched to Everform Free.' : `Activated ${plan.name} (preview mode).`);
+        showToast(planId === 'free' ? 'Switched to Habimora Free.' : `Activated ${plan.name} (preview mode).`);
       });
     },
     [queueFeatureOp, runGuarded, showToast, user]
@@ -793,7 +793,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       await runGuarded('public_profile_save', async () => {
         const next: PublicProfile = {
           userId: user.uid,
-          displayName: sanitizeText(input.displayName, 60) || 'Everform Member',
+          displayName: sanitizeText(input.displayName, 60) || 'Habimora Member',
           bio: sanitizeText(input.bio, 160),
           sharedHabits: input.sharedHabits.slice(0, 10).map((s) => sanitizeText(s, 60)).filter(Boolean),
           goals: input.goals.slice(0, 8).map((g) => sanitizeText(g, 40)).filter(Boolean),
@@ -845,7 +845,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const req: ConnectionRequest = {
           id: generateSafeId('con'),
           fromUserId: user.uid,
-          fromDisplayName: sanitizeText(myPublicProfile?.displayName || profile?.displayName || 'Everform Member', 60),
+          fromDisplayName: sanitizeText(myPublicProfile?.displayName || profile?.displayName || 'Habimora Member', 60),
           toUserId: targetUserId,
           status: 'pending',
           createdAt: now,
@@ -1061,7 +1061,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           id: generateSafeId('msg'),
           groupId,
           senderId: user.uid,
-          senderName: sanitizeText(myPublicProfile?.displayName || profile?.displayName || 'Everform Member', 60),
+          senderName: sanitizeText(myPublicProfile?.displayName || profile?.displayName || 'Habimora Member', 60),
           content: clean,
           createdAt: new Date().toISOString(),
         };

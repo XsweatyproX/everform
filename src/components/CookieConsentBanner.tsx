@@ -202,7 +202,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
         <div className="flex items-start gap-2.5">
           <Cookie className="w-4 h-4 text-[var(--ef-coral)] shrink-0 mt-0.5" aria-hidden="true" />
           <p className="text-[12px] text-[var(--ef-ink-secondary)] leading-relaxed">
-            Everform uses essential auth and offline storage. Optional analytics runs only with your consent.{' '}
+            Habimora uses essential auth and offline storage. Optional analytics runs only with your consent.{' '}
             <button
               type="button"
               onClick={() => onOpenLegalDoc('cookies')}

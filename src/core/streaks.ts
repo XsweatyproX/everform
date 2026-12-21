@@ -1,5 +1,5 @@
 /**
- * Everform streak & consistency engine.
+ * Habimora streak & consistency engine.
  * Pure, tested business logic handling daily streaks, weekly targets, rest days,
  * streak protection, paused habits, and historical corrections without fabricating completions.
  */

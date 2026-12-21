@@ -1,5 +1,5 @@
 /**
- * Optional Zero-Knowledge Client-Side Encryption for sensitive Everform Health fields.
+ * Optional Zero-Knowledge Client-Side Encryption for sensitive Habimora Health fields.
  *
  * Uses the browser's built-in Web Crypto API:
  *   - PBKDF2 (SHA-256, 210,000 iterations, 16-byte random salt) for passphrase key derivation
@@ -16,7 +16,7 @@
 
 const ENC_PREFIX = 'enc:v1:';
 const PBKDF2_ITERATIONS = 210_000;
-const VERIFIER_PLAINTEXT = 'everform-health-vault-v1-ok';
+const VERIFIER_PLAINTEXT = 'habimora-health-vault-v1-ok';
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';

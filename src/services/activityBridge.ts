@@ -94,7 +94,7 @@ export async function requestNativeStepSync(): Promise<
     return {
       ok: false,
       reason: 'unsupported',
-      message: 'Automatic HealthKit / Health Connect sync requires the native iOS or Android Everform app.',
+      message: 'Automatic HealthKit / Health Connect sync requires the native iOS or Android Habimora app.',
     };
   }
 

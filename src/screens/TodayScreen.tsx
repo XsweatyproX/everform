@@ -26,7 +26,7 @@ import { useHealth } from '../context/HealthContext';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { trackEvent } from '../services/analytics';
 import { ErrorCard } from '../components/ErrorCard';
-import { EverformWordmark } from '../components/EverformLogo';
+import { HabimoraWordmark } from '../components/HabimoraLogo';
 import { HabitCard } from '../components/HabitCard';
 import { HabitDetailSheet } from '../components/HabitDetailSheet';
 import { HabitEditorSheet } from '../components/HabitEditorSheet';
@@ -182,7 +182,7 @@ export const TodayScreen: React.FC<{
     const hour = Number.isFinite(parsedHour) ? parsedHour : 9;
     const prefix = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     const first = (profile?.displayName ?? '').trim().split(/\s+/)[0];
-    return first && first.toLowerCase() !== 'everform' ? `${prefix}, ${first}` : prefix;
+    return first && first.toLowerCase() !== 'habimora' ? `${prefix}, ${first}` : prefix;
   }, [currentTimeHHMM, profile?.displayName]);
 
   return (
@@ -190,7 +190,7 @@ export const TodayScreen: React.FC<{
       {/* Compact Header */}
       <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/95 backdrop-blur-md pt-safe border-b border-[var(--ef-border)]/40">
         <div className="max-w-md lg:max-w-5xl mx-auto px-4 sm:px-5 h-[46px] flex items-center justify-between gap-2">
-          <EverformWordmark compact />
+          <HabimoraWordmark compact />
 
           <div className="flex items-center gap-1.5 shrink-0">
             {(!isOnline || pendingOpsCount > 0) && (
@@ -498,7 +498,7 @@ export const TodayScreen: React.FC<{
               onClick={onOpenCoach}
               className="tap-press w-full min-h-[44px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-sm font-medium text-[var(--ef-ink)]"
             >
-              Open Everform AI review
+              Open Habimora AI review
             </button>
           </div>
         </aside>

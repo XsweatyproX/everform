@@ -131,7 +131,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
               Manage cookie preferences
             </button>
           ) : (
-            <span className="text-[11px] text-[var(--ef-ink-muted)]">Everform Legal Archive</span>
+            <span className="text-[11px] text-[var(--ef-ink-muted)]">Habimora Legal Archive</span>
           )}
           <button
             type="button"

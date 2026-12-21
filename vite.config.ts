@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Everform — Habit Tracker',
-          short_name: 'Everform',
+          name: 'Habimora — Habit Tracker',
+          short_name: 'Habimora',
           description: 'Build better, every day. Calm, offline-first personal growth and habit tracking.',
           theme_color: '#11120F',
           background_color: '#11120F',

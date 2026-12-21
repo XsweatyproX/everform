@@ -1,8 +1,8 @@
-# Everform — Phase 1 (Web / PWA + Portable Core)
+# Habimora — Phase 1 (Web / PWA + Portable Core)
 
 **Tagline:** Build better, every day.
 
-This repository implements **Everform Phase 1** as a mobile-first Progressive Web App backed by **Firebase Firestore + Authentication** and a server-side **Express + Gemini AI** backend, while isolating 100% of business logic so it can be reused directly inside a future **React Native / Expo** iOS and Android app.
+This repository implements **Habimora Phase 1** as a mobile-first Progressive Web App backed by **Firebase Firestore + Authentication** and a server-side **Express + Gemini AI** backend, while isolating 100% of business logic so it can be reused directly inside a future **React Native / Expo** iOS and Android app.
 
 ## Architecture & Portability
 
@@ -42,7 +42,7 @@ firestore.rules   # Strict per-user Zero-Trust Firestore security rules (linted 
 - `src/services/webStorage.ts` → `AsyncStorage` / `react-native-mmkv` + `expo-secure-store`.
 - Local notifications via `expo-notifications`, native haptics via `expo-haptics`.
 - Sign in with Apple + native Google Sign-In + Email/Password (enable providers in Firebase Console).
-- Native subscriptions via RevenueCat (`Everform Free` / `Everform Pro`).
+- Native subscriptions via RevenueCat (`Habimora Free` / `Habimora Pro`).
 
 ## Running locally
 1. `npm install`

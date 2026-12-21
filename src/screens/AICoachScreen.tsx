@@ -10,7 +10,7 @@ import { useApp } from '../context/AppContext';
 import { useHealth } from '../context/HealthContext';
 import { requestAIChat, requestAIReview } from '../services/aiClient';
 import { ErrorCard } from '../components/ErrorCard';
-import { EverformMark } from '../components/EverformLogo';
+import { HabimoraMark } from '../components/HabimoraLogo';
 
 const QUICK_QUESTIONS = [
   'Which habit am I struggling with most?',
@@ -66,7 +66,7 @@ export const AICoachScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpen
   const handleGenerateReview = async (kind: 'daily' | 'weekly' | 'monthly') => {
     if (!aiEnabled || reviewLockRef.current) return;
     if (!isOnline) {
-      setReviewError('Everform AI requires an internet connection. Your local stats summary is shown above.');
+      setReviewError('Habimora AI requires an internet connection. Your local stats summary is shown above.');
       return;
     }
     reviewLockRef.current = true;
@@ -107,7 +107,7 @@ export const AICoachScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpen
     const text = (promptText ?? input).trim();
     if (!text || !aiEnabled || sending || sendLockRef.current) return;
     if (!isOnline) {
-      setChatError('Offline mode — Everform AI needs a connection to reply.');
+      setChatError('Offline mode — Habimora AI needs a connection to reply.');
       return;
     }
 
@@ -221,8 +221,8 @@ export const AICoachScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpen
       <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/92 backdrop-blur-md pt-safe">
         <div className="max-w-md lg:max-w-4xl mx-auto px-5 h-[56px] flex items-center justify-between">
           <span className="inline-flex items-center gap-2">
-            <EverformMark size={22} className="text-[var(--ef-coral)]" />
-            <h1 className="font-editorial text-[26px] font-semibold tracking-tight">Everform AI</h1>
+            <HabimoraMark size={22} className="text-[var(--ef-coral)]" />
+            <h1 className="font-editorial text-[26px] font-semibold tracking-tight">Habimora AI</h1>
           </span>
           <button
             type="button"
@@ -377,7 +377,7 @@ export const AICoachScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpen
               {allowHealthAI
                 ? ' Aggregate health adherence counts are shared (changeable in Settings).'
                 : ' Health stats sharing is off by default.'}{' '}
-              Everform AI offers general wellness ideas only — never medical diagnoses or advice.
+              Habimora AI offers general wellness ideas only — never medical diagnoses or advice.
             </p>
           </section>
         )}

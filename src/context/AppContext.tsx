@@ -101,7 +101,7 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-const cacheKey = (uid: string, name: string) => `everform_${uid}_${name}`;
+const cacheKey = (uid: string, name: string) => `habimora_${uid}_${name}`;
 
 function defaultProfile(user: User): UserProfile {
   const now = new Date().toISOString();
@@ -111,7 +111,7 @@ function defaultProfile(user: User): UserProfile {
       : '';
   return {
     userId: user.uid,
-    displayName: sanitizeText(user.displayName || emailHandle || 'Everform User', LIMITS.DISPLAY_NAME_MAX),
+    displayName: sanitizeText(user.displayName || emailHandle || 'Habimora User', LIMITS.DISPLAY_NAME_MAX),
     avatarUrl: user.photoURL && /^https:\/\//.test(user.photoURL) && user.photoURL.length <= 500 ? user.photoURL : null,
     timezone: getDeviceTimeZone(),
     weekStartsOn: 1,
@@ -995,7 +995,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return JSON.stringify(
       {
         exportedAt: new Date().toISOString(),
-        app: 'Everform',
+        app: 'Habimora',
         profile,
         habits,
         entries,
@@ -1047,7 +1047,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ];
       for (const k of keys) webStorage.removeItem(cacheKey(uid, k));
       try {
-        const prefix = `everform_${uid}_`;
+        const prefix = `habimora_${uid}_`;
         for (const storageKey of Object.keys(window.localStorage)) {
           if (storageKey.startsWith(prefix)) {
             window.localStorage.removeItem(storageKey);
@@ -1056,9 +1056,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } catch {
         // Ignore storage enumeration errors in restricted contexts
       }
-      webStorage.removeItem(`everform_fired_health_rem_${uid}`);
-      webStorage.removeItem(`everform_notif_history_${uid}`);
-      webStorage.removeItem('everform_widget_snapshot');
+      webStorage.removeItem(`habimora_fired_health_rem_${uid}`);
+      webStorage.removeItem(`habimora_notif_history_${uid}`);
+      webStorage.removeItem('habimora_widget_snapshot');
       await signOut(auth);
     });
   }, [showToast, user]);

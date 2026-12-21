@@ -1,5 +1,5 @@
 /**
- * Everform portable Daily Life, Wellness & Personal Activity domain engine.
+ * Habimora portable Daily Life, Wellness & Personal Activity domain engine.
  * Zero React, DOM, or browser dependencies — safe to reuse verbatim in React Native / Expo.
  *
  * Covers:
@@ -1027,7 +1027,7 @@ export function inferHabitPeriod(habit: Habit): DailyPeriod {
 
 /* ---------- 8. Shared Native Widget Snapshot Contract ---------- */
 
-export interface EverformWidgetSnapshot {
+export interface HabimoraWidgetSnapshot {
   schemaVersion: 1;
   generatedAt: string;
   dateKey: string;
@@ -1084,7 +1084,7 @@ export function buildWidgetSnapshot(params: {
   todayHealthSlots: ScheduledDoseSlot[];
   preferredBedtime: string;
   windDownDone: boolean;
-}): EverformWidgetSnapshot {
+}): HabimoraWidgetSnapshot {
   const pendingSlots = params.todayHealthSlots.filter(
     (s) => s.state === 'due' || s.state === 'upcoming'
   );
@@ -1109,32 +1109,32 @@ export function buildWidgetSnapshot(params: {
       id: h.id,
       name: h.name,
       completed: h.completed,
-      deepLink: `everform://today?habit=${encodeURIComponent(h.id)}`,
+      deepLink: `habimora://today?habit=${encodeURIComponent(h.id)}`,
     })),
     water: {
       loggedMl: params.waterMl,
       goalMl: params.waterGoalMl,
       pct: Math.min(100, Math.round((params.waterMl / Math.max(250, params.waterGoalMl)) * 100)),
-      deepLink: 'everform://health?tab=hydration',
+      deepLink: 'habimora://health?tab=hydration',
     },
     steps: {
       count: params.stepsCount,
       goal: params.stepsGoal,
       source: params.stepsSource,
       pct: Math.min(100, Math.round((params.stepsCount / Math.max(500, params.stepsGoal)) * 100)),
-      deepLink: 'everform://health?tab=activity',
+      deepLink: 'habimora://health?tab=activity',
     },
     medication: {
       hasUpcomingOrDue: pendingSlots.length > 0,
       status: hasDue ? 'due' : pendingSlots.length > 0 ? 'upcoming' : allHealthDone ? 'done' : 'none',
       nextTimeLabel: nextSlot?.scheduledTime === 'as_needed' ? 'As needed' : nextSlot?.scheduledTime ?? null,
       countPending: pendingSlots.length,
-      deepLink: 'everform://health?tab=meds',
+      deepLink: 'habimora://health?tab=meds',
     },
     sleep: {
       targetBedtime: params.preferredBedtime,
       windDownDone: params.windDownDone,
-      deepLink: 'everform://health?tab=sleep',
+      deepLink: 'habimora://health?tab=sleep',
     },
   };
 }

@@ -1,5 +1,5 @@
 /**
- * Everform scheduling engine.
+ * Habimora scheduling engine.
  * Evaluates whether a habit is scheduled on any calendar date and resolves weekly targets.
  */
 

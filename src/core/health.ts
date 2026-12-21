@@ -1,5 +1,5 @@
 /**
- * Everform portable Health & Wellness domain engine.
+ * Habimora portable Health & Wellness domain engine.
  * Zero React, DOM, or browser dependencies — safe to reuse verbatim in React Native / Expo.
  *
  * Includes:
@@ -497,7 +497,7 @@ export function buildHealthCalendarIcs(item: HealthItem): string {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Everform//Health Schedule//EN',
+    'PRODID:-//Habimora//Health Schedule//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
   ];
@@ -505,7 +505,7 @@ export function buildHealthCalendarIcs(item: HealthItem): string {
   const label = item.kind === 'medication' ? 'Medication reminder' : 'Supplement reminder';
   for (const time of times) {
     const [hh, mm] = time.split(':');
-    const uid = `${item.id}-${hh}${mm}@everform.app`;
+    const uid = `${item.id}-${hh}${mm}@habimora.app`;
     lines.push(
       'BEGIN:VEVENT',
       `UID:${uid}`,
@@ -513,11 +513,11 @@ export function buildHealthCalendarIcs(item: HealthItem): string {
       `DTSTART:${compactDate}T${hh}${mm}00`,
       `DURATION:PT5M`,
       `RRULE:${rrule}`,
-      `SUMMARY:${esc(`Everform: ${label}`)}`,
-      `DESCRIPTION:${esc('Open Everform to view details privately and log your dose.')}`,
+      `SUMMARY:${esc(`Habimora: ${label}`)}`,
+      `DESCRIPTION:${esc('Open Habimora to view details privately and log your dose.')}`,
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
-      `DESCRIPTION:${esc(`Everform ${label}`)}`,
+      `DESCRIPTION:${esc(`Habimora ${label}`)}`,
       'TRIGGER:PT0M',
       'END:VALARM',
       'END:VEVENT'
@@ -566,7 +566,7 @@ export function getNativeNotificationSchedules(items: HealthItem[]) {
         return {
           id: `${item.id}_${formatSlotKey(time)}`,
           title: item.kind === 'medication' ? 'Medication reminder' : 'Supplement reminder',
-          body: 'Open Everform to view your schedule privately and log this dose.',
+          body: 'Open Habimora to view your schedule privately and log this dose.',
           hour,
           minute,
           scheduleType: item.scheduleType,

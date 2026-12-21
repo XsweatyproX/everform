@@ -71,7 +71,7 @@ export function sanitizeAnalyticsProps(
 export function getPseudoSessionId(): string {
   if (typeof window === 'undefined') return 'ssr';
   try {
-    const key = 'everform_analytics_sid';
+    const key = 'habimora_analytics_sid';
     let sid = window.sessionStorage.getItem(key);
     if (!sid) {
       sid = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;

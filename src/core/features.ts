@@ -1,5 +1,5 @@
 /**
- * Everform extended domain types & pure helpers for:
+ * Habimora extended domain types & pure helpers for:
  * - My Spaces (private physical belongings location tracker)
  * - Guided Routines & Steps
  * - Goals & Milestones
@@ -240,7 +240,7 @@ export interface SubscriptionPlanConfig {
 export const SUBSCRIPTION_PLANS: SubscriptionPlanConfig[] = [
   {
     id: 'free',
-    name: 'Everform Free',
+    name: 'Habimora Free',
     priceAmount: 0,
     intervalLabel: 'Free forever',
     description: 'Calm, dependable daily habit tracking.',
@@ -254,7 +254,7 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlanConfig[] = [
   },
   {
     id: 'pro_monthly',
-    name: 'Everform Pro Monthly',
+    name: 'Habimora Pro Monthly',
     priceAmount: 3.99,
     intervalLabel: 'per month',
     description: 'Full coaching, unlimited organization, and deep analytics.',
@@ -268,12 +268,12 @@ export const SUBSCRIPTION_PLANS: SubscriptionPlanConfig[] = [
   },
   {
     id: 'pro_yearly',
-    name: 'Everform Pro Yearly',
+    name: 'Habimora Pro Yearly',
     priceAmount: 24.99,
     intervalLabel: 'per year',
     description: 'Best value — save 48% over monthly billing.',
     features: [
-      'Everything in Everform Pro Monthly',
+      'Everything in Habimora Pro Monthly',
       'Equivalent to ~$2.08 per month',
       'Priority access to new native iOS & Android features',
     ],

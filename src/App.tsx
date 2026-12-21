@@ -22,7 +22,7 @@ function parseLegalParam(): LegalDocId | null {
   return null;
 }
 
-function EverformShell() {
+function HabimoraShell() {
   const { authReady, user, profile, toast, dismissToast } = useApp();
   const [legalDoc, setLegalDoc] = useState<LegalDocId | null>(() => parseLegalParam());
   const [cookiePrefsOpen, setCookiePrefsOpen] = useState(false);
@@ -146,7 +146,7 @@ export default function App() {
     <ErrorBoundary>
       <ThemeProvider>
         <AppProvider>
-          <EverformShell />
+          <HabimoraShell />
         </AppProvider>
       </ThemeProvider>
     </ErrorBoundary>

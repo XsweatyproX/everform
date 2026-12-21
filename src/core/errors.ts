@@ -49,7 +49,7 @@ export function normalizeAppError(
     return {
       title: 'Pop-up was blocked',
       message: 'Your browser prevented the sign-in window from opening.',
-      nextAction: 'Allow pop-ups for Everform in browser settings and try again.',
+      nextAction: 'Allow pop-ups for Habimora in browser settings and try again.',
       retryable: true,
       code: 'auth_popup_blocked',
     };
@@ -108,7 +108,7 @@ export function normalizeAppError(
   if (lower.includes('413') || lower.includes('too large') || lower.includes('8 mb') || lower.includes('compressed')) {
     return {
       title: 'File or input is too large',
-      message: 'The submitted image or data exceeds Everform’s safe size limit.',
+      message: 'The submitted image or data exceeds Habimora’s safe size limit.',
       nextAction: 'Choose a smaller image (JPEG, PNG, or WebP) or shorten your entry.',
       retryable: false,
       code: 'payload_too_large',

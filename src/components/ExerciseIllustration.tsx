@@ -2,7 +2,7 @@ import React from 'react';
 import type { PoseIllustrationKey } from '../core';
 
 /**
- * Clean, offline-safe editorial line-art illustrations for Everform guided exercises.
+ * Clean, offline-safe editorial line-art illustrations for Habimora guided exercises.
  * Adapts automatically to light and dark themes using CSS variables (--ef-ink / --ef-coral).
  */
 export const ExerciseIllustration: React.FC<{ pose: PoseIllustrationKey; className?: string }> = ({

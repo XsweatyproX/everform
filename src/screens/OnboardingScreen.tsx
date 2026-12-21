@@ -19,7 +19,7 @@ import { writeJson } from '../services/webStorage';
 import { saveWellnessProfile } from '../services/wellnessRepo';
 import { HabitIcon } from '../components/AppIcons';
 import { ErrorCard } from '../components/ErrorCard';
-import { EverformMark, EverformWordmark } from '../components/EverformLogo';
+import { HabimoraMark, HabimoraWordmark } from '../components/HabimoraLogo';
 
 type Step = 'welcome' | 'goals' | 'routine' | 'habits' | 'ready';
 
@@ -151,7 +151,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           dailyWaterGoalMl: g.suggestedWaterMl,
           updatedAt: new Date().toISOString(),
         };
-        writeJson(`everform_${user.uid}_wellness_profile`, wp);
+        writeJson(`habimora_${user.uid}_wellness_profile`, wp);
         if (navigator.onLine) {
           await saveWellnessProfile(wp).catch(() => {
             // WellnessProvider will reconcile from cache when mounted
@@ -185,7 +185,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     return (
       <div className="min-h-[100dvh] bg-[var(--ef-canvas)] text-[var(--ef-ink)] flex flex-col justify-between px-5 sm:px-6 pt-safe pb-safe">
         <div className="max-w-md mx-auto w-full pt-3 sm:pt-4 flex items-center justify-between gap-2">
-          <EverformWordmark />
+          <HabimoraWordmark />
           {onOpenCookiePrefs && (
             <button
               type="button"
@@ -201,7 +201,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
         <main className="max-w-md mx-auto w-full my-auto py-3 sm:py-8 space-y-4 sm:space-y-6">
           <div className="space-y-2 sm:space-y-3.5">
             <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-[15px] sm:rounded-[18px] border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center">
-              <EverformMark size={28} className="text-[var(--ef-ink)] sm:scale-110" />
+              <HabimoraMark size={28} className="text-[var(--ef-ink)] sm:scale-110" />
             </div>
             <h1 className="font-editorial text-[30px] sm:text-[40px] leading-[1.06] font-semibold tracking-tight text-[var(--ef-ink)]">
               Build better, every day.
@@ -378,7 +378,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                   Choose your focus
                 </h1>
                 <p className="text-sm text-[var(--ef-ink-secondary)]">
-                  Pick up to a few areas—Everform uses this to suggest starter habits you can edit or skip anytime.
+                  Pick up to a few areas—Habimora uses this to suggest starter habits you can edit or skip anytime.
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
@@ -601,7 +601,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           <div className="flex-1 flex flex-col justify-between gap-6">
             <div className="space-y-5 my-auto">
               <div className="space-y-2">
-                <EverformMark size={36} className="text-[var(--ef-coral)]" />
+                <HabimoraMark size={36} className="text-[var(--ef-coral)]" />
                 <h1 className="font-editorial text-[36px] leading-tight font-semibold">
                   Ready to begin
                 </h1>

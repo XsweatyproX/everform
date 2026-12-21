@@ -383,7 +383,7 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
           </label>
 
           <p className="text-[11px] text-[var(--ef-ink-muted)] leading-relaxed">
-            Everform never recommends dosages or tells you to start, stop, or change medication. Always follow your healthcare professional or official product instructions.
+            Habimora never recommends dosages or tells you to start, stop, or change medication. Always follow your healthcare professional or official product instructions.
           </p>
 
           {lockedEncrypted && (

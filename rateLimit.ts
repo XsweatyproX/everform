@@ -1,5 +1,5 @@
 /**
- * Rate-limiting store for Everform's Express backend.
+ * Rate-limiting store for Habimora's Express backend.
  *
  * Current mode (single-server closed beta):
  *   Operates out of the box with NO Upstash credentials required using a

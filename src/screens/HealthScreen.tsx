@@ -669,7 +669,7 @@ export const HealthScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpenS
         )}
 
         <p className="text-[11px] text-[var(--ef-ink-muted)] leading-relaxed pt-1">
-          Everform supports personal organization only and does not provide medical advice, diagnoses, or dosage recommendations. Follow your healthcare professional or official product labels.
+          Habimora supports personal organization only and does not provide medical advice, diagnoses, or dosage recommendations. Follow your healthcare professional or official product labels.
         </p>
       </main>
 

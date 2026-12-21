@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { createActionLock } from '../core';
 
 /**
- * React hook wrapping Everform's portable single-flight ActionLock.
+ * React hook wrapping Habimora's portable single-flight ActionLock.
  * Prevents double-clicks, duplicate habit logs, duplicate subscriptions,
  * duplicate messages, and overlapping AI requests while exposing pending state.
  */

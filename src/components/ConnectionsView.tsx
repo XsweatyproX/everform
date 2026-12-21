@@ -101,7 +101,7 @@ export const ConnectionsView: React.FC = () => {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     await saveMyPublicProfile({
-      displayName: displayName.trim() || profile?.displayName || 'Everform Member',
+      displayName: displayName.trim() || profile?.displayName || 'Habimora Member',
       bio: bio.trim(),
       sharedHabits: selectedHabits,
       goals: (profile?.goals ?? []).slice(0, 8),

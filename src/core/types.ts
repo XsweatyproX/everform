@@ -1,5 +1,5 @@
 /**
- * Everform portable domain types.
+ * Habimora portable domain types.
  * Zero React, DOM, or browser dependencies — safe to reuse verbatim in React Native / Expo.
  */
 

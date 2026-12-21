@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { readCookieConsent } from '../services/consent';
 import { readJson, webStorage, writeJson } from '../services/webStorage';
 
-const draftKey = (uid: string, name: string) => `everform_${uid}_draft_${name}`;
-const uiPrefKey = (uid: string, name: string) => `everform_${uid}_ui_${name}`;
+const draftKey = (uid: string, name: string) => `habimora_${uid}_draft_${name}`;
+const uiPrefKey = (uid: string, name: string) => `habimora_${uid}_ui_${name}`;
 
 /**
  * Persists non-sensitive form drafts or UI preferences scoped strictly to the signed-in userId.
@@ -59,7 +59,7 @@ export function useUserDraft<T>(
 export function clearUserDraftsAndPrefs(uid: string): void {
   if (typeof window === 'undefined' || !uid) return;
   try {
-    const prefixes = [`everform_${uid}_draft_`, `everform_${uid}_ui_`];
+    const prefixes = [`habimora_${uid}_draft_`, `habimora_${uid}_ui_`];
     const toRemove: string[] = [];
     for (let i = 0; i < window.localStorage.length; i++) {
       const k = window.localStorage.key(i);

@@ -5,7 +5,7 @@ import { useWellness } from '../context/WellnessContext';
 import { formatStepSourceLabel } from '../services/activityBridge';
 
 /**
- * Live previews of Everform's privacy-safe native widget snapshot (`EverformWidgetSnapshot`).
+ * Live previews of Habimora's privacy-safe native widget snapshot (`HabimoraWidgetSnapshot`).
  * Clearly explains that genuine iOS WidgetKit / Android App Widgets require a native shell.
  */
 export const WidgetShowcaseSheet: React.FC<{ open: boolean; onClose: () => void }> = ({

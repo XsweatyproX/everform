@@ -52,7 +52,7 @@ import { useActionGuard } from '../hooks/useActionGuard';
 import { useApp } from './AppContext';
 import { useFeatures } from './FeaturesContext';
 
-const hKey = (uid: string, name: string) => `everform_${uid}_${name}`;
+const hKey = (uid: string, name: string) => `habimora_${uid}_${name}`;
 
 type HealthSyncOp =
   | { opId: string; type: 'save_item'; item: HealthItem }
@@ -778,7 +778,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `everform-${item.kind}-reminder.ics`;
+      a.download = `habimora-${item.kind}-reminder.ics`;
       a.click();
       URL.revokeObjectURL(url);
       showToast('Calendar reminder (.ics) downloaded for OS-level alerts.');

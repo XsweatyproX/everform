@@ -55,7 +55,7 @@ export const SubscriptionSheet: React.FC<SubscriptionSheetProps> = ({ open, onCl
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-editorial text-[24px] font-semibold">Subscription</h2>
-            <p className="text-[12px] text-[var(--ef-ink-secondary)]">Manage your Everform plan</p>
+            <p className="text-[12px] text-[var(--ef-ink-secondary)]">Manage your Habimora plan</p>
           </div>
           <button
             type="button"
@@ -181,7 +181,7 @@ export const SubscriptionSheet: React.FC<SubscriptionSheetProps> = ({ open, onCl
 
       <ConfirmDialog
         open={confirmCancel}
-        title="Cancel Everform Pro?"
+        title="Cancel Habimora Pro?"
         description="Your subscription will stop renewing automatically. You will keep access until the end of the current period."
         confirmLabel="Cancel subscription"
         destructive

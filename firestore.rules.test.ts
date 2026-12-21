@@ -1,5 +1,5 @@
 /**
- * Firestore Security Rules Multi-Account Isolation Test Suite for Everform.
+ * Firestore Security Rules Multi-Account Isolation Test Suite for Habimora.
  *
  * Run locally on a machine with Java 17+ and Firebase CLI installed:
  *   npm i -D @firebase/rules-unit-testing

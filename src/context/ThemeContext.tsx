@@ -14,7 +14,7 @@ const ThemeContext = createContext<ThemeContextValue>({
   setTheme: () => {},
 });
 
-const THEME_KEY = 'everform_theme_pref';
+const THEME_KEY = 'habimora_theme_pref';
 
 function resolveTheme(pref: ThemePreference): 'dark' | 'light' {
   if (pref === 'system') {

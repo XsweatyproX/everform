@@ -12,7 +12,7 @@
  * Important platform note:
  *   Web PWAs cannot guarantee alarms when the app/browser is force-closed
  *   without a server-side Web Push (VAPID) scheduler or native iOS/Android
- *   OS alarms (`expo-notifications`). Everform provides `.ics` calendar export
+ *   OS alarms (`expo-notifications`). Habimora provides `.ics` calendar export
  *   for immediate closed-app OS reminders on every device.
  */
 
@@ -29,7 +29,7 @@ import {
 } from '../core';
 import { readJson, writeJson } from './webStorage';
 
-const FIRED_STORAGE_PREFIX = 'everform_fired_health_rem_';
+const FIRED_STORAGE_PREFIX = 'habimora_fired_health_rem_';
 const MAX_STORED_KEYS = 200;
 
 export async function dispatchLocalNotification(title: string, body: string, tag: string): Promise<boolean> {
@@ -102,9 +102,9 @@ export async function checkAndFireDueHealthReminders(params: {
 
       const hideMedName = reminderSettings.privacyHideMedNames !== false;
       const label = slot.item.kind === 'medication' ? 'Medication reminder' : 'Supplement reminder';
-      const title = hideMedName ? `Everform · ${label}` : `Everform · ${slot.item.name}`;
+      const title = hideMedName ? `Habimora · ${label}` : `Habimora · ${slot.item.name}`;
       const body = hideMedName
-        ? `Scheduled for ${slot.scheduledTime}. Open Everform privately to check details and log.`
+        ? `Scheduled for ${slot.scheduledTime}. Open Habimora privately to check details and log.`
         : `${label} scheduled for ${slot.scheduledTime}.`;
       const sent = await dispatchLocalNotification(title, body, key);
       if (sent) {
@@ -113,7 +113,7 @@ export async function checkAndFireDueHealthReminders(params: {
         firedCount += 1;
         appendNotificationHistory(userId, {
           category: 'Health',
-          title: `Everform · ${label}`,
+          title: `Habimora · ${label}`,
           body: `Scheduled for ${slot.scheduledTime}`,
         });
       }
@@ -140,7 +140,7 @@ export interface NotificationHistoryItem {
   sentAt: string;
 }
 
-const HISTORY_PREFIX = 'everform_notif_history_';
+const HISTORY_PREFIX = 'habimora_notif_history_';
 
 export function appendNotificationHistory(
   userId: string,

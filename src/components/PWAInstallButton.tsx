@@ -50,7 +50,7 @@ export const PWAInstallButton: React.FC = () => {
         className="tap-press w-full flex items-center justify-center gap-2 rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-[var(--ef-ink)] min-h-[46px] text-sm font-medium"
       >
         <Download className="w-4 h-4 text-[var(--ef-coral)]" />
-        Install Everform on device
+        Install Habimora on device
       </button>
     );
   }
@@ -64,7 +64,7 @@ export const PWAInstallButton: React.FC = () => {
           className="tap-press w-full flex items-center justify-center gap-2 rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-[var(--ef-ink)] min-h-[46px] text-sm font-medium"
         >
           <Download className="w-4 h-4 text-[var(--ef-coral)]" />
-          Add Everform to Home Screen
+          Add Habimora to Home Screen
         </button>
         {showIOSGuide && (
           <div

@@ -123,7 +123,7 @@ export const HealthVaultSheet: React.FC<{ open: boolean; onClose: () => void }> 
               className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-sm"
             />
             <p className="text-[11px] text-[var(--ef-ink-muted)]">
-              Everform never stores your passphrase. If forgotten, encrypted fields cannot be recovered.
+              Habimora never stores your passphrase. If forgotten, encrypted fields cannot be recovered.
             </p>
             {error && <div className="text-xs text-[#D9776A]">{error}</div>}
             <button

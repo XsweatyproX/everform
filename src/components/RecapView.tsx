@@ -35,7 +35,7 @@ export const RecapView: React.FC = () => {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // Obsidian Everform card — never includes private journal or spaces
+      // Obsidian Habimora card — never includes private journal or spaces
       ctx.fillStyle = '#11120F';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -86,12 +86,12 @@ export const RecapView: React.FC = () => {
 
       ctx.fillStyle = '#8F8D85';
       ctx.font = '400 24px DM Sans, sans-serif';
-      ctx.fillText('everform — build better, every day', 112, 1255);
+      ctx.fillText('habimora — build better, every day', 112, 1255);
 
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = url;
-      a.download = `everform-recap-${recap.year}.png`;
+      a.download = `habimora-recap-${recap.year}.png`;
       a.click();
       showToast('Exported yearly recap image.');
     } finally {
@@ -123,7 +123,7 @@ export const RecapView: React.FC = () => {
       <div className="rounded-[26px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-5">
         <div className="flex items-baseline justify-between">
           <div>
-            <p className="text-[11px] uppercase tracking-wider text-[var(--ef-coral)]">Everform {recap.year}</p>
+            <p className="text-[11px] uppercase tracking-wider text-[var(--ef-coral)]">Habimora {recap.year}</p>
             <p className="font-editorial text-[42px] font-semibold leading-none tabular-nums mt-1">
               {recap.totalCompletions}
             </p>

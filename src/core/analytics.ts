@@ -1,5 +1,5 @@
 /**
- * Everform analytics & AI context builder.
+ * Habimora analytics & AI context builder.
  * All numerical statistics are computed deterministically here — never delegated to an LLM.
  */
 

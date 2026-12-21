@@ -5,9 +5,9 @@ import {
 } from '../core';
 import { readJson, webStorage, writeJson } from './webStorage';
 
-const COOKIE_CONSENT_KEY = 'everform_cookie_consent';
-const PRE_AUTH_LEGAL_KEY = 'everform_legal_preauth_ack';
-const SESSION_HINT_KEY = 'everform_session_hint';
+const COOKIE_CONSENT_KEY = 'habimora_cookie_consent';
+const PRE_AUTH_LEGAL_KEY = 'habimora_legal_preauth_ack';
+const SESSION_HINT_KEY = 'habimora_session_hint';
 
 type Listener = (state: CookieConsentState) => void;
 const listeners = new Set<Listener>();
