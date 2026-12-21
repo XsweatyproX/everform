@@ -1,0 +1,557 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, preferences, and onboarding state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "timezone": { "type": "string", "maxLength": 80 },
+        "weekStartsOn": { "type": "number" },
+        "theme": { "type": "string", "enum": ["dark", "light", "system"] },
+        "onboardingCompleted": { "type": "boolean" },
+        "goals": { "type": "array" },
+        "preferredStartTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "preferredTimeOfDay": { "type": "string", "enum": ["morning", "afternoon", "evening", "anytime"] },
+        "startingHabitCount": { "type": "number" },
+        "aiCoachingEnabled": { "type": "boolean" },
+        "aiAllowHabitContext": { "type": "boolean" },
+        "aiAllowJournalContext": { "type": "boolean" },
+        "aiAllowHealthContext": { "type": "boolean" },
+        "restDaysPerWeek": { "type": "number" },
+        "streakProtectionsRemaining": { "type": "number" },
+        "acceptedTermsVersion": { "type": "string", "maxLength": 40 },
+        "acceptedPrivacyVersion": { "type": "string", "maxLength": 40 },
+        "acceptedLegalAt": { "type": "string", "maxLength": 40 },
+        "analyticsOptOut": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["userId", "displayName", "timezone", "theme", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "Habit": {
+      "title": "Habit",
+      "description": "A user-owned habit definition with schedule, target, and lifecycle state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 320 },
+        "reason": { "type": "string", "maxLength": 240 },
+        "categoryId": { "type": "string", "maxLength": 40 },
+        "icon": { "type": "string", "maxLength": 40 },
+        "accent": { "type": "string", "enum": ["ivory", "coral", "sage", "amber", "slate"] },
+        "habitType": { "type": "string", "enum": ["check", "quantity", "duration", "repetition"] },
+        "targetValue": { "type": "number" },
+        "targetUnit": { "type": "string", "maxLength": 24 },
+        "frequencyType": { "type": "string", "enum": ["daily", "specific_days", "times_per_week", "interval", "one_time"] },
+        "scheduleConfig": { "type": "object" },
+        "startDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["active", "paused", "archived"] },
+        "sortOrder": { "type": "number" },
+        "isFavorite": { "type": "boolean" },
+        "pausedFrom": { "type": "string", "maxLength": 10 },
+        "reminderEnabled": { "type": "boolean" },
+        "reminderTime": { "type": "string", "maxLength": 5 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "name", "categoryId", "icon", "habitType", "targetValue", "frequencyType", "startDate", "status", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "HabitEntry": {
+      "title": "HabitEntry",
+      "description": "A deterministic per-habit, per-date completion or partial progress record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "habitId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "recordedValue": { "type": "number" },
+        "targetValueSnapshot": { "type": "number" },
+        "completionStatus": { "type": "string", "enum": ["completed", "partial", "skipped", "protected", "missed"] },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "habitId", "entryDate", "recordedValue", "targetValueSnapshot", "completionStatus", "updatedAt"]
+    },
+    "AIReview": {
+      "title": "AIReview",
+      "description": "Saved personalized AI review generated from verified user statistics.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewType": { "type": "string", "enum": ["daily", "weekly", "monthly"] },
+        "periodStart": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "periodEnd": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "tomorrowFocus": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "reviewType", "periodStart", "periodEnd", "title", "summary", "createdAt"]
+    },
+    "SpaceItem": {
+      "title": "SpaceItem",
+      "description": "Strictly private physical belongings location record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "room": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "imageUrl": { "type": "string", "maxLength": 220000 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "name", "room", "location", "category", "createdAt", "updatedAt"]
+    },
+    "Routine": {
+      "title": "Routine",
+      "description": "User-owned guided routine with ordered timed steps.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "timeOfDay": { "type": "string", "enum": ["morning", "afternoon", "evening", "anytime"] },
+        "daysOfWeek": { "type": "array" },
+        "steps": { "type": "array" },
+        "lastCompletedDate": { "type": "string", "maxLength": 10 },
+        "totalCompletions": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "name", "timeOfDay", "daysOfWeek", "steps", "totalCompletions", "createdAt", "updatedAt"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "Measurable or milestone personal development goal linked to habits.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 400 },
+        "categoryId": { "type": "string", "maxLength": 40 },
+        "goalType": { "type": "string", "enum": ["measurable", "milestone"] },
+        "targetValue": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 24 },
+        "deadline": { "type": "string", "maxLength": 10 },
+        "milestones": { "type": "array" },
+        "linkedHabitIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "completed", "archived"] },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "name", "categoryId", "goalType", "targetValue", "currentValue", "status", "createdAt", "updatedAt"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Completed or cancelled timestamped focus timer session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "habitId": { "type": "string", "maxLength": 128 },
+        "mode": { "type": "string", "enum": ["focus", "short_break", "long_break", "custom"] },
+        "durationSec": { "type": "number" },
+        "startedAt": { "type": "string", "maxLength": 40 },
+        "endedAt": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["completed", "cancelled"] }
+      },
+      "required": ["id", "userId", "mode", "durationSec", "startedAt", "endedAt", "status"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Strictly private daily journal reflection with mood and energy.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "mood": { "type": "number" },
+        "energy": { "type": "number" },
+        "prompt": { "type": "string", "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "entryDate", "mood", "energy", "content", "createdAt", "updatedAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Owner-only subscription status record (web sandbox or native store).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "string", "enum": ["free", "pro_monthly", "pro_yearly"] },
+        "status": { "type": "string", "enum": ["active", "canceling", "canceled"] },
+        "priceAmount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "renewsAt": { "type": "string", "maxLength": 40 },
+        "cancelAtPeriodEnd": { "type": "boolean" },
+        "provider": { "type": "string", "enum": ["web_sandbox", "app_store", "google_play"] },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["userId", "planId", "status", "priceAmount", "currency", "cancelAtPeriodEnd", "provider", "updatedAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "Owner-only list of blocked user IDs for social safety.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "blockedUserId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["userId", "blockedUserId", "createdAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Opt-in discovery profile with non-sensitive habit names only (no email, journals, or spaces).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "bio": { "type": "string", "maxLength": 160 },
+        "sharedHabits": { "type": "array" },
+        "goals": { "type": "array" },
+        "ageGroup": { "type": "string", "enum": ["teen", "adult"] },
+        "discoverable": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["userId", "displayName", "sharedHabits", "goals", "ageGroup", "discoverable", "updatedAt"]
+    },
+    "ConnectionRequest": {
+      "title": "ConnectionRequest",
+      "description": "Follow or connection request between opted-in users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromUserId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromDisplayName": { "type": "string", "maxLength": 60 },
+        "toUserId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "fromUserId", "fromDisplayName", "toUserId", "status", "createdAt", "updatedAt"]
+    },
+    "GroupInvite": {
+      "title": "GroupInvite",
+      "description": "Six-character invite code lookup pointing to a private group ID.",
+      "type": "object",
+      "properties": {
+        "inviteCode": { "type": "string", "pattern": "^[A-Z0-9]{6,10}$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["inviteCode", "groupId", "ownerId", "createdAt"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "Private invite-code accountability group and shared challenge.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 200 },
+        "inviteCode": { "type": "string", "pattern": "^[A-Z0-9]{6,10}$" },
+        "memberIds": { "type": "array" },
+        "challengeName": { "type": "string", "maxLength": 80 },
+        "challengeDays": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "ownerId", "name", "inviteCode", "memberIds", "challengeName", "challengeDays", "createdAt"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "Encouragement message restricted to group members.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 60 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "groupId", "senderId", "senderName", "content", "createdAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "Write-only safety report for moderation review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetType": { "type": "string", "enum": ["user", "group", "message"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "reporterId", "targetType", "targetId", "reason", "createdAt"]
+    },
+    "HealthItem": {
+      "title": "HealthItem",
+      "description": "Strictly owner-only medication or supplement schedule record. Sensitive text fields may hold AES-256-GCM ciphertext envelopes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["medication", "supplement"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "dosage": { "type": "string", "maxLength": 600 },
+        "instructions": { "type": "string", "maxLength": 1200 },
+        "notes": { "type": "string", "maxLength": 1400 },
+        "isEncrypted": { "type": "boolean" },
+        "scheduleType": { "type": "string", "enum": ["daily", "specific_days", "interval", "as_needed"] },
+        "daysOfWeek": { "type": "array" },
+        "intervalDays": { "type": "number" },
+        "reminderTimes": { "type": "array" },
+        "remindersEnabled": { "type": "boolean" },
+        "startDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["active", "completed", "discontinued"] },
+        "linkedHabitId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "kind", "name", "scheduleType", "daysOfWeek", "reminderTimes", "remindersEnabled", "startDate", "status", "isEncrypted", "createdAt", "updatedAt"]
+    },
+    "MedicationLog": {
+      "title": "MedicationLog",
+      "description": "Deterministic per-item, per-date, per-time-slot dose status record preventing duplicate logs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["medication", "supplement"] },
+        "entryDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "scheduledTime": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "status": { "type": "string", "enum": ["taken", "skipped", "missed"] },
+        "takenAt": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 900 },
+        "isEncrypted": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "itemId", "kind", "entryDate", "scheduledTime", "status", "updatedAt"]
+    },
+    "HealthAuditLog": {
+      "title": "HealthAuditLog",
+      "description": "Append-only owner audit log for sensitive health operations without storing raw dosage or clinical notes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 40 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "action", "summary", "createdAt"]
+    },
+    "HealthVault": {
+      "title": "HealthVault",
+      "description": "Owner-only encryption metadata (random salt and AES-GCM verifier; never stores plaintext passphrase).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "enabled": { "type": "boolean" },
+        "saltB64": { "type": "string", "maxLength": 128 },
+        "verifier": { "type": "string", "maxLength": 300 },
+        "iterations": { "type": "number" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["userId", "enabled", "updatedAt"]
+    },
+    "WellnessProfile": {
+      "title": "WellnessProfile",
+      "description": "Owner-only personal wellness profile storing age range, preferences, and customizable targets (no exact birth date).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ageRange": { "type": "string", "enum": ["child_6_12", "teen_13_17", "young_adult_18_25", "adult_26_64", "senior_65_plus", "prefer_not"] },
+        "activityLevel": { "type": "string", "enum": ["gentle", "moderate", "active"] },
+        "preferredActivities": { "type": "array" },
+        "dailyWaterGoalMl": { "type": "number" },
+        "dailyStepGoal": { "type": "number" },
+        "stepGoalEnabled": { "type": "boolean" },
+        "waterGoalEnabled": { "type": "boolean" },
+        "preferredBedtime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "preferredWakeTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "accessibilityNote": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["userId", "ageRange", "activityLevel", "preferredActivities", "dailyWaterGoalMl", "dailyStepGoal", "stepGoalEnabled", "waterGoalEnabled", "preferredBedtime", "preferredWakeTime", "updatedAt"]
+    },
+    "WaterLog": {
+      "title": "WaterLog",
+      "description": "Deterministic daily hydration log document keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "entryDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "totalMl": { "type": "number" },
+        "goalMl": { "type": "number" },
+        "entries": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "entryDate", "totalMl", "goalMl", "entries", "updatedAt"]
+    },
+    "StepLog": {
+      "title": "StepLog",
+      "description": "Deterministic daily step count log with source attribution and deduplication key.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "entryDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "steps": { "type": "number" },
+        "goalSteps": { "type": "number" },
+        "distanceMeters": { "type": "number" },
+        "source": { "type": "string", "enum": ["manual", "device_motion", "healthkit", "health_connect"] },
+        "dedupeKey": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "entryDate", "steps", "goalSteps", "distanceMeters", "source", "dedupeKey", "updatedAt"]
+    },
+    "SleepLog": {
+      "title": "SleepLog",
+      "description": "Deterministic daily sleep routine log distinguishing manual vs device-measured data.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "entryDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "bedtime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "wakeTime": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "durationMinutes": { "type": "number" },
+        "windDownCompleted": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["manual", "device"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "entryDate", "bedtime", "wakeTime", "durationMinutes", "windDownCompleted", "source", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profile and preferences strictly accessible only by userId."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/Habit" },
+      "description": "User's private habits."
+    },
+    "/users/{userId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/HabitEntry" },
+      "description": "Deterministic habit log entries (${habitId}_${entryDate})."
+    },
+    "/users/{userId}/aiReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/AIReview" },
+      "description": "Saved daily/weekly/monthly AI review snapshots."
+    },
+    "/users/{userId}/spaces/{itemId}": {
+      "schema": { "$ref": "#/entities/SpaceItem" },
+      "description": "Strictly private physical item location records."
+    },
+    "/users/{userId}/routines/{routineId}": {
+      "schema": { "$ref": "#/entities/Routine" },
+      "description": "Private guided routines and step definitions."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/Goal" },
+      "description": "Private measurable and milestone goals."
+    },
+    "/users/{userId}/focusSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Private focus timer session history."
+    },
+    "/users/{userId}/journal/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalEntry" },
+      "description": "Strictly private personal journal entries."
+    },
+    "/users/{userId}/subscription/{subId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "Owner-only subscription status record (subId == 'current')."
+    },
+    "/users/{userId}/blocked/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Owner-only blocked users list."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Opt-in public discovery profile containing zero PII."
+    },
+    "/connectionRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ConnectionRequest" },
+      "description": "Connection requests accessible only to sender and recipient."
+    },
+    "/groupInvites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/GroupInvite" },
+      "description": "Invite code lookup documents for joining private groups."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/Group" },
+      "description": "Private accountability groups restricted to members and invite lookups."
+    },
+    "/groups/{groupId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/GroupMessage" },
+      "description": "Encouragement messages strictly gated to group members."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "Write-only safety and abuse reports."
+    },
+    "/users/{userId}/medications/{itemId}": {
+      "schema": { "$ref": "#/entities/HealthItem" },
+      "description": "Strictly owner-only medication and supplement schedules."
+    },
+    "/users/{userId}/medicationLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MedicationLog" },
+      "description": "Deterministic dose status logs (${itemId}_${entryDate}_${slot})."
+    },
+    "/users/{userId}/healthAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/HealthAuditLog" },
+      "description": "Append-only owner audit records for health data operations."
+    },
+    "/users/{userId}/healthSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/HealthVault" },
+      "description": "Owner-only optional client-side encryption vault metadata."
+    },
+    "/users/{userId}/wellnessSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/WellnessProfile" },
+      "description": "Owner-only wellness profile (settingId == 'profile')."
+    },
+    "/users/{userId}/waterLogs/{dateId}": {
+      "schema": { "$ref": "#/entities/WaterLog" },
+      "description": "Deterministic daily hydration logs."
+    },
+    "/users/{userId}/stepLogs/{dateId}": {
+      "schema": { "$ref": "#/entities/StepLog" },
+      "description": "Deterministic daily step totals with source & dedupe key."
+    },
+    "/users/{userId}/sleepLogs/{dateId}": {
+      "schema": { "$ref": "#/entities/SleepLog" },
+      "description": "Deterministic daily sleep routine records."
+    }
+  }
+}

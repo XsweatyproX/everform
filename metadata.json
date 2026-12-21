@@ -1,0 +1,6 @@
+{
+  "name": "Everform",
+  "description": "Build better, every day. A calm, minimal personal growth and habit-tracking app with offline-first logging, accurate streaks, and AI reviews.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

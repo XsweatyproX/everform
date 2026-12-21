@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#11120F"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#41423C" stroke-width="6"/>
+  <g transform="translate(256, 256)">
+    <!-- Abstract continuous unfolding 'E' ring emblem -->
+    <path d="M 88 -96 A 128 128 0 1 0 92 92" fill="none" stroke="#F1EFE6" stroke-width="34" stroke-linecap="round"/>
+    <line x1="-116" y1="0" x2="78" y2="0" stroke="#F1EFE6" stroke-width="34" stroke-linecap="round"/>
+    <circle cx="96" cy="-94" r="18" fill="#D18E78"/>
+  </g>
+</svg>
