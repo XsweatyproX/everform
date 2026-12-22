@@ -14,3 +14,6 @@ export * from './health';
 export * from './wellness';
 export * from './legal';
 export * from './errors';
+export * from './auth';
+export * from './celebrations';
+export * from './workouts';

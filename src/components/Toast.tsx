@@ -7,7 +7,7 @@ export const Toast: React.FC<{
   onUndo?: () => void;
   onDismiss: () => void;
 }> = ({ message, undoLabel, onUndo, onDismiss }) => (
-  <div className="fixed bottom-24 left-0 right-0 z-50 flex justify-center px-4 pointer-events-none">
+  <div className="hm-hide-on-kb px-safe fixed bottom-[calc(5.6rem+env(safe-area-inset-bottom))] lg:bottom-6 left-0 right-0 z-50 flex justify-center px-4 pointer-events-none">
     <div
       role="status"
       aria-live="polite"
@@ -21,7 +21,7 @@ export const Toast: React.FC<{
             onUndo();
             onDismiss();
           }}
-          className="tap-press text-[13px] font-semibold text-[var(--ef-coral)] whitespace-nowrap shrink-0 px-2 py-1 min-h-[32px]"
+          className="tap-press text-[13px] font-semibold text-[var(--ef-coral)] whitespace-nowrap shrink-0 px-2 py-1 min-h-[36px]"
         >
           {undoLabel}
         </button>
@@ -30,7 +30,7 @@ export const Toast: React.FC<{
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss notification"
-        className="text-[var(--ef-ink-muted)] hover:text-[var(--ef-ink)] p-1"
+        className="text-[var(--ef-ink-muted)] hover:text-[var(--ef-ink)] min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full"
       >
         <X className="w-4 h-4" />
       </button>

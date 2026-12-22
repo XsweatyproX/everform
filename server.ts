@@ -7,6 +7,21 @@ import zlib from 'zlib';
 import { GoogleGenAI } from '@google/genai';
 import { createRateLimitStore } from './rateLimit.ts';
 import { getFirebaseAdmin, redeemGroupInviteWithAdmin } from './firebaseAdmin.ts';
+import {
+  authStorage,
+  hashPassword,
+  verifyPassword,
+  hashRecoveryKey,
+  generateRawRecoveryKey,
+  checkFailedAttemptLockout,
+  recordFailedAttempt,
+  clearFailedAttempts,
+} from './serverAuth.ts';
+import {
+  normalizeUsername,
+  validatePasswordStrength,
+  validateUsername,
+} from './src/core/auth.ts';
 
 dotenv.config();
 
@@ -140,8 +155,85 @@ declare global {
   namespace Express {
     interface Request {
       authUser?: VerifiedAuthUser;
+      habimoraUser?: { uid: string; username?: string; authProvider: 'password' | 'google' | 'apple' };
     }
   }
+}
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k) out[k] = decodeURIComponent(v.join('='));
+  }
+  return out;
+}
+
+function setSessionCookie(res: express.Response, req: express.Request, token: string) {
+  const isHttps = isProd || req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const sameSite = isHttps ? 'None' : 'Lax';
+  const secure = isHttps ? '; Secure' : '';
+  const maxAge = 30 * 24 * 60 * 60;
+  res.setHeader(
+    'Set-Cookie',
+    `habimora_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=${sameSite}${secure}; Max-Age=${maxAge}`
+  );
+}
+
+function clearSessionCookie(res: express.Response, req: express.Request) {
+  const isHttps = isProd || req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const sameSite = isHttps ? 'None' : 'Lax';
+  const secure = isHttps ? '; Secure' : '';
+  res.setHeader(
+    'Set-Cookie',
+    `habimora_session=; Path=/; HttpOnly; SameSite=${sameSite}${secure}; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`
+  );
+}
+
+async function getAuthenticatedUser(
+  req: express.Request
+): Promise<{ uid: string; username?: string; authProvider: 'password' | 'google' | 'apple' } | null> {
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies['habimora_session'];
+  const customHeaderToken = typeof req.headers['x-habimora-session'] === 'string' ? req.headers['x-habimora-session'] : undefined;
+  const authHeader = req.headers.authorization;
+  let bearerToken: string | undefined;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    bearerToken = authHeader.slice(7).trim();
+  }
+
+  const sessionToken = cookieToken || customHeaderToken || (bearerToken?.startsWith('hbm_ses_') ? bearerToken : undefined);
+  if (sessionToken && sessionToken.startsWith('hbm_ses_')) {
+    const sess = await authStorage.getSession(sessionToken, adminCtx?.db || null);
+    if (sess) {
+      return { uid: sess.uid, username: sess.username, authProvider: 'password' };
+    }
+  }
+
+  if (bearerToken && bearerToken.split('.').length === 3) {
+    const verified = await verifyFirebaseIdToken(bearerToken);
+    if (verified) {
+      const linked = await authStorage.findAccountByUid(verified.uid, adminCtx?.db || null);
+      return {
+        uid: verified.uid,
+        username: linked?.username,
+        authProvider: 'google',
+      };
+    }
+  }
+
+  return null;
+}
+
+async function requireAnyAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const user = await getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Authentication required. Please sign in to continue.' });
+  }
+  req.habimoraUser = user;
+  req.authUser = { uid: user.uid, emailVerified: true };
+  return next();
 }
 
 async function verifyFirebaseIdToken(token: string): Promise<VerifiedAuthUser | null> {
@@ -376,6 +468,595 @@ function sanitizeActions(raw: unknown): Array<Record<string, unknown>> {
   });
 }
 
+// ---- Habimora Username & Password Authentication APIs ----
+
+// Live username availability check
+app.get('/api/auth/check-username', async (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const allowed = await enforceLimit(res, `chk_user:ip:${ip}`, 60, 'Too many checks. Please slow down.');
+  if (!allowed) return;
+
+  const rawUsername = typeof req.query.username === 'string' ? req.query.username : '';
+  const val = validateUsername(rawUsername);
+  if (!val.valid) {
+    return res.json({ available: false, error: val.error, message: val.message });
+  }
+
+  const available = await authStorage.isUsernameAvailable(val.normalized, adminCtx?.db || null);
+  if (!available) {
+    return res.json({ available: false, error: 'taken', message: 'Username already taken' });
+  }
+
+  return res.json({ available: true, normalized: val.normalized, message: 'Username available ✓' });
+});
+
+// Account Registration
+app.post('/api/auth/register', async (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const allowed = await enforceLimit(res, `reg:ip:${ip}`, 10, 'Too many registration attempts. Please wait 15 minutes.');
+  if (!allowed) return;
+
+  const { username, password } = req.body || {};
+  if (typeof username !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Username and password are required.' });
+  }
+
+  const val = validateUsername(username);
+  if (!val.valid) {
+    return res.status(400).json({ error: val.message });
+  }
+
+  const pwdVal = validatePasswordStrength(password);
+  if (!pwdVal.valid) {
+    return res.status(400).json({ error: pwdVal.feedback[0] || 'Password does not meet minimum security requirements.' });
+  }
+
+  try {
+    const passwordHash = await hashPassword(password);
+    const rawRecoveryKey = generateRawRecoveryKey();
+    const recoveryKeyHash = hashRecoveryKey(rawRecoveryKey);
+
+    const { uid, account } = await authStorage.registerUser(
+      username.trim(),
+      passwordHash,
+      recoveryKeyHash,
+      adminCtx?.db || null
+    );
+
+    const session = await authStorage.createSession(
+      uid,
+      account.username,
+      ip,
+      req.headers['user-agent'],
+      adminCtx?.db || null
+    );
+
+    setSessionCookie(res, req, session.token);
+
+    // Initialize default profile
+    const now = new Date().toISOString();
+    const defaultProfile = {
+      userId: uid,
+      displayName: account.username,
+      username: account.username,
+      authProvider: 'password',
+      timezone: 'UTC',
+      weekStartsOn: 1,
+      theme: 'dark',
+      onboardingCompleted: false,
+      goals: [],
+      preferredStartTime: '07:30',
+      preferredTimeOfDay: 'morning',
+      startingHabitCount: 3,
+      aiCoachingEnabled: true,
+      aiAllowHabitContext: true,
+      aiAllowJournalContext: false,
+      aiAllowHealthContext: false,
+      restDaysPerWeek: 1,
+      streakProtectionsRemaining: 3,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await authStorage.saveUserProfile(uid, defaultProfile);
+
+    return res.status(201).json({
+      ok: true,
+      user: {
+        uid,
+        username: account.username,
+        displayName: account.username,
+        authProvider: 'password',
+      },
+      recoveryKey: rawRecoveryKey,
+      token: session.token,
+    });
+  } catch (err: unknown) {
+    if (err && typeof err === 'object' && (err as { code?: string }).code === 'USERNAME_TAKEN') {
+      return res.status(409).json({ error: 'Username already taken.' });
+    }
+    console.error('Registration error:', err);
+    return res.status(500).json({ error: 'Unable to create account right now. Please try again.' });
+  }
+});
+
+// Account Login
+app.post('/api/auth/login', async (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const { username, password } = req.body || {};
+  if (typeof username !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Username and password are required.' });
+  }
+
+  const normalized = normalizeUsername(username);
+  const ipLockout = checkFailedAttemptLockout(`ip:${ip}`);
+  if (ipLockout.locked) {
+    return res.status(429).json({
+      error: `Too many failed attempts from your IP. Please try again in ${ipLockout.retryAfterSec} seconds.`,
+    });
+  }
+
+  const userLockout = checkFailedAttemptLockout(`user:${normalized}`);
+  if (userLockout.locked) {
+    return res.status(429).json({
+      error: `Too many failed login attempts for this account. Please wait ${userLockout.retryAfterSec} seconds or use your recovery key.`,
+    });
+  }
+
+  const account = await authStorage.findAccountByUsername(normalized, adminCtx?.db || null);
+  const GENERIC_ERROR = 'Invalid username or password. Please check your credentials and try again.';
+
+  if (!account) {
+    recordFailedAttempt(`ip:${ip}`);
+    recordFailedAttempt(`user:${normalized}`);
+    return res.status(401).json({ error: GENERIC_ERROR });
+  }
+
+  const valid = await verifyPassword(password, account.passwordHash);
+  if (!valid) {
+    recordFailedAttempt(`ip:${ip}`);
+    recordFailedAttempt(`user:${normalized}`);
+    return res.status(401).json({ error: GENERIC_ERROR });
+  }
+
+  clearFailedAttempts(`ip:${ip}`);
+  clearFailedAttempts(`user:${normalized}`);
+
+  const session = await authStorage.createSession(
+    account.uid,
+    account.username,
+    ip,
+    req.headers['user-agent'],
+    adminCtx?.db || null
+  );
+
+  setSessionCookie(res, req, session.token);
+
+  return res.json({
+    ok: true,
+    user: {
+      uid: account.uid,
+      username: account.username,
+      displayName: account.username,
+      authProvider: 'password',
+    },
+    token: session.token,
+  });
+});
+
+// Get Current Session
+app.get('/api/auth/session', async (req, res) => {
+  const user = await getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ ok: false, error: 'Not authenticated.' });
+  }
+  return res.json({
+    ok: true,
+    user: {
+      uid: user.uid,
+      username: user.username || null,
+      displayName: user.username || 'Habimora User',
+      authProvider: user.authProvider,
+    },
+  });
+});
+
+// Logout
+app.post('/api/auth/logout', async (req, res) => {
+  const cookies = parseCookies(req.headers.cookie);
+  const token = cookies['habimora_session'] || (typeof req.headers['x-habimora-session'] === 'string' ? req.headers['x-habimora-session'] : undefined);
+  if (token) {
+    await authStorage.deleteSession(token, adminCtx?.db || null);
+  }
+  clearSessionCookie(res, req);
+  return res.json({ ok: true });
+});
+
+// Change Username
+app.post('/api/auth/change-username', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const allowed = await enforceLimit(res, `chg_user:uid:${uid}`, 10, 'Too many attempts. Please wait a minute.');
+  if (!allowed) return;
+
+  const { newUsername, currentPassword } = req.body || {};
+  if (typeof newUsername !== 'string' || typeof currentPassword !== 'string') {
+    return res.status(400).json({ error: 'New username and current password are required.' });
+  }
+
+  const account = await authStorage.findAccountByUid(uid, adminCtx?.db || null);
+  if (!account) {
+    return res.status(404).json({ error: 'No username and password login is linked to this account yet.' });
+  }
+
+  const valid = await verifyPassword(currentPassword, account.passwordHash);
+  if (!valid) {
+    return res.status(401).json({ error: 'Incorrect current password.' });
+  }
+
+  const val = validateUsername(newUsername);
+  if (!val.valid) {
+    return res.status(400).json({ error: val.message });
+  }
+
+  try {
+    const updated = await authStorage.changeUsername(uid, newUsername.trim(), adminCtx?.db || null);
+    const existingUserData = await authStorage.getUserData(uid);
+    if (existingUserData.profile) {
+      existingUserData.profile.username = updated.username;
+      existingUserData.profile.updatedAt = new Date().toISOString();
+      await authStorage.saveUserProfile(uid, existingUserData.profile);
+    }
+    return res.json({ ok: true, username: updated.username });
+  } catch (err: unknown) {
+    if (err && typeof err === 'object' && (err as { code?: string }).code === 'USERNAME_TAKEN') {
+      return res.status(409).json({ error: 'Username already taken.' });
+    }
+    return res.status(500).json({ error: 'Unable to change username right now.' });
+  }
+});
+
+// Change Password
+app.post('/api/auth/change-password', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const allowed = await enforceLimit(res, `chg_pwd:uid:${uid}`, 10, 'Too many attempts. Please wait a minute.');
+  if (!allowed) return;
+
+  const { currentPassword, newPassword } = req.body || {};
+  if (typeof currentPassword !== 'string' || typeof newPassword !== 'string') {
+    return res.status(400).json({ error: 'Current password and new password are required.' });
+  }
+
+  const account = await authStorage.findAccountByUid(uid, adminCtx?.db || null);
+  if (!account) {
+    return res.status(404).json({ error: 'No username and password login is linked to this account yet.' });
+  }
+
+  const valid = await verifyPassword(currentPassword, account.passwordHash);
+  if (!valid) {
+    return res.status(401).json({ error: 'Incorrect current password.' });
+  }
+
+  const val = validatePasswordStrength(newPassword);
+  if (!val.valid) {
+    return res.status(400).json({ error: val.feedback[0] || 'New password does not meet security requirements.' });
+  }
+
+  const newHash = await hashPassword(newPassword);
+  await authStorage.updatePassword(uid, newHash, adminCtx?.db || null);
+  return res.json({ ok: true });
+});
+
+// Link Google/Apple account with a Username and Password
+app.post('/api/auth/link-username', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const allowed = await enforceLimit(res, `link_user:ip:${ip}:${uid}`, 10, 'Too many requests. Please wait a minute.');
+  if (!allowed) return;
+
+  const { username, password, initialData } = req.body || {};
+  if (typeof username !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Username and password are required.' });
+  }
+
+  const val = validateUsername(username);
+  if (!val.valid) {
+    return res.status(400).json({ error: val.message });
+  }
+
+  const pwdVal = validatePasswordStrength(password);
+  if (!pwdVal.valid) {
+    return res.status(400).json({ error: pwdVal.feedback[0] || 'Password does not meet minimum security requirements.' });
+  }
+
+  try {
+    const existingAccount = await authStorage.findAccountByUid(uid, adminCtx?.db || null);
+    if (existingAccount) {
+      return res.status(400).json({ error: 'Account already has credentials configured.' });
+    }
+
+    const passwordHash = await hashPassword(password);
+    const rawRecoveryKey = generateRawRecoveryKey();
+    const recoveryKeyHash = hashRecoveryKey(rawRecoveryKey);
+    const trimmedUsername = username.trim();
+
+    await authStorage.registerUserWithExistingUid(
+      uid,
+      trimmedUsername,
+      passwordHash,
+      recoveryKeyHash,
+      adminCtx?.db || null
+    );
+
+    // Seed initial user data (strictly forced to authenticated uid) so username/password sign-in mirrors OAuth state
+    const now = new Date().toISOString();
+    if (initialData && typeof initialData === 'object' && !Array.isArray(initialData)) {
+      const seed = initialData as {
+        profile?: Record<string, unknown>;
+        habits?: Array<Record<string, unknown>>;
+        entries?: Array<Record<string, unknown>>;
+      };
+      if (seed.profile && typeof seed.profile === 'object' && !Array.isArray(seed.profile)) {
+        await authStorage.saveUserProfile(uid, {
+          ...seed.profile,
+          userId: uid,
+          username: trimmedUsername,
+          updatedAt: now,
+        });
+      }
+      if (Array.isArray(seed.habits)) {
+        const sanitizedHabits = seed.habits
+          .filter((h) => h && typeof h === 'object' && typeof h.id === 'string')
+          .slice(0, 500)
+          .map((h) => ({ ...h, userId: uid }));
+        await authStorage.saveHabits(uid, sanitizedHabits);
+      }
+      if (Array.isArray(seed.entries)) {
+        const sanitizedEntries = seed.entries
+          .filter((e) => e && typeof e === 'object' && typeof e.id === 'string')
+          .slice(0, 5000)
+          .map((e) => ({ ...e, userId: uid }));
+        await authStorage.saveEntries(uid, sanitizedEntries);
+      }
+    }
+
+    return res.json({
+      ok: true,
+      username: trimmedUsername,
+      recoveryKey: rawRecoveryKey,
+    });
+  } catch (err: unknown) {
+    if (err && typeof err === 'object' && (err as { code?: string }).code === 'USERNAME_TAKEN') {
+      return res.status(409).json({ error: 'Username already taken.' });
+    }
+    if (err && typeof err === 'object' && (err as { code?: string }).code === 'ACCOUNT_EXISTS') {
+      return res.status(400).json({ error: 'Account already has credentials configured.' });
+    }
+    return res.status(500).json({ error: 'Unable to set username and password right now.' });
+  }
+});
+app.post('/api/auth/reset-password', async (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const allowed = await enforceLimit(res, `reset:ip:${ip}`, 8, 'Too many reset attempts. Please wait 15 minutes.');
+  if (!allowed) return;
+
+  const { username, recoveryKey, newPassword } = req.body || {};
+  if (typeof username !== 'string' || typeof recoveryKey !== 'string' || typeof newPassword !== 'string') {
+    return res.status(400).json({ error: 'Username, recovery key, and new password are required.' });
+  }
+
+  const pwdVal = validatePasswordStrength(newPassword);
+  if (!pwdVal.valid) {
+    return res.status(400).json({ error: pwdVal.feedback[0] || 'Password does not meet minimum security requirements.' });
+  }
+
+  try {
+    const newPasswordHash = await hashPassword(newPassword);
+    const newRawRecoveryKey = generateRawRecoveryKey();
+    const newRecoveryKeyHash = hashRecoveryKey(newRawRecoveryKey);
+
+    const { uid, username: realUsername } = await authStorage.resetPasswordWithRecoveryKey(
+      normalizeUsername(username),
+      recoveryKey,
+      newPasswordHash,
+      newRecoveryKeyHash,
+      adminCtx?.db || null
+    );
+
+    const session = await authStorage.createSession(
+      uid,
+      realUsername,
+      ip,
+      req.headers['user-agent'],
+      adminCtx?.db || null
+    );
+    setSessionCookie(res, req, session.token);
+
+    return res.json({
+      ok: true,
+      user: {
+        uid,
+        username: realUsername,
+        displayName: realUsername,
+        authProvider: 'password',
+      },
+      newRecoveryKey: newRawRecoveryKey,
+      token: session.token,
+    });
+  } catch {
+    return res.status(400).json({ error: 'Invalid recovery credentials. Please verify your username and recovery key.' });
+  }
+});
+
+// ---- User Data Synchronization APIs (for Password Accounts & Server Persistence) ----
+app.get('/api/data/profile', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const data = await authStorage.getUserData(uid);
+  return res.json({ profile: data.profile || null });
+});
+
+app.post('/api/data/profile', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const profile = req.body;
+  if (!profile || typeof profile !== 'object') {
+    return res.status(400).json({ error: 'Invalid profile data.' });
+  }
+  const sanitized = { ...profile, userId: uid, updatedAt: new Date().toISOString() };
+  await authStorage.saveUserProfile(uid, sanitized);
+  return res.json({ ok: true });
+});
+
+app.get('/api/data/habits', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const data = await authStorage.getUserData(uid);
+  return res.json({ habits: data.habits || [] });
+});
+
+app.post('/api/data/habits', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const habit = req.body;
+  if (!habit || typeof habit !== 'object' || typeof habit.id !== 'string') {
+    return res.status(400).json({ error: 'Invalid habit data.' });
+  }
+  const data = await authStorage.getUserData(uid);
+  const current = data.habits || [];
+  const sanitized = { ...habit, userId: uid, updatedAt: new Date().toISOString() };
+  const idx = current.findIndex((h) => h.id === habit.id);
+  if (idx >= 0) {
+    current[idx] = sanitized;
+  } else {
+    current.push(sanitized);
+  }
+  await authStorage.saveHabits(uid, current);
+  return res.json({ ok: true });
+});
+
+app.delete('/api/data/habits/:id', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const habitId = req.params.id;
+  const data = await authStorage.getUserData(uid);
+  const current = (data.habits || []).filter((h) => h.id !== habitId);
+  await authStorage.saveHabits(uid, current);
+  return res.json({ ok: true });
+});
+
+app.get('/api/data/entries', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const data = await authStorage.getUserData(uid);
+  return res.json({ entries: data.entries || [] });
+});
+
+app.post('/api/data/entries', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const entry = req.body;
+  if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string') {
+    return res.status(400).json({ error: 'Invalid entry data.' });
+  }
+  const data = await authStorage.getUserData(uid);
+  const current = data.entries || [];
+  const sanitized = { ...entry, userId: uid, updatedAt: new Date().toISOString() };
+  const idx = current.findIndex((e) => e.id === entry.id);
+  if (idx >= 0) {
+    current[idx] = sanitized;
+  } else {
+    current.push(sanitized);
+  }
+  await authStorage.saveEntries(uid, current);
+  return res.json({ ok: true });
+});
+
+app.delete('/api/data/entries/:id', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const entryId = req.params.id;
+  const data = await authStorage.getUserData(uid);
+  const current = (data.entries || []).filter((e) => e.id !== entryId);
+  await authStorage.saveEntries(uid, current);
+  return res.json({ ok: true });
+});
+
+app.post('/api/data/reorder-habits', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const updates = req.body?.updates;
+  if (!Array.isArray(updates)) {
+    return res.status(400).json({ error: 'Invalid reorder array.' });
+  }
+  const data = await authStorage.getUserData(uid);
+  const habits = data.habits || [];
+  const orderMap = new Map<string, number>();
+  for (const u of updates) {
+    if (u && typeof u.id === 'string' && typeof u.sortOrder === 'number') {
+      orderMap.set(u.id, u.sortOrder);
+    }
+  }
+  for (const h of habits) {
+    if (orderMap.has(String(h.id))) {
+      h.sortOrder = orderMap.get(String(h.id))!;
+    }
+  }
+  await authStorage.saveHabits(uid, habits);
+  return res.json({ ok: true });
+});
+
+app.delete('/api/data/account', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  await authStorage.deleteUserData(uid);
+  clearSessionCookie(res, req);
+  return res.json({ ok: true });
+});
+
+const WORKOUT_COLLECTIONS = new Set([
+  'workoutRoutines',
+  'customExercises',
+  'workoutSessions',
+  'workoutSchedules',
+] as const);
+type WorkoutServerCollection = 'workoutRoutines' | 'customExercises' | 'workoutSessions' | 'workoutSchedules';
+
+app.get('/api/data/workouts', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const data = await authStorage.getUserData(uid);
+  return res.json({
+    workoutRoutines: data.workoutRoutines || [],
+    customExercises: data.customExercises || [],
+    workoutSessions: data.workoutSessions || [],
+    workoutSchedules: data.workoutSchedules || [],
+  });
+});
+
+app.post('/api/data/workouts/:collection', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const collection = req.params.collection as WorkoutServerCollection;
+  if (!WORKOUT_COLLECTIONS.has(collection)) {
+    return res.status(400).json({ error: 'Invalid workout collection.' });
+  }
+  const item = req.body;
+  if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.id !== 'string' || item.id.length > 128) {
+    return res.status(400).json({ error: 'Invalid workout item.' });
+  }
+  const data = await authStorage.getUserData(uid);
+  const current = (data[collection] || []).slice();
+  const sanitized = { ...item, userId: uid, updatedAt: new Date().toISOString() };
+  const idx = current.findIndex((x) => x.id === item.id);
+  if (idx >= 0) {
+    current[idx] = sanitized;
+  } else {
+    current.push(sanitized);
+  }
+  await authStorage.saveWorkoutCollection(uid, collection, current.slice(0, 5000));
+  return res.json({ ok: true });
+});
+
+app.delete('/api/data/workouts/:collection/:id', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const collection = req.params.collection as WorkoutServerCollection;
+  if (!WORKOUT_COLLECTIONS.has(collection)) {
+    return res.status(400).json({ error: 'Invalid workout collection.' });
+  }
+  const itemId = req.params.id;
+  const data = await authStorage.getUserData(uid);
+  const next = (data[collection] || []).filter((x) => x.id !== itemId);
+  await authStorage.saveWorkoutCollection(uid, collection, next);
+  return res.json({ ok: true });
+});
+
 // ---- Public Minimal Health & Canonical Plan Pricing ----
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, aiConfigured: Boolean(getGeminiClient()), authRequiredForAI: true });
@@ -429,6 +1110,10 @@ const ALLOWED_ANALYTICS_EVENTS = new Set([
   'routine_completed',
   'focus_session_started',
   'focus_session_completed',
+  'workout_started',
+  'workout_completed',
+  'routine_created',
+  'personal_record_unlocked',
   'feature_discovered',
   'search_used',
   'api_error',

@@ -39,7 +39,10 @@ import { WellnessDashboardView } from '../components/WellnessDashboardView';
 
 type HealthSubTab = 'wellness' | 'today' | 'medications' | 'supplements' | 'history';
 
-export const HealthScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpenSettings }) => {
+export const HealthScreen: React.FC<{ onOpenSettings: () => void; embedded?: boolean }> = ({
+  onOpenSettings,
+  embedded = false,
+}) => {
   const { user, profile, habits, todayKey, isOnline, createHabit } = useApp();
   const { reminderSettings } = useFeatures();
   const {
@@ -334,20 +337,21 @@ export const HealthScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpenS
   };
 
   return (
-    <div className="min-h-[100dvh] bg-[var(--ef-canvas)] text-[var(--ef-ink)] pb-nav">
-      <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/95 backdrop-blur-md pt-safe border-b border-[var(--ef-border)]/40">
-        <div className="max-w-md lg:max-w-4xl mx-auto px-4 sm:px-5 h-[50px] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <h1 className="font-editorial text-[24px] font-semibold tracking-tight">Health</h1>
-            {(!isOnline || pendingHealthSync > 0) && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ef-coral)]">
-                <CloudOff className="w-3.5 h-3.5" />
-                {isOnline ? `${pendingHealthSync}` : 'offline'}
-              </span>
-            )}
-          </div>
+    <div className={embedded ? 'text-[var(--ef-ink)]' : 'min-h-[100dvh] bg-[var(--ef-canvas)] text-[var(--ef-ink)] pb-nav'}>
+      {!embedded && (
+        <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/95 backdrop-blur-md pt-safe border-b border-[var(--ef-border)]/40">
+          <div className="max-w-md lg:max-w-4xl mx-auto px-4 sm:px-5 h-[50px] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="font-editorial text-[24px] font-semibold tracking-tight">Health</h1>
+              {(!isOnline || pendingHealthSync > 0) && (
+                <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ef-coral)]">
+                  <CloudOff className="w-3.5 h-3.5" />
+                  {isOnline ? `${pendingHealthSync}` : 'offline'}
+                </span>
+              )}
+            </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setVaultOpen(true)}
@@ -391,8 +395,35 @@ export const HealthScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpenS
           </div>
         </div>
       </header>
+      )}
 
-      <main className="max-w-md lg:max-w-4xl mx-auto px-4 sm:px-5 pt-3 space-y-4">
+      <main className={embedded ? 'space-y-4' : 'max-w-md lg:max-w-4xl mx-auto px-4 sm:px-5 pt-3 space-y-4'}>
+        {embedded && (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12px] text-[var(--ef-ink-secondary)]">
+              Medications, supplements, vault & wellness targets
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setVaultOpen(true)}
+                aria-label="Health privacy vault"
+                className="tap-press min-h-[34px] px-3 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[11px] font-medium inline-flex items-center gap-1.5"
+              >
+                {vaultMeta?.enabled ? (vaultUnlocked ? <Unlock className="w-3.5 h-3.5 text-[var(--ef-coral)]" /> : <Lock className="w-3.5 h-3.5 text-[var(--ef-coral)]" />) : <ShieldCheck className="w-3.5 h-3.5" />}
+                <span>Vault</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openAdd(subTab === 'supplements' ? 'supplement' : 'medication')}
+                className="tap-press min-h-[34px] px-3 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[11px] font-semibold inline-flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add</span>
+              </button>
+            </div>
+          </div>
+        )}
         {/* Sub-tab bar */}
         <div className="flex gap-1 p-1 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] overflow-x-auto no-scrollbar">
           {([

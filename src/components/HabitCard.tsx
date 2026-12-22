@@ -9,6 +9,7 @@ import {
   type Habit,
   type HabitEntry,
 } from '../core';
+import { triggerHaptic } from '../services/nativeBridge';
 import { HabitIcon } from './AppIcons';
 import { HexDot } from './HexDot';
 
@@ -22,14 +23,50 @@ interface HabitCardProps {
   canMoveUp: boolean;
   canMoveDown: boolean;
   showWeekStrip?: boolean;
-  onToggleComplete: () => void;
-  onQuickIncrement: (nextValue: number) => void;
+  onToggleComplete: (originEl?: HTMLElement | null) => void;
+  onQuickIncrement: (nextValue: number, originEl?: HTMLElement | null) => void;
   onOpenDetail: () => void;
   onEdit: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onTogglePause: () => void;
 }
+
+const ACCENT_STYLES: Record<
+  NonNullable<Habit['accent']>,
+  { well: string; bar: string; cardDone: string; text: string }
+> = {
+  coral: {
+    well: 'bg-[var(--ef-coral-soft)] border-[var(--ef-coral)]/40 text-[var(--ef-coral)]',
+    bar: 'bg-[var(--ef-coral)]',
+    cardDone: 'border-[var(--ef-coral)]/45',
+    text: 'text-[var(--ef-coral)]',
+  },
+  sage: {
+    well: 'bg-[var(--ef-sage-soft)] border-[var(--ef-sage)]/40 text-[var(--ef-sage)]',
+    bar: 'bg-[var(--ef-sage)]',
+    cardDone: 'border-[var(--ef-sage)]/45',
+    text: 'text-[var(--ef-sage)]',
+  },
+  amber: {
+    well: 'bg-[var(--ef-amber-soft)] border-[var(--ef-amber)]/40 text-[var(--ef-amber)]',
+    bar: 'bg-[var(--ef-amber)]',
+    cardDone: 'border-[var(--ef-amber)]/45',
+    text: 'text-[var(--ef-amber)]',
+  },
+  slate: {
+    well: 'bg-[var(--ef-slate-soft)] border-[var(--ef-slate)]/40 text-[var(--ef-slate)]',
+    bar: 'bg-[var(--ef-slate)]',
+    cardDone: 'border-[var(--ef-slate)]/45',
+    text: 'text-[var(--ef-slate)]',
+  },
+  ivory: {
+    well: 'bg-[var(--ef-elevated)] border-[var(--ef-border)]/80 text-[var(--ef-ink)]',
+    bar: 'bg-[var(--ef-coral)]',
+    cardDone: 'border-[var(--ef-coral)]/40',
+    text: 'text-[var(--ef-coral)]',
+  },
+};
 
 export const HabitCard: React.FC<HabitCardProps> = ({
   habit,
@@ -62,6 +99,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   const isMeasurable = habit.habitType !== 'check' && habit.targetValue > 1;
   const recorded = entry?.recordedValue ?? 0;
   const pct = isMeasurable ? Math.min(100, Math.round((recorded / habit.targetValue) * 100)) : isCompleted ? 100 : 0;
+  const accentStyle = ACCENT_STYLES[habit.accent ?? 'coral'] ?? ACCENT_STYLES.coral;
 
   const streakLabel =
     streak.currentStreak > 0
@@ -72,9 +110,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
 
   return (
     <article
-      className={`rounded-[16px] border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 py-2.5 transition-colors ${
-        habit.status === 'paused' ? 'opacity-65' : ''
-      }`}
+      className={`rounded-[16px] border bg-[var(--ef-surface)] px-3.5 py-2.5 transition-colors ${
+        isCompleted ? accentStyle.cardDone : 'border-[var(--ef-border)]'
+      } ${habit.status === 'paused' ? 'opacity-65' : ''}`}
     >
       {/* Primary Row: Icon + Title/Meta + Check */}
       <div className="flex items-center gap-3">
@@ -84,7 +122,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
           className="tap-press flex items-center gap-3 flex-1 min-w-0 text-left min-h-[40px]"
           aria-label={`Open ${habit.name} details`}
         >
-          <span className="w-9 h-9 rounded-[10px] bg-[var(--ef-elevated)] border border-[var(--ef-border)]/70 flex items-center justify-center shrink-0 text-[var(--ef-ink)]">
+          <span className={`w-9 h-9 rounded-[10px] border flex items-center justify-center shrink-0 ${accentStyle.well}`}>
             <HabitIcon name={habit.icon} className="w-[17px] h-[17px]" strokeWidth={1.6} />
           </span>
           <span className="min-w-0 flex-1">
@@ -97,7 +135,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
                 <span className="text-[11px] text-[var(--ef-coral)] shrink-0">· paused</span>
               )}
               {isPartial && !isCompleted && (
-                <span className="text-[11px] text-[var(--ef-coral)] tabular-nums shrink-0">
+                <span className={`text-[11px] tabular-nums shrink-0 ${accentStyle.text}`}>
                   · {recorded}/{habit.targetValue}
                 </span>
               )}
@@ -155,16 +193,19 @@ export const HabitCard: React.FC<HabitCardProps> = ({
         ) : (
           <button
             type="button"
-            onClick={onToggleComplete}
+            onClick={(e) => {
+              triggerHaptic('light');
+              onToggleComplete(e.currentTarget);
+            }}
             disabled={isFuture || habit.status === 'paused'}
             aria-label={isCompleted ? `Mark ${habit.name} incomplete` : `Complete ${habit.name}`}
             aria-pressed={isCompleted}
-            className={`tap-press relative w-9 h-9 rounded-full flex items-center justify-center shrink-0 border transition-colors disabled:opacity-35 ${
+            className={`tap-press relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 border transition-colors disabled:opacity-35 ${
               isCompleted
                 ? 'bg-[var(--ef-check-bg)] border-[var(--ef-check-bg)] text-[var(--ef-check-fg)]'
                 : isProtected
                 ? 'bg-[var(--ef-coral-soft)] border-[var(--ef-coral)] text-[var(--ef-coral)]'
-                : 'bg-transparent border-[var(--ef-border)] text-transparent hover:border-[var(--ef-ink-secondary)]'
+                : 'bg-transparent border-[var(--ef-border)] text-transparent hover:border-[var(--ef-coral)]'
             }`}
           >
             {isProtected ? (
@@ -179,16 +220,19 @@ export const HabitCard: React.FC<HabitCardProps> = ({
       {/* Subtle inline bar for measurable habits not yet completed */}
       {!editMode && isMeasurable && !isCompleted && !isFuture && habit.status === 'active' && (
         <div className="mt-2 flex items-center gap-2 pl-12">
-          <div className="h-[2px] flex-1 rounded-full bg-[var(--ef-bar-track)] overflow-hidden">
+          <div className="h-[3px] flex-1 rounded-full bg-[var(--ef-bar-track)] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[var(--ef-coral)] transition-all duration-200"
+              className={`h-full rounded-full ${accentStyle.bar} transition-all duration-200`}
               style={{ width: `${pct}%` }}
             />
           </div>
           <button
             type="button"
-            onClick={() => onQuickIncrement(Math.min(habit.targetValue, recorded + getSuggestedIncrement(habit)))}
-            className="tap-press text-[11px] font-medium text-[var(--ef-coral)] whitespace-nowrap shrink-0 leading-none py-1 px-1"
+            onClick={(e) => {
+              triggerHaptic('light');
+              onQuickIncrement(Math.min(habit.targetValue, recorded + getSuggestedIncrement(habit)), e.currentTarget);
+            }}
+            className={`tap-press text-[11px] font-medium whitespace-nowrap shrink-0 leading-none py-1.5 px-1.5 ${accentStyle.text}`}
           >
             +{getSuggestedIncrement(habit)} {habit.targetUnit}
           </button>

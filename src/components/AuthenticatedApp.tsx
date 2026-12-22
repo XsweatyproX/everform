@@ -1,21 +1,32 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { LEGAL_POLICY_VERSION, needsLegalReacceptance, type LegalDocId } from '../core';
 import { useApp } from '../context/AppContext';
 import { FeaturesProvider } from '../context/FeaturesContext';
 import { HealthProvider } from '../context/HealthContext';
 import { WellnessProvider } from '../context/WellnessContext';
+import { WorkoutProvider, useWorkouts } from '../context/WorkoutContext';
 import { useUserDraft } from '../hooks/useUserDraft';
-import { BottomNav, type NavTab } from './BottomNav';
+import { registerAndroidBackHandler } from '../services/nativeBridge';
+import { BottomNav, normalizeNavTab, type NavTab } from './BottomNav';
+import { RemindersSheet } from './RemindersSheet';
 import { DashboardSkeleton } from './Skeleton';
 import { TodayScreen } from '../screens/TodayScreen';
+import type { ActivitySection } from '../screens/ActivityScreen';
+import type { InsightsSubTab } from '../screens/InsightsScreen';
+import type { PlanSubTab } from '../screens/PlanScreen';
+import { ActiveWorkoutScreen, FinishedWorkoutModal } from './workout/ActiveWorkoutScreen';
+import { PersistentWorkoutBar } from './workout/PersistentWorkoutBar';
 
-const AICoachScreen = lazy(() => import('../screens/AICoachScreen').then((m) => ({ default: m.AICoachScreen })));
-const GroupsScreen = lazy(() => import('../screens/GroupsScreen').then((m) => ({ default: m.GroupsScreen })));
-const HealthScreen = lazy(() => import('../screens/HealthScreen').then((m) => ({ default: m.HealthScreen })));
-const InsightsScreen = lazy(() => import('../screens/InsightsScreen').then((m) => ({ default: m.InsightsScreen })));
-const PlanScreen = lazy(() => import('../screens/PlanScreen').then((m) => ({ default: m.PlanScreen })));
-const SettingsScreen = lazy(() => import('../screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen })));
+const ActivityScreen = lazy(() =>
+  import('../screens/ActivityScreen').then((m) => ({ default: m.ActivityScreen }))
+);
+const InsightsScreen = lazy(() =>
+  import('../screens/InsightsScreen').then((m) => ({ default: m.InsightsScreen }))
+);
+const SettingsScreen = lazy(() =>
+  import('../screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen }))
+);
 
 const ScreenFallback = () => (
   <div className="min-h-[100dvh] bg-[var(--ef-canvas)] px-5 pt-6 max-w-md lg:max-w-4xl mx-auto">
@@ -30,17 +41,105 @@ interface AuthenticatedAppProps {
 
 const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOpenCookiePrefs }) => {
   const { user, profile, setSelectedDate, acceptLegalPolicies } = useApp();
-  const [activeTab, setActiveTab] = useUserDraft<NavTab>(user?.uid, 'active_nav_tab', 'today', 'ui');
-  const [showSettings, setShowSettings] = useState(false);
+  const { workoutOverlayOpen, minimizeWorkoutOverlay } = useWorkouts();
+  const [rawTab, setRawTab] = useUserDraft<string>(user?.uid, 'active_nav_tab', 'home', 'ui');
+  const activeTab: NavTab = normalizeNavTab(rawTab);
+  const [requestedActivitySection, setRequestedActivitySection] = useState<ActivitySection | null>(null);
+  const [requestedPlanSubTab, setRequestedPlanSubTab] = useState<PlanSubTab | null>(null);
+  const [requestedInsightsSubTab, setRequestedInsightsSubTab] = useState<InsightsSubTab | null>(null);
+  const [navToken, setNavToken] = useState(0);
+  const [remindersOpen, setRemindersOpen] = useState(false);
   const [acceptingLegal, setAcceptingLegal] = useState(false);
 
-  // Guard against unrecognized stored tab values
+  // Automatically normalize any legacy stored tab value on mount
   useEffect(() => {
-    const valid: NavTab[] = ['today', 'health', 'plan', 'coach', 'groups', 'insights'];
-    if (!valid.includes(activeTab)) {
-      setActiveTab('today');
+    if (rawTab !== activeTab) {
+      setRawTab(activeTab);
     }
-  }, [activeTab, setActiveTab]);
+  }, [activeTab, rawTab, setRawTab]);
+
+  // Support PWA homescreen shortcuts (?tab=home|activity|insights|profile)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const raw = new URLSearchParams(window.location.search).get('tab');
+    if (raw === 'home' || raw === 'activity' || raw === 'insights' || raw === 'profile') {
+      setRawTab(raw);
+      const url = new URL(window.location.href);
+      url.searchParams.delete('tab');
+      window.history.replaceState({ tab: raw }, '', url.pathname + url.search + url.hash);
+    }
+  }, [setRawTab]);
+
+  // Browser / Android hardware back navigation sync across tabs, modals & workout overlay
+  useEffect(() => {
+    const onPopState = (ev: PopStateEvent) => {
+      if (remindersOpen) {
+        setRemindersOpen(false);
+        return;
+      }
+      if (workoutOverlayOpen) {
+        minimizeWorkoutOverlay();
+        return;
+      }
+      const next = normalizeNavTab((ev.state as { tab?: string } | null)?.tab ?? 'home');
+      setRawTab(next);
+    };
+    window.addEventListener('popstate', onPopState);
+
+    const unsubAndroidBack = registerAndroidBackHandler(() => {
+      if (remindersOpen) {
+        setRemindersOpen(false);
+        return true;
+      }
+      if (workoutOverlayOpen) {
+        minimizeWorkoutOverlay();
+        return true;
+      }
+      if (activeTab !== 'home') {
+        setRawTab('home');
+        return true;
+      }
+      return false;
+    });
+
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      unsubAndroidBack();
+    };
+  }, [activeTab, minimizeWorkoutOverlay, remindersOpen, setRawTab, workoutOverlayOpen]);
+
+  const navigateTab = useCallback(
+    (next: NavTab) => {
+      if (next !== activeTab) {
+        try {
+          window.history.pushState({ tab: next }, '', window.location.pathname + window.location.search);
+        } catch {
+          // Ignore pushState sandbox restriction
+        }
+        setRawTab(next);
+      }
+    },
+    [activeTab, setRawTab]
+  );
+
+  const openActivitySection = useCallback(
+    (section: ActivitySection, planSubTab?: PlanSubTab) => {
+      setRequestedActivitySection(section);
+      setRequestedPlanSubTab(planSubTab ?? null);
+      setNavToken((t) => t + 1);
+      navigateTab('activity');
+    },
+    [navigateTab]
+  );
+
+  const openInsightsSection = useCallback(
+    (subTab: InsightsSubTab = 'stats') => {
+      setRequestedInsightsSubTab(subTab);
+      setNavToken((t) => t + 1);
+      navigateTab('insights');
+    },
+    [navigateTab]
+  );
 
   if (!profile) {
     return <ScreenFallback />;
@@ -48,60 +147,68 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
 
   const jumpToDate = (d: string) => {
     setSelectedDate(d);
-    setActiveTab('today');
+    navigateTab('home');
   };
 
   const requiresLegalReacceptance = needsLegalReacceptance(profile.acceptedTermsVersion);
 
   return (
-    <>
-      {showSettings ? (
-        <Suspense fallback={<ScreenFallback />}>
+    <div className="lg:pl-[88px] px-safe min-h-[100dvh] bg-[var(--ef-canvas)]">
+      {activeTab === 'home' && (
+        <TodayScreen
+          onOpenSettings={() => navigateTab('profile')}
+          onOpenCoach={() => openActivitySection('coach')}
+          onOpenHealth={() => openActivitySection('health')}
+          onOpenPlan={(sub) => openActivitySection('plan', sub)}
+          onOpenWorkouts={() => openActivitySection('workouts')}
+          onOpenGroups={() => openActivitySection('groups')}
+          onOpenInsights={(sub) => openInsightsSection(sub)}
+          onOpenReminders={() => setRemindersOpen(true)}
+        />
+      )}
+
+      <Suspense fallback={<ScreenFallback />}>
+        {activeTab === 'activity' && (
+          <ActivityScreen
+            requestedSection={requestedActivitySection}
+            requestedPlanSubTab={requestedPlanSubTab}
+            requestedToken={navToken}
+            onSelectDate={jumpToDate}
+            onOpenSettings={() => navigateTab('profile')}
+            onOpenInsights={(sub) => openInsightsSection(sub)}
+            onOpenReminders={() => setRemindersOpen(true)}
+          />
+        )}
+        {activeTab === 'insights' && (
+          <InsightsScreen
+            requestedSubTab={requestedInsightsSubTab}
+            requestedToken={navToken}
+            onOpenSettings={() => navigateTab('profile')}
+            onSelectDate={jumpToDate}
+            onOpenGoals={() => openActivitySection('plan', 'goals')}
+            onOpenFocus={() => openActivitySection('plan', 'focus')}
+          />
+        )}
+        {activeTab === 'profile' && (
           <SettingsScreen
-            onClose={() => setShowSettings(false)}
+            embedded
+            onClose={() => navigateTab('home')}
             onOpenLegal={onOpenLegal}
             onOpenCookiePrefs={onOpenCookiePrefs}
           />
-        </Suspense>
-      ) : (
-        <>
-          {activeTab === 'today' && (
-            <TodayScreen
-              onOpenSettings={() => setShowSettings(true)}
-              onOpenCoach={() => setActiveTab('coach')}
-              onOpenHealth={() => setActiveTab('health')}
-              onOpenPlan={() => setActiveTab('plan')}
-            />
-          )}
-          <Suspense fallback={<ScreenFallback />}>
-            {activeTab === 'health' && (
-              <HealthScreen onOpenSettings={() => setShowSettings(true)} />
-            )}
-            {activeTab === 'plan' && (
-              <PlanScreen
-                onOpenSettings={() => setShowSettings(true)}
-                onSelectDate={jumpToDate}
-                onOpenHealth={() => setActiveTab('health')}
-              />
-            )}
-            {activeTab === 'coach' && (
-              <AICoachScreen onOpenSettings={() => setShowSettings(true)} />
-            )}
-            {activeTab === 'groups' && (
-              <GroupsScreen onOpenSettings={() => setShowSettings(true)} />
-            )}
-            {activeTab === 'insights' && (
-              <InsightsScreen
-                onOpenSettings={() => setShowSettings(true)}
-                onSelectDate={jumpToDate}
-                onOpenJournal={() => setActiveTab('plan')}
-              />
-            )}
-          </Suspense>
+        )}
+      </Suspense>
 
-          <BottomNav active={activeTab} onChange={setActiveTab} />
+      {!workoutOverlayOpen && (
+        <>
+          <PersistentWorkoutBar />
+          <BottomNav active={activeTab} onChange={navigateTab} />
         </>
       )}
+
+      <ActiveWorkoutScreen />
+      <FinishedWorkoutModal />
+      <RemindersSheet open={remindersOpen} onClose={() => setRemindersOpen(false)} />
 
       {requiresLegalReacceptance && (
         <div
@@ -118,7 +225,7 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
                   Updated Terms & Privacy Policy
                 </h2>
                 <p className="text-[13px] text-[var(--ef-ink-secondary)] leading-relaxed">
-                  We published version <span className="font-medium text-[var(--ef-ink)]">{LEGAL_POLICY_VERSION}</span> clarifying data handling, client-side Health Vault boundaries, and cookie controls.
+                  We published version <span className="font-medium text-[var(--ef-ink)]">{LEGAL_POLICY_VERSION}</span> clarifying data handling, client-side Health Vault boundaries, workout log privacy, and cookie controls.
                 </p>
               </div>
             </div>
@@ -165,7 +272,7 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 };
 
@@ -173,7 +280,9 @@ export const AuthenticatedApp: React.FC<AuthenticatedAppProps> = (props) => (
   <FeaturesProvider>
     <HealthProvider>
       <WellnessProvider>
-        <AuthenticatedShell {...props} />
+        <WorkoutProvider>
+          <AuthenticatedShell {...props} />
+        </WorkoutProvider>
       </WellnessProvider>
     </HealthProvider>
   </FeaturesProvider>

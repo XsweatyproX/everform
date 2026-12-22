@@ -6,10 +6,12 @@ import { LegalDocumentModal } from './components/LegalDocumentModal';
 import { DashboardSkeleton } from './components/Skeleton';
 import { Toast } from './components/Toast';
 import { AppProvider, useApp } from './context/AppContext';
+import { CelebrationProvider } from './context/CelebrationContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { trackEvent } from './services/analytics';
 import { readSessionHint } from './services/consent';
+import { setupMobileViewportGuards } from './services/nativeBridge';
 
 const AuthenticatedApp = lazy(() =>
   import('./components/AuthenticatedApp').then((m) => ({ default: m.AuthenticatedApp }))
@@ -29,7 +31,8 @@ function HabimoraShell() {
 
   // Measure anonymous / consent-gated initial page load performance once
   useEffect(() => {
-    if (typeof window === 'undefined' || !('performance' in window)) return;
+    const cleanupViewport = setupMobileViewportGuards();
+    if (typeof window === 'undefined' || !('performance' in window)) return cleanupViewport;
     const id = window.setTimeout(() => {
       const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
       const loadMs = nav && nav.loadEventEnd > 0
@@ -39,7 +42,10 @@ function HabimoraShell() {
         void trackEvent('page_load_performance', { loadMs });
       }
     }, 1200);
-    return () => window.clearTimeout(id);
+    return () => {
+      cleanupViewport();
+      window.clearTimeout(id);
+    };
   }, []);
 
   const openLegalDoc = (doc: LegalDocId) => {
@@ -146,7 +152,9 @@ export default function App() {
     <ErrorBoundary>
       <ThemeProvider>
         <AppProvider>
-          <HabimoraShell />
+          <CelebrationProvider>
+            <HabimoraShell />
+          </CelebrationProvider>
         </AppProvider>
       </ThemeProvider>
     </ErrorBoundary>

@@ -25,7 +25,11 @@
  *  - users/{uid}/medications (strictly owner-only, encrypted-safe bounds)
  *  - users/{uid}/medicationLogs (strictly owner-only, deterministic slot IDs)
  *  - users/{uid}/healthAuditLogs (strictly owner-only, append-only: no update)
- *  - users/{uid}/healthSettings/vault (strictly owner-only, KDF salt/verifier only)
+ *  - users/{uid}/waterLogs, stepLogs, sleepLogs, wellnessProfile
+ *  - users/{uid}/workoutRoutines (strictly owner-only)
+ *  - users/{uid}/customExercises (strictly owner-only, isCustom == true)
+ *  - users/{uid}/workoutSessions (strictly owner-only, active clock & logs)
+ *  - users/{uid}/workoutSchedules (strictly owner-only, YYYY-MM-DD schedule state)
  */
 
 export const ISOLATION_TEST_MATRIX = [
@@ -119,4 +123,24 @@ export const ISOLATION_TEST_MATRIX = [
   'accountA_stepLog_invalid_source_denied',
   'accountB_list_accountA_sleepLogs_denied',
   'accountA_sleepLog_invalid_duration_denied',
+  // Gym & Workouts Ecosystem (Strictly Owner-Only)
+  'unauth_get_workoutRoutines_denied',
+  'accountB_get_accountA_workoutRoutines_denied',
+  'accountB_list_accountA_workoutRoutines_denied',
+  'accountB_write_accountA_workoutRoutines_denied',
+  'accountA_workoutRoutine_invalid_collection_denied',
+  'unauth_get_customExercises_denied',
+  'accountB_get_accountA_customExercises_denied',
+  'accountB_write_accountA_customExercises_denied',
+  'accountA_customExercise_isCustom_false_denied',
+  'unauth_get_workoutSessions_denied',
+  'accountB_get_accountA_workoutSessions_denied',
+  'accountB_list_accountA_workoutSessions_denied',
+  'accountB_write_accountA_workoutSessions_denied',
+  'accountA_workoutSession_foreign_userId_denied',
+  'unauth_get_workoutSchedules_denied',
+  'accountB_get_accountA_workoutSchedules_denied',
+  'accountB_write_accountA_workoutSchedules_denied',
+  'accountA_workoutSchedule_invalid_status_denied',
+  'accountA_profile_update_workout_and_celebration_prefs_allowed',
 ] as const;

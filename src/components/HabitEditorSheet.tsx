@@ -47,6 +47,7 @@ interface NewHabitDraft {
   timesPerWeek: number;
   intervalDays: number;
   icon: HabitIconName;
+  accent: HabitAccentKey;
   categoryId: HabitCategoryId;
   description: string;
   reason: string;
@@ -54,6 +55,14 @@ interface NewHabitDraft {
   reminderTime: string;
   isFavorite: boolean;
 }
+
+const ACCENT_OPTIONS: Array<{ id: HabitAccentKey; label: string; swatch: string }> = [
+  { id: 'coral', label: 'Muted Coral', swatch: 'var(--ef-coral)' },
+  { id: 'sage', label: 'Sage', swatch: 'var(--ef-sage)' },
+  { id: 'amber', label: 'Warm Amber', swatch: 'var(--ef-amber)' },
+  { id: 'slate', label: 'Slate Blue', swatch: 'var(--ef-slate)' },
+  { id: 'ivory', label: 'Warm Ivory', swatch: 'var(--ef-ink)' },
+];
 
 export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
   initialHabit,
@@ -77,6 +86,7 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
       timesPerWeek: 3,
       intervalDays: 2,
       icon: 'book-open',
+      accent: 'coral',
       categoryId: 'growth',
       description: '',
       reason: '',
@@ -101,7 +111,7 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
   const [intervalDays, setIntervalDays] = useState<number>(initialHabit?.scheduleConfig.intervalDays ?? newDraft.intervalDays);
   const [icon, setIcon] = useState<HabitIconName>(initialHabit?.icon ?? newDraft.icon);
   const [categoryId, setCategoryId] = useState<HabitCategoryId>(initialHabit?.categoryId ?? newDraft.categoryId);
-  const [accent] = useState<HabitAccentKey>(initialHabit?.accent ?? 'ivory');
+  const [accent, setAccent] = useState<HabitAccentKey>(initialHabit?.accent ?? newDraft.accent ?? 'coral');
 
   // Progressive disclosure for advanced fields
   const [showAdvanced, setShowAdvanced] = useState(Boolean(initialHabit?.description || initialHabit?.reason || initialHabit?.reminderEnabled));
@@ -403,7 +413,10 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
                   <button
                     key={opt.name}
                     type="button"
-                    onClick={() => setIcon(opt.name)}
+                    onClick={() => {
+                      setIcon(opt.name);
+                      syncDraft({ icon: opt.name });
+                    }}
                     title={opt.label}
                     aria-label={opt.label}
                     className={`tap-press aspect-square rounded-xl border flex items-center justify-center ${
@@ -413,6 +426,39 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
                     }`}
                   >
                     <HabitIcon name={opt.name} className="w-[18px] h-[18px]" strokeWidth={1.7} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Colour accent picker */}
+          <div className="space-y-2">
+            <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Colour accent</span>
+            <div className="flex items-center gap-2.5">
+              {ACCENT_OPTIONS.map((opt) => {
+                const active = accent === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setAccent(opt.id);
+                      syncDraft({ accent: opt.id });
+                    }}
+                    title={opt.label}
+                    aria-label={opt.label}
+                    aria-pressed={active}
+                    className={`tap-press w-10 h-10 rounded-full border flex items-center justify-center transition-all ${
+                      active
+                        ? 'border-[var(--ef-coral)] bg-[var(--ef-elevated)] ring-2 ring-[var(--ef-coral)]/40'
+                        : 'border-[var(--ef-border)] bg-[var(--ef-bg)] hover:border-[var(--ef-border-strong)]'
+                    }`}
+                  >
+                    <span
+                      className="w-5 h-5 rounded-full border border-black/15"
+                      style={{ backgroundColor: opt.swatch }}
+                    />
                   </button>
                 );
               })}

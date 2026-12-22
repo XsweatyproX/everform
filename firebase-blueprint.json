@@ -22,10 +22,17 @@
         "aiAllowHealthContext": { "type": "boolean" },
         "restDaysPerWeek": { "type": "number" },
         "streakProtectionsRemaining": { "type": "number" },
+        "username": { "type": "string", "maxLength": 30 },
+        "authProvider": { "type": "string", "enum": ["google", "apple", "password"] },
         "acceptedTermsVersion": { "type": "string", "maxLength": 40 },
         "acceptedPrivacyVersion": { "type": "string", "maxLength": 40 },
         "acceptedLegalAt": { "type": "string", "maxLength": 40 },
         "analyticsOptOut": { "type": "boolean" },
+        "weightUnit": { "type": "string", "enum": ["kg", "lbs"] },
+        "celebrationPrefs": { "type": "object" },
+        "prNotificationsEnabled": { "type": "boolean" },
+        "homeWidgets": { "type": "array" },
+        "linkedWorkoutHabitId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "maxLength": 40 },
         "updatedAt": { "type": "string", "maxLength": 40 }
       },
@@ -450,6 +457,88 @@
         "updatedAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["id", "userId", "entryDate", "bedtime", "wakeTime", "durationMinutes", "windDownCompleted", "source", "updatedAt"]
+    },
+    "WorkoutRoutine": {
+      "title": "WorkoutRoutine",
+      "description": "User-owned workout routine template with ordered exercises and targets.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "collection": { "type": "string", "enum": ["weekly_routine", "gym_sessions", "home_workouts", "cardio", "mobility", "recovery"] },
+        "estimatedMinutes": { "type": "number" },
+        "scheduledWeekdays": { "type": "array" },
+        "isPremade": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "exercises": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "name", "collection", "estimatedMinutes", "scheduledWeekdays", "archived", "exercises", "createdAt", "updatedAt"]
+    },
+    "CustomExercise": {
+      "title": "CustomExercise",
+      "description": "User-created private exercise definition.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "primaryMuscles": { "type": "array" },
+        "secondaryMuscles": { "type": "array" },
+        "equipment": { "type": "string", "maxLength": 40 },
+        "trackingType": { "type": "string", "enum": ["reps", "weight_reps", "bodyweight_reps", "duration", "distance", "intervals"] },
+        "category": { "type": "string", "enum": ["strength", "bodyweight", "cardio", "mobility"] },
+        "difficulty": { "type": "string", "enum": ["beginner", "intermediate", "advanced"] },
+        "instructions": { "type": "array" },
+        "formCues": { "type": "array" },
+        "variations": { "type": "array" },
+        "isCustom": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "name", "primaryMuscles", "equipment", "trackingType", "category", "difficulty", "isCustom", "createdAt", "updatedAt"]
+    },
+    "WorkoutSession": {
+      "title": "WorkoutSession",
+      "description": "Logged active or completed workout session preserving historical snapshots.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "routineId": { "type": "string", "maxLength": 128 },
+        "routineNameSnapshot": { "type": "string", "maxLength": 80 },
+        "scheduleDateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "startedAt": { "type": "string", "maxLength": 40 },
+        "endedAt": { "type": "string", "maxLength": 40 },
+        "elapsedActiveSec": { "type": "number" },
+        "pausedAtMs": { "type": "number" },
+        "resumedAtMs": { "type": "number" },
+        "status": { "type": "string", "enum": ["in_progress", "completed", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "linkedHabitId": { "type": "string", "maxLength": 128 },
+        "exercises": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "routineNameSnapshot", "scheduleDateKey", "startedAt", "elapsedActiveSec", "status", "exercises", "updatedAt"]
+    },
+    "WorkoutScheduleEntry": {
+      "title": "WorkoutScheduleEntry",
+      "description": "Planned workout schedule entry keyed by YYYY-MM-DD.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "routineId": { "type": "string", "maxLength": 128 },
+        "routineNameSnapshot": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["planned", "completed", "skipped", "postponed"] },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userId", "dateKey", "routineNameSnapshot", "status", "updatedAt"]
     }
   },
   "firestore": {
@@ -552,6 +641,22 @@
     "/users/{userId}/sleepLogs/{dateId}": {
       "schema": { "$ref": "#/entities/SleepLog" },
       "description": "Deterministic daily sleep routine records."
+    },
+    "/users/{userId}/workoutRoutines/{routineId}": {
+      "schema": { "$ref": "#/entities/WorkoutRoutine" },
+      "description": "Owner-only custom and customized workout routines."
+    },
+    "/users/{userId}/customExercises/{exerciseId}": {
+      "schema": { "$ref": "#/entities/CustomExercise" },
+      "description": "Owner-only custom exercise definitions."
+    },
+    "/users/{userId}/workoutSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/WorkoutSession" },
+      "description": "Owner-only logged workout sessions preserving exercise snapshots."
+    },
+    "/users/{userId}/workoutSchedules/{dateId}": {
+      "schema": { "$ref": "#/entities/WorkoutScheduleEntry" },
+      "description": "Owner-only planned workout entries keyed by YYYY-MM-DD."
     }
   }
 }

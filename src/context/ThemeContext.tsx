@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { ThemePreference } from '../core';
+import { syncNativeStatusBar } from '../services/nativeBridge';
 import { webStorage } from '../services/webStorage';
 
 interface ThemeContextValue {
@@ -45,8 +46,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } else {
         root.classList.remove('dark');
       }
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', next === 'dark' ? '#11120F' : '#F5F2EA');
+      syncNativeStatusBar(next);
     };
     update();
 

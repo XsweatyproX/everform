@@ -68,6 +68,9 @@ export interface ScheduleConfiguration {
   timeOfDay?: 'morning' | 'afternoon' | 'evening' | 'anytime';
 }
 
+import type { CelebrationPreferences } from './celebrations';
+import type { HomeWidgetConfig, WeightUnit } from './workouts';
+
 export interface UserProfile {
   userId: string;
   displayName: string;
@@ -86,12 +89,28 @@ export interface UserProfile {
   aiAllowHealthContext?: boolean;
   restDaysPerWeek: number;
   streakProtectionsRemaining: number;
+  username?: string | null;
+  authProvider?: 'google' | 'apple' | 'password';
   acceptedTermsVersion?: string | null;
   acceptedPrivacyVersion?: string | null;
   acceptedLegalAt?: string | null;
   analyticsOptOut?: boolean;
+  weightUnit?: WeightUnit;
+  celebrationPrefs?: CelebrationPreferences;
+  prNotificationsEnabled?: boolean;
+  homeWidgets?: HomeWidgetConfig[];
+  linkedWorkoutHabitId?: string | null;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
+}
+
+export interface AppUser {
+  uid: string;
+  email?: string | null;
+  displayName?: string | null;
+  photoURL?: string | null;
+  username?: string | null;
+  authProvider: 'google' | 'apple' | 'password';
 }
 
 export interface Habit {

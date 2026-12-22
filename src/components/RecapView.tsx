@@ -45,7 +45,7 @@ export const RecapView: React.FC = () => {
 
       ctx.fillStyle = '#D18E78';
       ctx.font = '600 28px DM Sans, sans-serif';
-      ctx.fillText('EVERFORM · YEARLY RECAP', 112, 160);
+      ctx.fillText('HABIMORA · YEARLY RECAP', 112, 160);
 
       ctx.fillStyle = '#F1EFE6';
       ctx.font = '700 120px Fraunces, Georgia, serif';

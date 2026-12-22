@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Check, Plus, User as UserIcon } from 'lucide-react';
 import {
   formatFrequencySummary,
@@ -20,19 +20,31 @@ import { GoalsView } from '../components/GoalsView';
 import { RoutinesView } from '../components/RoutinesView';
 import { SpacesView } from '../components/SpacesView';
 
-type PlanSubTab = 'flow' | 'essentials' | 'week' | 'routines' | 'goals' | 'focus' | 'spaces';
+export type PlanSubTab = 'flow' | 'essentials' | 'week' | 'routines' | 'goals' | 'focus' | 'spaces';
 
 export const PlanScreen: React.FC<{
   onOpenSettings: () => void;
   onSelectDate: (d: string) => void;
   onOpenHealth?: () => void;
+  requestedSubTab?: PlanSubTab | null;
+  requestedToken?: number;
+  embedded?: boolean;
 }> = ({
   onOpenSettings,
   onSelectDate,
   onOpenHealth,
+  requestedSubTab,
+  requestedToken,
+  embedded = false,
 }) => {
   const { user, profile, habits, entries, todayKey, createHabit } = useApp();
   const [subTab, setSubTab] = useUserDraft<PlanSubTab>(user?.uid, 'plan_subtab', 'week', 'ui');
+
+  useEffect(() => {
+    if (requestedSubTab) {
+      setSubTab(requestedSubTab);
+    }
+  }, [requestedSubTab, requestedToken, setSubTab]);
   const weekStartsOn = profile?.weekStartsOn ?? 1;
   const weekDates = useMemo(() => getWeekDates(todayKey, weekStartsOn), [todayKey, weekStartsOn]);
   const entriesById = useMemo(() => indexEntriesById(entries), [entries]);
@@ -70,26 +82,28 @@ export const PlanScreen: React.FC<{
   };
 
   return (
-    <div className="min-h-screen bg-[var(--ef-canvas)] text-[var(--ef-ink)] pb-28">
-      <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/92 backdrop-blur-md pt-safe">
-        <div className="max-w-md lg:max-w-4xl mx-auto px-5 h-[56px] flex items-center justify-between">
-          <h1 className="font-editorial text-[26px] font-semibold tracking-tight">Plan</h1>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Settings"
-            className="tap-press w-[38px] h-[38px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center overflow-hidden text-[var(--ef-ink-secondary)]"
-          >
-            {profile?.avatarUrl && /^https:\/\//.test(profile.avatarUrl) ? (
-              <img src={profile.avatarUrl} alt={profile.displayName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-            ) : (
-              <UserIcon className="w-4 h-4" />
-            )}
-          </button>
-        </div>
-      </header>
+    <div className={embedded ? 'text-[var(--ef-ink)]' : 'min-h-screen bg-[var(--ef-canvas)] text-[var(--ef-ink)] pb-nav'}>
+      {!embedded && (
+        <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/92 backdrop-blur-md pt-safe">
+          <div className="max-w-md lg:max-w-4xl mx-auto px-5 h-[56px] flex items-center justify-between">
+            <h1 className="font-editorial text-[26px] font-semibold tracking-tight">Plan</h1>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Settings"
+              className="tap-press w-[38px] h-[38px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center overflow-hidden text-[var(--ef-ink-secondary)]"
+            >
+              {profile?.avatarUrl && /^https:\/\//.test(profile.avatarUrl) ? (
+                <img src={profile.avatarUrl} alt={profile.displayName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+              ) : (
+                <UserIcon className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+        </header>
+      )}
 
-      <main className="max-w-md lg:max-w-4xl mx-auto px-5 pt-2 space-y-5">
+      <main className={embedded ? 'space-y-4' : 'max-w-md lg:max-w-4xl mx-auto px-5 pt-2 space-y-5'}>
         {/* Sub-tab bar */}
         <div className="flex gap-1 p-1 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] overflow-x-auto no-scrollbar">
           {([
@@ -105,10 +119,10 @@ export const PlanScreen: React.FC<{
               key={id}
               type="button"
               onClick={() => setSubTab(id)}
-              className={`tap-press flex-1 min-w-[60px] min-h-[36px] px-2 rounded-xl text-[12px] font-medium whitespace-nowrap ${
+              className={`tap-press flex-1 min-w-[60px] min-h-[36px] px-2.5 rounded-xl text-[12px] font-medium whitespace-nowrap transition-colors ${
                 subTab === id
-                  ? 'bg-[var(--ef-elevated)] text-[var(--ef-ink)]'
-                  : 'text-[var(--ef-ink-secondary)]'
+                  ? 'bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] font-semibold'
+                  : 'text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]'
               }`}
             >
               {label}

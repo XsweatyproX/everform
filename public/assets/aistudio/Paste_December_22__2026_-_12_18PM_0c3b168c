@@ -1,0 +1,1602 @@
+# HABIMORA 2.0 — Complete Premium Design & Fitness Upgrade
+
+## 1. Project overview
+
+Habimora is an existing, live habit-tracking, personal development, health and wellness application deployed at:
+
+https://habimora.vercel.app
+
+I want to introduce a major upgrade called Habimora 2.0.
+
+This is NOT a request to rebuild the application from scratch. I want you to upgrade the existing application, introduce an integrated gym and workout ecosystem, improve the overall design language, simplify navigation and prepare the product for eventual Apple App Store and Google Play Store submission.
+
+Habimora should feel like a premium personal-growth, habit, fitness and wellness platform.
+
+The gym functionality should complement the existing habit-tracking experience rather than completely dominate the application.
+
+The visual inspiration comes from seven reference images featuring:
+
+- Premium OLED-black workout dashboards.
+- Minimal monochrome outline icons.
+- Bento-style workout cards.
+- Workout planners.
+- Exercise demonstrations.
+- Set-by-set workout logging.
+- Rest timers and supersets.
+- Persistent active-workout controls.
+- Muscle activity maps.
+- Training statistics and heatmaps.
+
+Use these references as inspiration, not as an exact copy of another application's branding or proprietary assets.
+
+---
+
+# 2. CRITICAL — PRESERVE THE EXISTING APPLICATION
+
+Before making any changes, inspect the entire existing codebase, architecture, database, routes, authentication system, components and functionality.
+
+You must preserve all existing working features.
+
+Do not:
+
+- Rebuild the application from scratch.
+- Delete existing features.
+- Replace working authentication unnecessarily.
+- Reset or delete user data.
+- Break Firebase or Firestore integration.
+- Weaken existing database security rules.
+- Expose API keys or server-side credentials.
+- Introduce duplicate navigation systems.
+- Remove existing habit functionality.
+- Break offline functionality.
+- Break the existing Vercel deployment.
+- Replace real data with fake statistics.
+- Introduce nonfunctional buttons.
+- Introduce placeholder features and claim they are complete.
+
+Preserve the existing functionality, including, where currently implemented:
+
+- Habit creation and tracking.
+- Habit streaks.
+- Daily check-ins.
+- Habit reminders.
+- Goals.
+- Routines.
+- Focus timer.
+- Private journal.
+- Habit spaces and communities.
+- Progress analytics.
+- Health and wellness tracking.
+- Medication and supplement tracking.
+- Hydration tracking.
+- Steps tracking.
+- Daily Flow.
+- AI-powered reviews.
+- Account settings.
+- Data export.
+- Account deletion.
+- Subscription functionality.
+- Authentication.
+- Offline synchronization.
+- Existing privacy and security controls.
+
+Audit the current implementation before modifying anything.
+
+---
+
+# 3. NEW DESIGN SYSTEM — HABIMORA PREMIUM
+
+Apply a consistent premium visual design across the entire application.
+
+## 3.1 Colour palette
+
+Use an OLED-black and monochrome-inspired design system.
+
+Suggested design tokens:
+
+- Main background: #000000
+- Secondary background: #080808
+- Primary card surface: #111111
+- Secondary card surface: #191919
+- Elevated surface: #222222
+- Subtle border: #2B2B2B
+- Strong border: #3A3A3A
+- Primary text: #FFFFFF
+- Secondary text: #A3A3A3
+- Muted text: #737373
+- Primary action: #FFFFFF
+- Primary action text: #000000
+
+Use semantic colours selectively:
+
+- Green for successful completion.
+- Amber for reminders and pending actions.
+- Red for errors and destructive actions.
+- Blue for informational activity.
+- Existing Habimora brand accents where appropriate.
+
+Do not turn the entire interface into a colourful gaming dashboard.
+
+Keep the design predominantly black, white and grey, with subtle colour accents.
+
+## 3.2 Typography
+
+Use clean, premium, highly readable typography.
+
+Prefer:
+
+- Inter.
+- Manrope.
+- Geist.
+- A suitable system sans-serif font.
+
+Maintain a clear hierarchy:
+
+- Large, bold page titles.
+- Medium-weight section headings.
+- Clear card titles.
+- Compact secondary labels.
+- Large, readable statistics.
+- Subtle timestamps.
+
+Use tabular numerals for timers, workout sets and statistics where appropriate.
+
+Avoid excessive font sizes, unnecessary uppercase text and cluttered typography.
+
+## 3.3 Cards and surfaces
+
+Introduce reusable premium cards featuring:
+
+- Rounded corners.
+- Thin hairline borders.
+- Subtle surface contrast.
+- Consistent internal spacing.
+- Minimal shadows.
+- Clear visual hierarchy.
+- Smooth press interactions.
+
+Use bento-style layouts where appropriate.
+
+Cards should feel structured, elegant and compact.
+
+Avoid excessive gradients, heavy shadows and unnecessary decorative elements.
+
+## 3.4 Icon system
+
+Introduce a consistent monochrome outline icon system inspired by the ONYX icon reference.
+
+Requirements:
+
+- Uniform stroke width.
+- Rounded line endings.
+- Consistent icon dimensions.
+- Clean geometric shapes.
+- Grey inactive icons.
+- White active icons.
+- Semantic colours only when necessary.
+- Accessible labels for icon-only buttons.
+
+Use one consistent icon library throughout the application.
+
+Do not mix emojis, filled icons and outline icons randomly.
+
+Create a reusable Icon component or equivalent abstraction.
+
+## 3.5 Animation and transitions
+
+Add subtle, premium animations:
+
+- Smooth page transitions.
+- Card press feedback.
+- Animated progress indicators.
+- Smooth bottom-sheet opening.
+- Animated navigation selection.
+- Workout set completion feedback.
+- Subtle success animations.
+- Existing confetti celebration for meaningful achievements.
+- Skeleton loading states.
+- Smooth expandable sections.
+
+Avoid excessive bouncing, flashing or distracting animations.
+
+Respect reduced-motion accessibility settings.
+
+---
+
+# 4. SIMPLIFIED BOTTOM NAVIGATION
+
+I want to reduce the number of bottom navigation items.
+
+Create a maximum of four primary navigation destinations:
+
+1. Home
+2. Activity
+3. Insights
+4. Profile
+
+The navigation should be compact, floating where appropriate, and visually consistent with the premium design.
+
+Use monochrome outline icons with a clear active state.
+
+## 4.1 Home
+
+The main personalized dashboard.
+
+Include:
+
+- Today's habits.
+- Daily progress.
+- Current streaks.
+- Upcoming reminders.
+- Daily Flow.
+- Quick actions.
+- Today's planned workout, if one exists.
+- Hydration progress.
+- Relevant wellness information.
+- Daily summary.
+
+Keep the first screen clean and immediately useful.
+
+Do not overload the home screen with every available feature.
+
+Allow users to expand or customize secondary cards.
+
+## 4.2 Activity
+
+Activity should become the central hub for:
+
+- Habits.
+- Gym and workouts.
+- Routines.
+- Goals.
+- Focus sessions.
+- Daily Flow.
+- Wellness activities.
+- Activity history.
+
+Use organized cards or segmented navigation inside Activity.
+
+### Dedicated Gym access
+
+Although Gym should live inside Activity, it must have its own complete dedicated experience.
+
+Users should be able to:
+
+- Open Gym directly from Activity.
+- Access Gym through a Home dashboard shortcut.
+- Resume an active workout from a persistent workout bar.
+- Open a planned workout from a reminder.
+
+This gives Gym a dedicated section without requiring another permanent bottom navigation tab.
+
+## 4.3 Insights
+
+Centralize analytics, including:
+
+- Habit statistics.
+- Streak history.
+- Weekly progress.
+- Monthly progress.
+- Yearly recap.
+- Workout consistency.
+- Training history.
+- Personal records.
+- Muscle activity.
+- Wellness trends.
+- Goal progress.
+
+Use filters or segmented controls to separate Habit, Fitness and Wellness insights.
+
+## 4.4 Profile
+
+Include:
+
+- Account information.
+- Preferences.
+- Appearance.
+- Units.
+- Notification settings.
+- Privacy settings.
+- Subscription management.
+- Data export.
+- Account deletion.
+- Help and support.
+- Terms and privacy policies.
+
+Preserve all existing account controls.
+
+## 4.5 Navigation requirements
+
+- Preserve existing deep links where possible.
+- Maintain browser back-button functionality.
+- Preserve scroll positions where appropriate.
+- Support mobile, tablet and desktop.
+- Respect iPhone safe areas.
+- Avoid overlapping content with the bottom navigation.
+- Hide or adapt navigation during focused workout sessions.
+- Use a sidebar on larger desktop screens if appropriate.
+
+---
+
+# 5. NEW GYM & WORKOUTS MODULE
+
+Build a complete, integrated workout tracking system.
+
+This should be a functional module, not just a visual mockup.
+
+## 5.1 Workout dashboard
+
+Create a premium Workouts dashboard inspired by reference image 1.
+
+Header:
+
+- Workouts title.
+- Filter button.
+- Add workout button.
+- Optional profile shortcut.
+
+Use a responsive bento-card layout.
+
+### Card A — Today's workout
+
+Display:
+
+- Workout name.
+- Scheduled day.
+- Estimated duration.
+- Number of exercises.
+- Completion status.
+- Start or resume button.
+
+Example:
+
+Push Day  
+Wednesday  
+6 exercises  
+45 minutes
+
+### Card B — Weekly consistency
+
+Display a compact weekly activity visualization.
+
+Show completed workout days using subtle dots or squares.
+
+Allow users to switch between:
+
+- This week.
+- Last week.
+- This month.
+
+### Card C — Training history heatmap
+
+Create a calendar-style activity heatmap.
+
+Include:
+
+- Month labels.
+- Daily activity cells.
+- Intensity based on actual completed sessions.
+- Accessible tooltips.
+- Tap or click to inspect a day.
+- Monthly navigation.
+
+Use monochrome intensity levels with subtle brand accents.
+
+### Card D — Training volume
+
+Display workout volume for the selected period.
+
+For resistance exercises, calculate volume from recorded load and repetitions where applicable.
+
+Allow:
+
+- Last 7 days.
+- Last 30 days.
+- Last 90 days.
+- Custom date range.
+
+Display kilograms or pounds according to user preference.
+
+Do not calculate misleading volume for exercises where weight-based volume is not meaningful.
+
+### Card E — Recent workout
+
+Display:
+
+- Workout name.
+- Completion date.
+- Duration.
+- Exercises completed.
+- Sets completed.
+- View session button.
+
+### Card F — Quick actions
+
+Include:
+
+- Start workout.
+- Create routine.
+- Browse exercises.
+- View history.
+- Log activity.
+
+All actions must work.
+
+---
+
+# 6. WORKOUT PLANNER
+
+Build a dedicated workout planning experience inspired by reference image 3.
+
+## 6.1 Today's workout
+
+Display:
+
+- Selected date.
+- Workout title.
+- Planned duration.
+- Exercise list.
+- Target muscle groups.
+- Planned sets and repetitions.
+- Rest periods.
+- Notes.
+
+Allow users to select another day.
+
+## 6.2 Muscle-group cards
+
+Use horizontally scrollable muscle-group cards with simple anatomical illustrations.
+
+Supported muscle groups:
+
+- Chest.
+- Upper back.
+- Lower back.
+- Shoulders.
+- Biceps.
+- Triceps.
+- Forearms.
+- Core.
+- Quadriceps.
+- Hamstrings.
+- Glutes.
+- Calves.
+- Full body.
+
+Display the muscle groups involved in the planned session.
+
+Use neutral, educational illustrations rather than appearance-based comparisons.
+
+## 6.3 Exercise planning
+
+Users must be able to:
+
+- Add exercises.
+- Remove exercises.
+- Reorder exercises.
+- Replace exercises.
+- Set target repetitions.
+- Set optional resistance.
+- Set duration.
+- Set rest periods.
+- Add notes.
+- Mark warm-up sets.
+- Group exercises into supersets.
+
+Include a prominent Start Workout button.
+
+---
+
+# 7. CUSTOM WORKOUT ROUTINES
+
+Users must be able to create fully custom routines.
+
+## 7.1 Routine creation
+
+Allow users to enter:
+
+- Routine name.
+- Description.
+- Training category.
+- Target muscle groups.
+- Estimated duration.
+- Exercises.
+- Sets.
+- Repetitions.
+- Optional resistance.
+- Rest intervals.
+- Weekly schedule.
+
+Users should be able to save a routine as a reusable template.
+
+## 7.2 Routine management
+
+Support:
+
+- Create.
+- Edit.
+- Duplicate.
+- Rename.
+- Archive.
+- Delete with confirmation.
+- Reorder.
+- Schedule.
+- Start.
+
+Preserve historical workout records when a routine is edited or deleted.
+
+## 7.3 Premade routines
+
+Provide an optional library of editable, beginner-friendly workout templates.
+
+Examples:
+
+- Full Body.
+- Upper Body.
+- Lower Body.
+- Push Day.
+- Pull Day.
+- Legs.
+- Mobility.
+- Bodyweight.
+- Cardio.
+- General Fitness.
+- Recovery and Stretching.
+
+Templates should be adaptable to different experience levels and available equipment.
+
+Do not prescribe extreme training volumes, unsafe loads or appearance-focused targets.
+
+Include age-appropriate safety guidance and avoid aggressive training recommendations.
+
+---
+
+# 8. EXERCISE LIBRARY
+
+Build a searchable exercise library.
+
+Each exercise should support:
+
+- Exercise name.
+- Description.
+- Primary muscle groups.
+- Secondary muscle groups.
+- Equipment.
+- Exercise category.
+- Instructions.
+- Form guidance.
+- Optional demonstration image or video.
+- Exercise variations.
+- Difficulty level.
+- Tracking type.
+
+Tracking types should include:
+
+- Repetitions.
+- Resistance and repetitions.
+- Bodyweight repetitions.
+- Duration.
+- Distance.
+- Timed intervals.
+
+## 8.1 Search and filtering
+
+Allow filtering by:
+
+- Muscle group.
+- Equipment.
+- Exercise type.
+- Difficulty.
+- Bodyweight.
+- Cardio.
+- Strength.
+- Mobility.
+- Favorites.
+
+Add a recent-exercises section.
+
+## 8.2 Exercise demonstrations
+
+Provide a dedicated exercise detail screen.
+
+Where licensed media is available, display clear demonstrations.
+
+Do not use copyrighted videos or images without permission.
+
+If media is unavailable, provide accurate text instructions instead of broken video players.
+
+## 8.3 Custom exercises
+
+Allow users to create their own exercises.
+
+Custom exercises should be private to their account unless explicitly shared through an existing authorized sharing feature.
+
+---
+
+# 9. ACTIVE WORKOUT EXPERIENCE
+
+Build a focused workout session interface inspired by reference images 4 and 6.
+
+This is one of the most important new features.
+
+## 9.1 Active workout screen
+
+Display:
+
+- Workout name.
+- Elapsed session time.
+- Pause button.
+- Exit or minimize button.
+- Current exercise.
+- Exercise demonstration.
+- Set logger.
+- Previous session performance.
+- Next exercise.
+- Session progress.
+
+Keep the interface clean and distraction-free.
+
+## 9.2 Set-by-set logging
+
+Each exercise should display editable set rows.
+
+Example:
+
+| Set | Previous | Resistance | Reps | Status |
+| 01 | 10 reps | — | 10 | Complete |
+| 02 | 10 reps | — | 10 | Complete |
+| 03 | 8 reps | — | 8 | Pending |
+
+Allow users to:
+
+- Add sets.
+- Remove sets.
+- Edit repetitions.
+- Edit resistance where applicable.
+- Mark sets complete.
+- Undo completion.
+- Add notes.
+- Mark warm-up sets.
+- Skip an exercise.
+- Replace an exercise.
+
+Use large, touch-friendly controls.
+
+Do not require unnecessary typing.
+
+Prefill appropriate values from previous sessions when available, while allowing easy editing.
+
+## 9.3 Exercise navigation
+
+Include a compact exercise navigator.
+
+Users should be able to move between exercises without losing logged data.
+
+Display:
+
+- Completed exercises.
+- Current exercise.
+- Remaining exercises.
+
+## 9.4 Workout progress
+
+Show:
+
+- Completed sets.
+- Total planned sets.
+- Completed exercises.
+- Total exercises.
+- Elapsed time.
+
+Use a subtle progress ring or progress bar.
+
+## 9.5 Session persistence
+
+Automatically save workout progress.
+
+If the user:
+
+- Closes the app.
+- Refreshes the page.
+- Switches tabs.
+- Loses internet access.
+- Navigates to another section.
+- Accidentally closes the browser.
+
+The workout must remain recoverable.
+
+Never silently discard an active workout.
+
+Prevent duplicate active sessions unless explicitly supported.
+
+---
+
+# 10. REST TIMER
+
+Introduce an integrated rest timer.
+
+After completing a set, automatically start the configured rest timer if enabled.
+
+Display:
+
+- Countdown.
+- Exercise name.
+- Next set.
+- Pause.
+- Resume.
+- Add time.
+- Skip rest.
+- Restart timer.
+
+Allow configurable rest intervals.
+
+Provide optional sound, vibration and notification settings where supported.
+
+Respect browser and operating-system limitations.
+
+Do not claim background notifications work when the platform does not support them.
+
+Timers must calculate remaining time using timestamps rather than relying entirely on an active browser interval.
+
+---
+
+# 11. SUPERSETS AND ROUNDS
+
+Support grouping exercises into supersets and circuits.
+
+Example:
+
+Superset A
+
+- Exercise A1.
+- Exercise A2.
+- Round 1 of 3.
+- Rest after round.
+
+Users should be able to:
+
+- Create a superset.
+- Add or remove exercises.
+- Set the number of rounds.
+- Configure rest periods.
+- Complete individual exercises.
+- Complete a round.
+- Edit completed rounds.
+
+Clearly distinguish grouped exercises from standard exercises.
+
+Preserve accurate logging for every exercise and set.
+
+---
+
+# 12. PERSISTENT ACTIVE WORKOUT BAR
+
+Implement a persistent minimized workout bar inspired by reference image 5.
+
+When a workout is active and the user navigates away, display a compact bar above the bottom navigation.
+
+Example:
+
+Legs Focus  
+Workout in progress · 17:20  
+Resume
+
+The bar should include:
+
+- Workout name.
+- Elapsed time.
+- Current progress.
+- Expand or resume button.
+- Pause status.
+
+Tapping the bar should return the user to the active workout.
+
+The bar must:
+
+- Remain visible across relevant screens.
+- Avoid covering important content.
+- Respect safe-area spacing.
+- Update accurately.
+- Disappear after completion or confirmed cancellation.
+
+---
+
+# 13. WORKOUT LIBRARY
+
+Create an organized workout library inspired by reference image 5.
+
+Support:
+
+- Saved routines.
+- Custom routines.
+- Premade routines.
+- Favorite routines.
+- Recently used routines.
+- Archived routines.
+
+Allow folder or collection organization.
+
+Example collections:
+
+- Weekly Routine.
+- Gym Sessions.
+- Home Workouts.
+- Cardio.
+- Mobility.
+- Recovery.
+
+Use premium folder-style cards or compact list layouts.
+
+Each card should show:
+
+- Routine name.
+- Exercise count.
+- Estimated duration.
+- Last performed date.
+- Optional schedule.
+
+Include search, filtering and sorting.
+
+---
+
+# 14. WORKOUT HISTORY
+
+Create a complete workout history section.
+
+Display completed workouts in chronological order.
+
+Each entry should include:
+
+- Workout name.
+- Date.
+- Duration.
+- Exercises completed.
+- Sets completed.
+- Relevant training metrics.
+
+Users should be able to open a historical workout and inspect:
+
+- Exercise details.
+- Recorded sets.
+- Repetitions.
+- Resistance.
+- Duration.
+- Notes.
+- Personal records.
+
+Allow users to repeat a previous workout.
+
+Allow corrections to historical logs with appropriate validation.
+
+---
+
+# 15. PERSONAL RECORDS
+
+Introduce personal records for relevant exercise types.
+
+Examples:
+
+- Most repetitions in a recorded set.
+- Highest recorded resistance.
+- Longest activity duration.
+- Longest distance.
+- Best recorded session performance.
+
+Only calculate records from actual user data.
+
+When a record is achieved, display a subtle celebration.
+
+Avoid encouraging unsafe maximum-lift attempts or competitive body comparisons.
+
+Allow users to disable record notifications.
+
+---
+
+# 16. FITNESS STATISTICS & INSIGHTS
+
+Create a dedicated Fitness section inside Insights.
+
+Inspired by reference images 1, 3 and 7.
+
+## 16.1 Training overview
+
+Display:
+
+- Total workouts.
+- Total training time.
+- Weekly consistency.
+- Monthly consistency.
+- Completed sets.
+- Exercise frequency.
+- Training volume where applicable.
+- Personal records.
+
+Provide date filters.
+
+## 16.2 Training heatmap
+
+Display a calendar heatmap showing completed workouts.
+
+Allow users to inspect individual days.
+
+Use real data and clear legends.
+
+## 16.3 Muscle activity map
+
+Create front and back anatomical diagrams.
+
+Highlight muscle groups involved in recorded exercises.
+
+Use subtle colours or shades to represent activity frequency.
+
+Include:
+
+- Front view.
+- Back view.
+- This week.
+- Last week.
+- This month.
+- Muscle-group legend.
+
+Explain that the visualization represents logged exercise involvement, not a medical assessment or direct measurement of muscle growth.
+
+## 16.4 Trained areas
+
+Display a compact card listing recently trained muscle groups.
+
+Show:
+
+- Muscle group.
+- Number of relevant sessions.
+- Most recent training date.
+- Associated exercises.
+
+Avoid assigning appearance-based rankings or comparing users' bodies.
+
+## 16.5 Training trends
+
+Provide charts for:
+
+- Workout frequency.
+- Training duration.
+- Exercise performance.
+- Repetition trends.
+- Resistance trends where applicable.
+- Weekly training volume.
+- Consistency.
+
+Use clean charts with minimal gridlines and accessible labels.
+
+---
+
+# 17. HEALTH & WELLNESS INTEGRATION
+
+Keep the existing health and wellness features and integrate them visually with the new design.
+
+Preserve:
+
+- Hydration tracking.
+- Steps tracking.
+- Sleep tracking, if implemented.
+- Medication reminders.
+- Supplement tracking.
+- Wellness history.
+- Daily Flow.
+- Existing health-related settings.
+
+Create optional links between workout activity and daily habits.
+
+Example:
+
+Completing a planned workout can optionally complete the user's linked exercise habit.
+
+Requirements:
+
+- Ask for user consent before linking.
+- Avoid duplicate habit completions.
+- Prevent double-counting.
+- Allow users to unlink habits.
+- Preserve manual habit tracking.
+
+Do not automatically share sensitive health information with other users.
+
+---
+
+# 18. DAILY FLOW INTEGRATION
+
+Integrate planned workouts into the existing Daily Flow experience.
+
+Example:
+
+Morning:
+
+- Hydration.
+- Morning routine.
+- Daily habits.
+
+Afternoon:
+
+- Scheduled workout.
+- Activity reminder.
+
+Evening:
+
+- Recovery.
+- Journal.
+- Evening routine.
+
+Users should be able to:
+
+- Schedule a workout.
+- Reschedule it.
+- Mark it completed.
+- Open the workout planner.
+- Skip or postpone it.
+
+Do not force users to exercise every day.
+
+Support rest days and flexible schedules.
+
+---
+
+# 19. NOTIFICATIONS & REMINDERS
+
+Add optional workout notifications.
+
+Support:
+
+- Scheduled workout reminders.
+- Routine reminders.
+- Rest timer alerts.
+- Workout completion summaries.
+- Weekly activity summaries.
+
+Allow users to:
+
+- Enable or disable each notification category.
+- Choose reminder times.
+- Configure quiet hours.
+- Disable reminders entirely.
+
+Use platform-supported notification mechanisms.
+
+Do not send duplicate notifications.
+
+Respect existing notification preferences.
+
+---
+
+# 20. HOME DASHBOARD CUSTOMIZATION
+
+Allow users to personalize their dashboard.
+
+Supported widgets:
+
+- Today's habits.
+- Daily progress.
+- Streaks.
+- Today's workout.
+- Weekly activity.
+- Hydration.
+- Steps.
+- Goals.
+- Focus timer.
+- Daily Flow.
+- Upcoming reminders.
+
+Users should be able to:
+
+- Show or hide widgets.
+- Reorder widgets.
+- Choose compact or expanded views.
+- Restore default layout.
+
+Keep the default dashboard minimal.
+
+Do not force gym-related cards on users who do not use the gym module.
+
+---
+
+# 21. PREMIUM INTERACTION DESIGN
+
+Apply these interaction improvements throughout Habimora.
+
+## 21.1 Bottom sheets
+
+Use elegant bottom sheets for:
+
+- Creating habits.
+- Adding workouts.
+- Selecting exercises.
+- Editing sets.
+- Filtering statistics.
+- Quick logging.
+- Choosing dates.
+
+Support swipe-to-dismiss where appropriate.
+
+Protect unsaved changes.
+
+## 21.2 Floating actions
+
+Use a context-aware add button where helpful.
+
+Examples:
+
+- Add habit.
+- Add routine.
+- Add exercise.
+- Log activity.
+
+Avoid multiple floating buttons competing for attention.
+
+## 21.3 Loading states
+
+Replace unnecessary spinners with skeleton loaders.
+
+Maintain stable layouts while data loads.
+
+## 21.4 Optimistic updates
+
+Use optimistic updates for safe interactions such as:
+
+- Completing habits.
+- Completing workout sets.
+- Updating routine order.
+- Logging hydration.
+
+If a server update fails, recover gracefully and inform the user.
+
+## 21.5 Empty states
+
+Create useful empty states.
+
+Examples:
+
+- No workouts yet.
+- No saved routines.
+- No activity this week.
+- No personal records yet.
+
+Include a relevant action.
+
+Never populate empty states with fabricated user statistics.
+
+---
+
+# 22. DATA MODEL & DATABASE
+
+Inspect the existing Firestore architecture before introducing new collections.
+
+Use an architecture consistent with the existing application.
+
+Potential entities:
+
+- Workout routines.
+- Routine exercises.
+- Exercise library.
+- Custom exercises.
+- Workout sessions.
+- Workout sets.
+- Workout schedules.
+- Personal records.
+- Workout preferences.
+- Routine collections.
+- Linked habits.
+- Active workout state.
+
+Each user-owned record must include appropriate ownership information.
+
+Use:
+
+- Stable unique IDs.
+- Created timestamps.
+- Updated timestamps.
+- Ownership validation.
+- Schema validation.
+- Appropriate indexes.
+- Versioning where necessary.
+
+Use server timestamps where appropriate.
+
+Do not store unbounded arrays that will exceed Firestore document limits.
+
+Plan for efficient queries and pagination.
+
+Historical workout sessions should preserve the exercise information needed to remain accurate after a routine changes.
+
+---
+
+# 23. SECURITY & PRIVACY
+
+Security is mandatory.
+
+Preserve and strengthen the existing security architecture.
+
+Requirements:
+
+- Strict user-level data isolation.
+- Firestore security rules.
+- Server-side authorization for privileged actions.
+- Input validation.
+- Ownership checks.
+- Rate limiting where applicable.
+- Protection against duplicate submissions.
+- Secure authentication.
+- No exposed server-side secrets.
+- No unrestricted database access.
+- No sensitive information in logs.
+- Secure session handling.
+- Safe file and media handling.
+
+Users must never be able to access another user's private workout, health or habit records.
+
+Do not trust user IDs supplied by the client without authorization.
+
+Workout data must be included in:
+
+- Account data export.
+- Account deletion.
+- Privacy disclosures.
+
+Sensitive wellness information must not be sent to AI services without explicit consent.
+
+Do not weaken existing security rules to make new features work.
+
+---
+
+# 24. OFFLINE SUPPORT
+
+Preserve the existing PWA and offline capabilities.
+
+The workout module should support:
+
+- Starting a locally available routine.
+- Logging sets offline.
+- Updating workout progress.
+- Rest timers.
+- Saving completed sessions locally.
+- Synchronizing when connectivity returns.
+
+Implement a reliable synchronization queue.
+
+Prevent duplicate sessions and duplicate sets during synchronization.
+
+Handle conflicts predictably.
+
+Show clear synchronization status:
+
+- Saved locally.
+- Syncing.
+- Synced.
+- Sync failed.
+
+Do not silently lose user data.
+
+---
+
+# 25. PERFORMANCE
+
+Keep Habimora fast.
+
+Requirements:
+
+- Lazy-load the Gym module.
+- Lazy-load analytics.
+- Optimize images and videos.
+- Avoid unnecessary database reads.
+- Paginate workout history.
+- Cache appropriate data.
+- Avoid loading the entire exercise library at once.
+- Minimize unnecessary re-renders.
+- Use efficient chart components.
+- Preserve fast initial loading.
+
+Test on lower-powered mobile devices and slower connections.
+
+---
+
+# 26. ACCESSIBILITY
+
+Ensure the redesigned application remains accessible.
+
+Include:
+
+- Readable text contrast.
+- Screen-reader labels.
+- Keyboard navigation.
+- Visible focus states.
+- Touch-friendly controls.
+- Reduced-motion support.
+- Accessible charts.
+- Accessible heatmap descriptions.
+- Text alternatives for muscle diagrams.
+- Clear error messages.
+
+Do not rely exclusively on colour to communicate status.
+
+---
+
+# 27. RESPONSIVE DESIGN
+
+Optimize Habimora for:
+
+- iPhone.
+- Android phones.
+- Tablets.
+- Desktop browsers.
+- Installed PWA mode.
+
+Mobile-first design is essential.
+
+Use responsive bento grids:
+
+- Two columns where space allows.
+- One column on narrow screens.
+- Wider multi-column layouts on desktop.
+
+Prevent:
+
+- Horizontal overflow.
+- Clipped text.
+- Overlapping navigation.
+- Broken cards.
+- Unusable dialogs.
+- Keyboard covering input fields.
+
+---
+
+# 28. APP STORE PREPARATION
+
+Prepare the application for eventual native store distribution.
+
+Audit the existing React, Vite and PWA architecture.
+
+Recommend a suitable packaging approach without unnecessarily rewriting the application.
+
+Evaluate native packaging options such as Capacitor where appropriate.
+
+Prepare:
+
+- App icon assets.
+- Splash screen.
+- Safe-area support.
+- Native navigation compatibility.
+- Notification compatibility.
+- Authentication redirects.
+- Deep linking.
+- Account deletion.
+- Privacy policy.
+- Terms of service.
+- Permission descriptions.
+- Subscription compliance.
+- Restore purchases where applicable.
+- Store-ready screenshots.
+- App metadata.
+
+Do not assume that deploying to Vercel automatically makes the application App Store ready.
+
+Identify any features that require native implementation.
+
+Do not introduce unnecessary permissions.
+
+---
+
+# 29. TESTING & QUALITY ASSURANCE
+
+Add comprehensive automated and manual tests.
+
+## Authentication
+
+- Existing login works.
+- Google sign-in works.
+- Existing alternative login methods work.
+- Session persistence works.
+- Logout works.
+
+## Navigation
+
+- All four primary destinations work.
+- Existing routes remain accessible.
+- Back navigation works.
+- Active workout bar works.
+
+## Workout functionality
+
+- Create routine.
+- Edit routine.
+- Duplicate routine.
+- Delete routine.
+- Start workout.
+- Log sets.
+- Edit sets.
+- Add exercises.
+- Complete supersets.
+- Pause and resume.
+- Rest timer.
+- Minimize workout.
+- Restore workout.
+- Finish workout.
+- View history.
+- Repeat workout.
+
+## Analytics
+
+- Heatmap calculations.
+- Training volume calculations.
+- Personal records.
+- Date filters.
+- Muscle activity mapping.
+- Empty data states.
+
+## Security
+
+- Cross-account access denied.
+- Unauthorized writes denied.
+- Invalid data rejected.
+- Sensitive data protected.
+- Existing Firestore isolation tests pass.
+
+## Offline
+
+- Log sets without internet.
+- Refresh during a workout.
+- Restore active session.
+- Synchronize after reconnecting.
+- Prevent duplicate records.
+
+## Regression
+
+Verify every existing Habimora feature after the upgrade.
+
+Run:
+
+- TypeScript checks.
+- Linting.
+- Unit tests.
+- Integration tests.
+- Firestore emulator security tests.
+- Production build.
+- Responsive UI tests.
+
+Fix failures before declaring the upgrade complete.
+
+---
+
+# 30. IMPLEMENTATION PHASES
+
+Implement this upgrade in controlled phases.
+
+### Phase 1 — Audit and foundation
+
+- Inspect existing architecture.
+- Identify reusable components.
+- Document existing functionality.
+- Establish design tokens.
+- Create reusable UI components.
+- Plan database changes.
+
+### Phase 2 — Global redesign
+
+- Premium monochrome theme.
+- Typography.
+- Icon system.
+- Cards.
+- Buttons.
+- Bottom sheets.
+- Navigation consolidation.
+- Responsive layouts.
+
+### Phase 3 — Gym foundation
+
+- Workout dashboard.
+- Exercise library.
+- Custom routines.
+- Premade routines.
+- Workout scheduling.
+- Workout library.
+
+### Phase 4 — Active workout system
+
+- Set logging.
+- Exercise navigation.
+- Rest timer.
+- Supersets.
+- Persistent workout bar.
+- Session recovery.
+- Offline logging.
+
+### Phase 5 — Analytics
+
+- Workout history.
+- Heatmaps.
+- Training volume.
+- Personal records.
+- Muscle activity maps.
+- Fitness insights.
+
+### Phase 6 — Integration
+
+- Home dashboard.
+- Habit linking.
+- Daily Flow.
+- Notifications.
+- Dashboard customization.
+- Wellness integration.
+
+### Phase 7 — Release preparation
+
+- Security audit.
+- Performance optimization.
+- Accessibility audit.
+- Regression testing.
+- App Store readiness assessment.
+- Production deployment verification.
+
+Do not skip phases or claim unfinished features are complete.
+
+---
+
+# 31. FINAL DESIGN REQUIREMENTS
+
+The finished application should feel:
+
+- Premium.
+- Minimal.
+- Modern.
+- Fast.
+- Organized.
+- Monochrome.
+- Professional.
+- Mobile-first.
+- Consistent.
+- Personal.
+
+It should NOT feel like:
+
+- A mobile game.
+- A generic AI-generated dashboard.
+- A collection of unrelated apps.
+- A cluttered fitness tracker.
+- A website squeezed into a phone screen.
+
+Every screen should clearly belong to Habimora.
+
+The gym section should feel like a natural extension of Habimora's existing habit and wellness ecosystem.
+
+---
+
+# 32. FINAL DELIVERY REQUIREMENTS
+
+Before finishing, provide a detailed implementation report containing:
+
+1. Existing features preserved.
+2. New features implemented.
+3. Screens redesigned.
+4. Navigation changes.
+5. Database changes.
+6. Security changes.
+7. Offline functionality.
+8. Tests performed and actual results.
+9. Build status.
+10. Known limitations.
+11. Remaining App Store requirements.
+12. Deployment instructions.
+
+Clearly distinguish completed functionality from anything that still requires configuration, credentials, native integration or further development.
+
+Do not claim that a feature works unless it has been implemented and tested.
+
+Do not deploy destructive database migrations.
+
+Do not expose credentials.
+
+Do not replace production data with mock data.
+
+## Final instruction
+
+Upgrade the existing Habimora application into Habimora 2.0 while preserving its identity, functionality, security and user data.
+
+The goal is a cohesive premium habit, fitness and wellness platform with a touch of gym functionality, a simplified four-tab navigation system and a refined OLED-black design language.
+
+Build it properly, not just visually.

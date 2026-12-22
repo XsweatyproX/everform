@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, Pause, Play, Plus, SkipForward, Trash2, X } from 'lucide-react';
 import { generateSafeId, getRoutineTotalMinutes, type Routine, type RoutineStep, type WeekdayNumber } from '../core';
 import { useApp } from '../context/AppContext';
+import { useCelebration } from '../context/CelebrationContext';
 import { useFeatures } from '../context/FeaturesContext';
 import { trackEvent } from '../services/analytics';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -10,6 +11,7 @@ const ALL_DAYS: WeekdayNumber[] = [1, 2, 3, 4, 5, 6, 0];
 
 export const RoutinesView: React.FC = () => {
   const { habits, toggleHabitCompletion, todayKey } = useApp();
+  const { triggerCelebration } = useCelebration();
   const { routines, upsertRoutine, completeRoutineRun, removeRoutine, isPending } = useFeatures();
 
   const [showBuilder, setShowBuilder] = useState(false);
@@ -58,10 +60,22 @@ export const RoutinesView: React.FC = () => {
     const nextIdx = stepIndex + 1;
     if (nextIdx >= activeRoutine.steps.length) {
       await completeRoutineRun(activeRoutine.id);
+      triggerCelebration({
+        trigger: 'routine_completed',
+        level: 'standard',
+        subtitle: activeRoutine.name,
+        dedupeKey: `routine_${activeRoutine.id}_${todayKey}`,
+      });
       setActiveRoutine(null);
       setDeadlineMs(null);
       return;
     }
+    triggerCelebration({
+      trigger: 'routine_step_completed',
+      level: 'micro',
+      subtitle: currentStep?.title,
+      dedupeKey: `rstep_${activeRoutine.id}_${stepIndex}`,
+    });
     const dur = Math.max(15, activeRoutine.steps[nextIdx].durationSec);
     setStepIndex(nextIdx);
     setPaused(false);

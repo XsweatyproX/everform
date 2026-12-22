@@ -22,3 +22,20 @@
 10. **Immutable field tampering**: User A updates habit changing `userId` or `createdAt`. Expected: `PERMISSION_DENIED`.
 11. **Unbounded array injection**: User A updates profile with 50 entries in `goals`. Expected: `PERMISSION_DENIED`.
 12. **Entry duplicate/invalid status**: User A writes entry with `completionStatus: "verified_hack"`. Expected: `PERMISSION_DENIED`.
+
+## 3. Gym, Workouts & Celebrations Security Boundaries (Habimora 2.0)
+1. **Strictly Private Training Collections**:
+   - `/users/{userId}/workoutRoutines/{routineId}`
+   - `/users/{userId}/customExercises/{exerciseId}`
+   - `/users/{userId}/workoutSessions/{sessionId}`
+   - `/users/{userId}/workoutSchedules/{dateId}`
+   All four subcollections require authenticated ownership (`isOwner(userId)` for reads, `isVerifiedOwner(userId)` for writes), strict `hasAll`/`hasOnly` schema allowlists, bounded array limits (`<= 40` exercises per routine/session), and immutable `userId`/`createdAt` keys on update.
+2. **Backend Route Isolation for Username/Password Accounts**:
+   - `/api/data/workouts` (GET), `/api/data/workouts/routines/:id` (PUT/DELETE), `/api/data/workouts/exercises/:id` (PUT/DELETE), `/api/data/workouts/sessions/:id` (PUT/DELETE), and `/api/data/workouts/schedules/:dateKey` (PUT/DELETE) require a verified HttpOnly HMAC-SHA256 session cookie (`requireSession`) and scope every file store read/write exclusively to `req.sessionUser.uid`.
+   - User-provided text (routine names, notes, custom exercise instructions/cues) is size-bounded and sanitized on the server (`sanitizeText`).
+3. **Profile Preference Validation**:
+   - Profile updates allowlist `weightUnit` (`'kg' | 'lbs'`), `celebrationPrefs` (`hasOnly(['enabled', 'intensity', 'soundEnabled'])`), `prNotificationsEnabled` (bool), `homeWidgets` (`<= 12` entries), and `linkedWorkoutHabitId` (`<= 128` chars) without relaxing immutable identity keys (`userId`, `createdAt`).
+4. **Honesty & Data Integrity**:
+   - Workout records, volume series, and anatomical muscle activity maps compute strictly from persisted user sessions (`status === 'completed'`). No fabricated baseline data is persisted or injected into empty accounts.
+   - Celebration confetti and sound synthesis operate purely in memory on user interaction and are suppressed during hydration/re-render passes.
+

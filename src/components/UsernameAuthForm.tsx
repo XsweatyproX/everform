@@ -1,0 +1,728 @@
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  RefreshCw,
+  ShieldCheck,
+  User,
+  X,
+} from 'lucide-react';
+import {
+  formatRecoveryKey,
+  normalizeRecoveryKey,
+  validatePasswordStrength,
+  validateUsername,
+} from '../core';
+import { useApp } from '../context/AppContext';
+import { apiCheckUsername } from '../services/authClient';
+import { writePreAuthLegalAck } from '../services/consent';
+import { ErrorCard } from './ErrorCard';
+
+type AuthMode = 'register' | 'login' | 'recovery';
+
+interface UsernameAuthFormProps {
+  termsAccepted: boolean;
+  onRequireTerms: () => void;
+  onSuccess?: () => void;
+}
+
+export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
+  termsAccepted,
+  onRequireTerms,
+  onSuccess,
+}) => {
+  const {
+    signInWithUsernamePassword,
+    registerWithUsernamePassword,
+    resetPasswordWithRecovery,
+    authError,
+    clearAuthError,
+  } = useApp();
+
+  const [mode, setMode] = useState<AuthMode>('register');
+
+  // Register state
+  const [registerStep, setRegisterStep] = useState<1 | 2 | 3>(1);
+  const [username, setUsername] = useState('');
+  const [checkingUsername, setCheckingUsername] = useState(false);
+  const [usernameFeedback, setUsernameFeedback] = useState<{
+    status: 'idle' | 'valid' | 'invalid' | 'taken';
+    message: string;
+  }>({ status: 'idle', message: '' });
+
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [createdRecoveryKey, setCreatedRecoveryKey] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState(false);
+
+  // Login state
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+
+  // Recovery state
+  const [recoveryUsername, setRecoveryUsername] = useState('');
+  const [recoveryKeyInput, setRecoveryKeyInput] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [recoverySuccessKey, setRecoverySuccessKey] = useState<string | null>(null);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const debounceTimerRef = useRef<number | null>(null);
+
+  // Live debounced username check
+  useEffect(() => {
+    if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
+
+    const trimmed = username.trim();
+    if (!trimmed) {
+      setUsernameFeedback({ status: 'idle', message: '' });
+      setCheckingUsername(false);
+      return;
+    }
+
+    const localVal = validateUsername(trimmed);
+    if (!localVal.valid) {
+      setUsernameFeedback({
+        status: 'invalid',
+        message: localVal.message || 'Invalid username',
+      });
+      setCheckingUsername(false);
+      return;
+    }
+
+    setCheckingUsername(true);
+    debounceTimerRef.current = window.setTimeout(async () => {
+      try {
+        const res = await apiCheckUsername(trimmed);
+        if (res.available) {
+          setUsernameFeedback({ status: 'valid', message: 'Username available ✓' });
+        } else {
+          setUsernameFeedback({
+            status: 'taken',
+            message: res.message || 'Username already taken',
+          });
+        }
+      } catch {
+        setUsernameFeedback({ status: 'invalid', message: 'Could not check availability.' });
+      } finally {
+        setCheckingUsername(false);
+      }
+    }, 280);
+
+    return () => {
+      if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
+    };
+  }, [username]);
+
+  const passwordStrength = useMemo(() => validatePasswordStrength(password), [password]);
+  const newPasswordStrength = useMemo(() => validatePasswordStrength(newPassword), [newPassword]);
+
+  const handleNextToPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    clearAuthError();
+
+    if (!termsAccepted) {
+      onRequireTerms();
+      return;
+    }
+
+    if (usernameFeedback.status !== 'valid') {
+      setLocalError(usernameFeedback.message || 'Please choose an available username first.');
+      return;
+    }
+
+    setRegisterStep(2);
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    clearAuthError();
+
+    if (!termsAccepted) {
+      onRequireTerms();
+      return;
+    }
+
+    if (!passwordStrength.valid) {
+      setLocalError(passwordStrength.feedback[0] || 'Password does not meet minimum strength.');
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setLocalError('Passwords do not match.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      writePreAuthLegalAck();
+      const res = await registerWithUsernamePassword(username, password);
+      setCreatedRecoveryKey(res.recoveryKey);
+      setRegisterStep(3);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Registration failed.';
+      setLocalError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    clearAuthError();
+
+    if (!termsAccepted) {
+      onRequireTerms();
+      return;
+    }
+
+    if (!loginUsername.trim() || !loginPassword) {
+      setLocalError('Please enter both your username and password.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      writePreAuthLegalAck();
+      await signInWithUsernamePassword(loginUsername.trim(), loginPassword);
+      onSuccess?.();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Invalid credentials.';
+      setLocalError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRecoverySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    clearAuthError();
+
+    if (!recoveryUsername.trim()) {
+      setLocalError('Please enter your username.');
+      return;
+    }
+
+    if (!recoveryKeyInput.trim()) {
+      setLocalError('Please enter your 16-character recovery key.');
+      return;
+    }
+
+    if (!newPasswordStrength.valid) {
+      setLocalError(newPasswordStrength.feedback[0] || 'Password does not meet minimum strength.');
+      return;
+    }
+
+    if (newPassword !== confirmNewPassword) {
+      setLocalError('New passwords do not match.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await resetPasswordWithRecovery(
+        recoveryUsername.trim(),
+        normalizeRecoveryKey(recoveryKeyInput),
+        newPassword
+      );
+      setRecoverySuccessKey(res.newRecoveryKey);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Invalid recovery key or username.';
+      setLocalError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const copyRecoveryKey = (key: string) => {
+    try {
+      navigator.clipboard.writeText(key);
+      setCopiedKey(true);
+      setTimeout(() => setCopiedKey(false), 2400);
+    } catch {
+      // Ignore clipboard error
+    }
+  };
+
+  // --- Registration Step 3: Show Recovery Key ---
+  if (registerStep === 3 && createdRecoveryKey) {
+    return (
+      <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 sm:p-5 space-y-4">
+        <div className="flex items-center gap-2.5 text-[var(--ef-sage)]">
+          <ShieldCheck className="w-5 h-5 shrink-0" />
+          <h2 className="text-[16px] font-semibold text-[var(--ef-ink)] font-editorial">
+            Account Created Successfully
+          </h2>
+        </div>
+
+        <p className="text-[13px] text-[var(--ef-ink-secondary)] leading-relaxed">
+          Here is your unique <strong>Account Recovery Key</strong>. Save it in a safe place. If you ever forget your password, this key is the only way to recover your account without an email.
+        </p>
+
+        <div className="p-3.5 rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] flex items-center justify-between gap-3">
+          <code className="font-mono text-[14px] sm:text-[15px] font-bold text-[var(--ef-coral)] tracking-wider select-all">
+            {createdRecoveryKey}
+          </code>
+          <button
+            type="button"
+            onClick={() => copyRecoveryKey(createdRecoveryKey)}
+            className="tap-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[12px] font-medium text-[var(--ef-ink)] hover:text-[var(--ef-coral)]"
+          >
+            {copiedKey ? <Check className="w-3.5 h-3.5 text-[var(--ef-sage)]" /> : <Copy className="w-3.5 h-3.5" />}
+            {copiedKey ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onSuccess?.()}
+          className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center"
+        >
+          I have saved my key — Continue
+        </button>
+      </div>
+    );
+  }
+
+  // --- Password Reset Success Screen ---
+  if (recoverySuccessKey) {
+    return (
+      <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 sm:p-5 space-y-4">
+        <div className="flex items-center gap-2.5 text-[var(--ef-sage)]">
+          <ShieldCheck className="w-5 h-5 shrink-0" />
+          <h2 className="text-[16px] font-semibold text-[var(--ef-ink)] font-editorial">
+            Password Reset Successful
+          </h2>
+        </div>
+
+        <p className="text-[13px] text-[var(--ef-ink-secondary)] leading-relaxed">
+          Your password has been securely updated. A fresh <strong>Recovery Key</strong> has been generated for you:
+        </p>
+
+        <div className="p-3.5 rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] flex items-center justify-between gap-3">
+          <code className="font-mono text-[14px] sm:text-[15px] font-bold text-[var(--ef-coral)] tracking-wider select-all">
+            {recoverySuccessKey}
+          </code>
+          <button
+            type="button"
+            onClick={() => copyRecoveryKey(recoverySuccessKey)}
+            className="tap-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[12px] font-medium text-[var(--ef-ink)] hover:text-[var(--ef-coral)]"
+          >
+            {copiedKey ? <Check className="w-3.5 h-3.5 text-[var(--ef-sage)]" /> : <Copy className="w-3.5 h-3.5" />}
+            {copiedKey ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onSuccess?.()}
+          className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center"
+        >
+          Enter Habimora
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)]/90 p-4 sm:p-5 space-y-4">
+      {/* Mode Switcher Tabs */}
+      <div className="grid grid-cols-2 p-1 rounded-xl bg-[var(--ef-elevated)] border border-[var(--ef-border)]/60 text-[13px] font-medium">
+        <button
+          type="button"
+          onClick={() => {
+            setMode('register');
+            setRegisterStep(1);
+            setLocalError(null);
+            clearAuthError();
+          }}
+          className={`py-1.5 rounded-lg transition-all text-center ${
+            mode === 'register'
+              ? 'bg-[var(--ef-surface)] text-[var(--ef-ink)] font-semibold shadow-xs'
+              : 'text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]'
+          }`}
+        >
+          Create account
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode('login');
+            setLocalError(null);
+            clearAuthError();
+          }}
+          className={`py-1.5 rounded-lg transition-all text-center ${
+            mode === 'login'
+              ? 'bg-[var(--ef-surface)] text-[var(--ef-ink)] font-semibold shadow-xs'
+              : 'text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]'
+          }`}
+        >
+          Log in
+        </button>
+      </div>
+
+      {(localError || authError) && (
+        <ErrorCard
+          error={localError || authError || ''}
+          context="auth"
+          compact
+          onDismiss={() => {
+            setLocalError(null);
+            clearAuthError();
+          }}
+        />
+      )}
+
+      {/* ================= REGISTER VIEW ================= */}
+      {mode === 'register' && (
+        <form onSubmit={registerStep === 1 ? handleNextToPassword : handleRegisterSubmit} className="space-y-3.5">
+          {registerStep === 1 ? (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
+                  Choose your username
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[14px] text-[var(--ef-ink-muted)]">
+                    @
+                  </span>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="e.g. aliyu123"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck="false"
+                    maxLength={20}
+                    className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-8 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                  />
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
+                    {checkingUsername && <RefreshCw className="w-3.5 h-3.5 text-[var(--ef-coral)] animate-spin" />}
+                    {!checkingUsername && usernameFeedback.status === 'valid' && (
+                      <Check className="w-4 h-4 text-[var(--ef-sage)]" />
+                    )}
+                    {!checkingUsername && (usernameFeedback.status === 'invalid' || usernameFeedback.status === 'taken') && (
+                      <X className="w-4 h-4 text-[var(--ef-coral)]" />
+                    )}
+                  </div>
+                </div>
+
+                {/* Live Feedback */}
+                {usernameFeedback.message && (
+                  <p
+                    className={`mt-1.5 text-[11px] font-medium ${
+                      usernameFeedback.status === 'valid'
+                        ? 'text-[var(--ef-sage)]'
+                        : usernameFeedback.status === 'idle'
+                        ? 'text-[var(--ef-ink-secondary)]'
+                        : 'text-[var(--ef-coral)]'
+                    }`}
+                  >
+                    {usernameFeedback.message}
+                  </p>
+                )}
+                <p className="mt-1 text-[11px] text-[var(--ef-ink-muted)]">
+                  3–20 characters. Letters, numbers, and underscores. Case-insensitive and globally unique.
+                </p>
+              </div>
+
+              <button
+                type="submit"
+                disabled={checkingUsername || usernameFeedback.status !== 'valid'}
+                className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center disabled:opacity-50"
+              >
+                Continue to Password
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-[12px] text-[var(--ef-ink-secondary)]">
+                <span>
+                  Username: <strong className="text-[var(--ef-ink)]">@{username.trim()}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRegisterStep(1)}
+                  className="text-[var(--ef-coral)] hover:underline font-medium"
+                >
+                  Change
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
+                  Create a password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
+                  Confirm password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter password"
+                    className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((v) => !v)}
+                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
+                  >
+                    {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Password strength indicator */}
+              {password && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[var(--ef-ink-muted)]">Strength</span>
+                    <span
+                      className={`font-medium ${
+                        passwordStrength.score >= 3
+                          ? 'text-[var(--ef-sage)]'
+                          : passwordStrength.score === 2
+                          ? 'text-[var(--ef-amber)]'
+                          : 'text-[var(--ef-coral)]'
+                      }`}
+                    >
+                      {passwordStrength.label}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[1, 2, 3, 4].map((level) => (
+                      <span
+                        key={level}
+                        className={`h-1 rounded-full transition-colors ${
+                          passwordStrength.score >= level
+                            ? passwordStrength.score >= 3
+                              ? 'bg-[var(--ef-sage)]'
+                              : 'bg-[var(--ef-coral)]'
+                            : 'bg-[var(--ef-border)]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  {passwordStrength.feedback.length > 0 && (
+                    <p className="text-[11px] text-[var(--ef-coral)] leading-tight">
+                      {passwordStrength.feedback[0]}
+                    </p>
+                  )}
+                  {confirmPassword && password !== confirmPassword && (
+                    <p className="text-[11px] text-[var(--ef-coral)] leading-tight">Passwords do not match.</p>
+                  )}
+                  {confirmPassword && password === confirmPassword && (
+                    <p className="text-[11px] text-[var(--ef-sage)] leading-tight">Passwords match ✓</p>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting || !passwordStrength.valid || password !== confirmPassword}
+                className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center disabled:opacity-50"
+              >
+                {submitting ? 'Creating account…' : 'Create Habimora Account'}
+              </button>
+            </div>
+          )}
+        </form>
+      )}
+
+      {/* ================= LOGIN VIEW ================= */}
+      {mode === 'login' && (
+        <form onSubmit={handleLoginSubmit} className="space-y-3.5">
+          <div>
+            <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
+              Username
+            </label>
+            <div className="relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[14px] text-[var(--ef-ink-muted)]">
+                @
+              </span>
+              <input
+                type="text"
+                value={loginUsername}
+                onChange={(e) => setLoginUsername(e.target.value)}
+                placeholder="your username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck="false"
+                className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-8 pr-3.5 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Password</label>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('recovery');
+                  setLocalError(null);
+                  clearAuthError();
+                }}
+                className="text-[11px] text-[var(--ef-coral)] hover:underline font-medium"
+              >
+                Forgot password?
+              </button>
+            </div>
+            <div className="relative">
+              <input
+                type={showLoginPassword ? 'text' : 'password'}
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowLoginPassword((v) => !v)}
+                aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
+              >
+                {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting || !loginUsername.trim() || !loginPassword}
+            className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center disabled:opacity-50"
+          >
+            {submitting ? 'Signing in…' : 'Sign in with Password'}
+          </button>
+        </form>
+      )}
+
+      {/* ================= RECOVERY VIEW ================= */}
+      {mode === 'recovery' && (
+        <form onSubmit={handleRecoverySubmit} className="space-y-3.5">
+          <div className="flex items-center justify-between border-b border-[var(--ef-border)] pb-2">
+            <span className="text-[13px] font-medium text-[var(--ef-ink)]">Account Recovery</span>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setLocalError(null);
+              }}
+              className="text-[11px] text-[var(--ef-coral)] hover:underline"
+            >
+              Back to login
+            </button>
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
+              Username
+            </label>
+            <input
+              type="text"
+              value={recoveryUsername}
+              onChange={(e) => setRecoveryUsername(e.target.value)}
+              placeholder="Username"
+              autoCapitalize="none"
+              className="w-full min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-[13px] text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
+              16-Character Recovery Key
+            </label>
+            <input
+              type="text"
+              value={recoveryKeyInput}
+              onChange={(e) => setRecoveryKeyInput(e.target.value)}
+              placeholder="HBM-XXXX-XXXX-XXXX"
+              className="w-full min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 font-mono text-[13px] text-[var(--ef-coral)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
+              New Password
+            </label>
+            <div className="relative">
+              <input
+                type={showNewPassword ? 'text' : 'password'}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="New password (min 8 characters)"
+                className="w-full min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-10 text-[13px] text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPassword((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+              >
+                {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
+              Confirm New Password
+            </label>
+            <input
+              type="password"
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              placeholder="Confirm new password"
+              className="w-full min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-[13px] text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting || !recoveryUsername.trim() || !recoveryKeyInput.trim() || !newPasswordStrength.valid}
+            className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center disabled:opacity-50"
+          >
+            {submitting ? 'Resetting password…' : 'Reset Password & Sign In'}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+};

@@ -15,15 +15,31 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Habimora — Habit Tracker',
+          name: 'Habimora — Habit & Fitness Tracker',
           short_name: 'Habimora',
-          description: 'Build better, every day. Calm, offline-first personal growth and habit tracking.',
+          description: 'Build better, every day. Calm, offline-first personal growth, habits, wellness, and workout tracking.',
           theme_color: '#11120F',
           background_color: '#11120F',
           display: 'standalone',
+          display_override: ['standalone', 'minimal-ui'],
           orientation: 'portrait',
+          categories: ['health', 'fitness', 'lifestyle', 'productivity'],
           start_url: '/',
           scope: '/',
+          shortcuts: [
+            {
+              name: "Today's Habits",
+              short_name: 'Habits',
+              url: '/?tab=home',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Activity & Workouts',
+              short_name: 'Workouts',
+              url: '/?tab=activity',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',

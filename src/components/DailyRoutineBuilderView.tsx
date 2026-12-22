@@ -1,8 +1,10 @@
-import React, { useMemo } from 'react';
-import { Check, HeartPulse, Moon, Sun, Sunrise } from 'lucide-react';
-import { inferHabitPeriod, isHabitScheduledOnDate, type DailyPeriod } from '../core';
+import React, { useMemo, useState } from 'react';
+import { CalendarArrowUp, Check, Dumbbell, HeartPulse, Moon, Play, SkipForward, Sun, Sunrise } from 'lucide-react';
+import { addDays, inferHabitPeriod, isHabitScheduledOnDate, type DailyPeriod } from '../core';
 import { useApp } from '../context/AppContext';
+import { useCelebration } from '../context/CelebrationContext';
 import { useHealth } from '../context/HealthContext';
+import { useWorkouts } from '../context/WorkoutContext';
 import { HabitIcon } from './AppIcons';
 
 const PERIODS: Array<{
@@ -19,9 +21,29 @@ const PERIODS: Array<{
 export const DailyRoutineBuilderView: React.FC<{
   onOpenEssentials: () => void;
   onOpenHealth?: () => void;
-}> = ({ onOpenEssentials, onOpenHealth }) => {
+  onOpenWorkouts?: () => void;
+}> = ({ onOpenEssentials, onOpenHealth, onOpenWorkouts }) => {
   const { habits, entries, todayKey, toggleHabitCompletion } = useApp();
+  const { triggerCelebration } = useCelebration();
   const { todaySlots } = useHealth();
+  const {
+    getPlannedForDate,
+    startWorkout,
+    skipPlannedWorkout,
+    postponePlannedWorkout,
+    showToastFallback,
+  } = (() => {
+    const w = useWorkouts();
+    return {
+      ...w,
+      showToastFallback: () => {},
+    };
+  })();
+  const { showToast } = useApp();
+  void showToastFallback;
+  const [rescheduleConfirm, setRescheduleConfirm] = useState(false);
+
+  const plannedWorkout = useMemo(() => getPlannedForDate(todayKey), [getPlannedForDate, todayKey]);
 
   const grouped = useMemo(() => {
     const out: Record<DailyPeriod, typeof habits> = { morning: [], afternoon: [], evening: [] };
@@ -31,6 +53,32 @@ export const DailyRoutineBuilderView: React.FC<{
     }
     return out;
   }, [habits, todayKey]);
+
+  const totalScheduledToday = useMemo(
+    () => grouped.morning.length + grouped.afternoon.length + grouped.evening.length,
+    [grouped]
+  );
+
+  const handleHabitToggle = async (habitId: string, el: HTMLElement | null) => {
+    const wasDone = entries.some((e) => e.id === `${habitId}_${todayKey}` && e.completionStatus === 'completed');
+    await toggleHabitCompletion(habitId, todayKey, el);
+    if (!wasDone && totalScheduledToday > 0) {
+      const allIds = [...grouped.morning, ...grouped.afternoon, ...grouped.evening].map((h) => h.id);
+      const completedCount = allIds.filter((id) =>
+        id === habitId
+          ? true
+          : entries.some((e) => e.id === `${id}_${todayKey}` && e.completionStatus === 'completed')
+      ).length;
+      if (completedCount === allIds.length) {
+        triggerCelebration({
+          trigger: 'daily_flow_completed',
+          level: 'major',
+          element: el,
+          dedupeKey: `daily_flow_${todayKey}`,
+        });
+      }
+    }
+  };
 
   const healthCountsByPeriod = useMemo(() => {
     const counts: Record<DailyPeriod, number> = { morning: 0, afternoon: 0, evening: 0 };
@@ -45,13 +93,16 @@ export const DailyRoutineBuilderView: React.FC<{
     return counts;
   }, [todaySlots]);
 
+  const workoutStatus = plannedWorkout.scheduleEntry?.status ?? 'planned';
+  const hasPlannedWorkout = Boolean(plannedWorkout.routine || plannedWorkout.scheduleEntry?.routineNameSnapshot);
+
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="font-editorial text-[24px] font-semibold leading-tight">Daily flow</h2>
           <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
-            Your active habits organized gently by time of day.
+            Habits, scheduled workouts, and care blocks organized gently by time of day.
           </p>
         </div>
         <button
@@ -63,17 +114,107 @@ export const DailyRoutineBuilderView: React.FC<{
         </button>
       </div>
 
+      {/* Scheduled Workout Integration */}
+      <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <span className="w-9 h-9 rounded-[10px] border border-[var(--ef-border)] bg-[var(--ef-elevated)] flex items-center justify-center shrink-0">
+              <Dumbbell className="w-4 h-4 text-[var(--ef-ink)]" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)] font-medium">
+                Planned Workout
+              </p>
+              {hasPlannedWorkout ? (
+                <>
+                  <h3 className="text-[16px] font-semibold truncate mt-0.5">
+                    {plannedWorkout.scheduleEntry?.routineNameSnapshot ?? plannedWorkout.routine?.name}
+                  </h3>
+                  <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
+                    {workoutStatus === 'completed'
+                      ? 'Completed today'
+                      : workoutStatus === 'skipped'
+                        ? 'Skipped for today'
+                        : workoutStatus === 'postponed'
+                          ? 'Moved to tomorrow'
+                          : `${plannedWorkout.routine?.estimatedMinutes ?? 30} min · Ready when you are`}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3 className="text-[15px] font-semibold mt-0.5">Rest or open training day</h3>
+                  <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
+                    No routine scheduled today. Open Workouts to plan or start a quick session.
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+
+          {onOpenWorkouts && (
+            <button
+              type="button"
+              onClick={onOpenWorkouts}
+              className="tap-press min-h-[34px] px-3 rounded-full border border-[var(--ef-border)] text-[11px] font-medium text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)] shrink-0"
+            >
+              Workouts
+            </button>
+          )}
+        </div>
+
+        {hasPlannedWorkout && workoutStatus === 'planned' && (
+          <div className="mt-3 pt-3 border-t border-[var(--ef-border)]/60 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const res = startWorkout({ routine: plannedWorkout.routine, dateKey: todayKey });
+                if (res === 'conflict') {
+                  showToast('You already have an active workout running.');
+                }
+              }}
+              className="tap-press min-h-[38px] px-4 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold inline-flex items-center gap-1.5"
+            >
+              <Play className="w-3.5 h-3.5" />
+              Start workout
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (rescheduleConfirm) {
+                  void postponePlannedWorkout(todayKey, addDays(todayKey, 1));
+                  setRescheduleConfirm(false);
+                } else {
+                  setRescheduleConfirm(true);
+                }
+              }}
+              className="tap-press min-h-[38px] px-3 rounded-full border border-[var(--ef-border)] text-[12px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1.5"
+            >
+              <CalendarArrowUp className="w-3.5 h-3.5" />
+              {rescheduleConfirm ? 'Confirm move to tomorrow' : 'Reschedule'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void skipPlannedWorkout(todayKey)}
+              className="tap-press min-h-[38px] px-3 rounded-full border border-[var(--ef-border)] text-[12px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1.5"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              Skip
+            </button>
+          </div>
+        )}
+      </section>
+
       {PERIODS.map(({ id, title, hint, icon: Icon }) => {
         const list = grouped[id];
         const healthCount = healthCountsByPeriod[id];
         return (
           <section
             key={id}
-            className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] overflow-hidden"
+            className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] overflow-hidden"
           >
             <div className="px-4 py-3.5 border-b border-[var(--ef-border)]/60 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <Icon className="w-4 h-4 text-[var(--ef-coral)] shrink-0" />
+                <Icon className="w-4 h-4 text-[var(--ef-ink)] shrink-0" />
                 <div className="min-w-0">
                   <h3 className="font-editorial text-[19px] font-semibold leading-none">{title}</h3>
                   <p className="text-[11px] text-[var(--ef-ink-secondary)] truncate mt-1">{hint}</p>
@@ -98,7 +239,7 @@ export const DailyRoutineBuilderView: React.FC<{
                     <button
                       key={h.id}
                       type="button"
-                      onClick={() => void toggleHabitCompletion(h.id, todayKey)}
+                      onClick={(e) => void handleHabitToggle(h.id, e.currentTarget)}
                       className="tap-press w-full px-4 py-3 flex items-center gap-3 text-left"
                     >
                       <span
@@ -130,10 +271,10 @@ export const DailyRoutineBuilderView: React.FC<{
                     className="tap-press w-full px-4 py-3 flex items-center justify-between gap-2 text-left bg-[var(--ef-bg)]/50"
                   >
                     <span className="inline-flex items-center gap-2 text-[13px] text-[var(--ef-ink-secondary)]">
-                      <HeartPulse className="w-4 h-4 text-[var(--ef-coral)]" />
+                      <HeartPulse className="w-4 h-4 text-[var(--ef-ink)]" />
                       {healthCount} private health {healthCount === 1 ? 'reminder' : 'reminders'} scheduled
                     </span>
-                    <span className="text-[11px] text-[var(--ef-coral)] font-medium">Open Health</span>
+                    <span className="text-[11px] text-[var(--ef-ink)] font-medium">Open Health</span>
                   </button>
                 )}
               </div>

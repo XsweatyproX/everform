@@ -28,11 +28,17 @@ export const HexDot: React.FC<{ cell: DayCellSummary; compact?: boolean }> = ({ 
           </svg>
         )}
         {isDone ? (
-          <svg width={compact ? 9 : 11} height={compact ? 9 : 11} viewBox="0 0 24 24" className="text-[var(--ef-ink)]" aria-label="completed">
+          <svg
+            width={compact ? 9 : 11}
+            height={compact ? 9 : 11}
+            viewBox="0 0 24 24"
+            className={cell.isToday || isSelected ? 'text-[var(--ef-coral)]' : 'text-[var(--ef-sage)]'}
+            aria-label="completed"
+          >
             <path d="M12 1.8L21 7V17L12 22.2L3 17V7L12 1.8Z" fill="currentColor" />
           </svg>
         ) : isProtected ? (
-          <svg width={compact ? 9 : 11} height={compact ? 9 : 11} viewBox="0 0 24 24" className="text-[var(--ef-coral)]" aria-label="protected">
+          <svg width={compact ? 9 : 11} height={compact ? 9 : 11} viewBox="0 0 24 24" className="text-[var(--ef-amber)]" aria-label="protected">
             <path d="M12 2.4L20.2 7.2V16.8L12 21.6L3.8 16.8V7.2L12 2.4Z" fill="none" stroke="currentColor" strokeWidth="2.8" />
           </svg>
         ) : isPartial ? (

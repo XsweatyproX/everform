@@ -147,9 +147,9 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
       },
       {
         id: 'tos-10',
-        heading: '10. Health & AI Disclaimers, Availability & Liability',
+        heading: '10. Health, Fitness & AI Disclaimers, Availability & Liability',
         paragraphs: [
-          'Habimora is a personal organization and wellness support tool—it is NOT a medical device, pharmacy system, or healthcare provider. Never use Habimora as a substitute for professional medical advice, diagnosis, prescription management, or urgent clinical reminders. Browser-based notifications depend on device/browser wake rules and cannot guarantee closed-app alarm delivery.',
+          'Habimora is a personal organization, workout logging, and wellness support tool—it is NOT a medical device, pharmacy system, physical therapist, or healthcare provider. Never use Habimora as a substitute for professional medical advice, diagnosis, prescription management, or clinical rehabilitation. Exercise guidance and muscle involvement highlights are educational estimates only. Browser-based notifications depend on device/browser wake rules and cannot guarantee closed-app alarm delivery.',
           'AI coaching and summaries may contain inaccuracies and do not replace human judgment. To the maximum extent permitted by applicable law, Habimora is provided "as is" and "as available", without implied warranties, and aggregate liability shall not exceed the greater of fees you paid in the past 12 months or [INSERT STATUTORY CAP / AMOUNT], subject to non-waivable consumer rights.',
         ],
       },
@@ -182,7 +182,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
         ],
         bullets: [
           'Account & Authentication Data: Firebase user ID, display name, optional photo URL, email address (or Apple Private Relay email when using Hide My Email; relay addresses are not used as your default public display name), timezone, and accepted policy version timestamps—used to authenticate you and isolate your cloud data.',
-          'Habits, Routines, Goals, Focus & Journals: Habit schedules, completion logs, routines, goals, focus timer timestamps, My Spaces item locations (including compressed photos you upload, stripped of EXIF location data locally), and private journal reflections.',
+          'Habits, Workouts, Routines, Goals, Focus & Journals: Habit schedules, completion logs, workout routines, custom exercises, workout sets/reps/resistance/duration logs, planned training schedules, routines, goals, focus timer timestamps, My Spaces item locations (including compressed photos you upload, stripped of EXIF location data locally), and private journal reflections.',
           'Sensitive Health & Wellness Records: Medication/supplement names, dosages, instructions, notes, schedule times, dose completion logs, audit timestamps, hydration logs, step counts, sleep times, and optional age-range band (no birth date is ever collected).',
           'Optional Product Analytics (Consent-Gated Only): If—and only if—you explicitly opt in via Cookie Preferences, Habimora records pseudonymous usage events (such as screen views, onboarding step completion, feature usage counts, and error codes) to improve reliability and discoverability. Journal text, medication names, dosages, instructions, and health notes are NEVER sent to analytics.',
           'Device & Technical Diagnostics: Transient request metadata (IP address for short-term API rate limiting, user-agent/viewport responsiveness in browser, and error types without sensitive payload content).',
@@ -212,7 +212,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
         id: 'priv-4',
         heading: '4. Where Data Is Stored & Third-Party Processors',
         paragraphs: [
-          'Cloud records are stored in Google Cloud / Firebase Firestore and Firebase Authentication (subject to international cloud infrastructure regions configured for this Firebase project). Local offline sync queues, non-sensitive unfinished drafts, and UI preferences reside in your browser’s IndexedDB and localStorage.',
+          'Cloud records are stored in Google Cloud / Firebase Firestore and Firebase Authentication (subject to international cloud infrastructure regions configured for this Firebase project). Local offline sync queues, active workout recovery checkpoints, non-sensitive unfinished drafts, and UI preferences reside in your browser’s IndexedDB and localStorage.',
           'We NEVER sell personal data or run third-party advertising trackers. Processors are limited to Google Firebase (authentication & database), Google Gemini API (optional AI requests), Apple/Google Sign-In (OAuth), and configured infrastructure services (optional Upstash Redis rate limiting when enabled).',
         ],
       },
@@ -221,7 +221,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
         heading: '5. Data Retention, Export & Account Deletion',
         paragraphs: [
           'Your data remains stored as long as your account is active or until you delete specific items or erase your entire account.',
-          'Inside Settings, you can export your complete dataset as a structured JSON file or select "Delete all my Habimora data" while online to delete your profile, habits, entries, journals, spaces, routines, goals, focus logs, medications, dose logs, vault metadata, wellness logs, owned groups/invites, and connection requests.',
+          'Inside Settings, you can export your complete dataset as a structured JSON file or select "Delete all my Habimora data" while online to delete your profile, habits, entries, workout routines, custom exercises, workout logs, planned schedules, journals, spaces, routines, goals, focus logs, medications, dose logs, vault metadata, wellness logs, owned groups/invites, and connection requests.',
         ],
       },
       {

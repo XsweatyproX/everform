@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, type User } from 'firebase/auth';
 import {
   applyAISuggestionToHabits,
+  calculateDailyProgress,
+  calculateHabitStreak,
   createActionLock,
   createSyncOperation,
   enqueueOperation,
@@ -10,12 +12,15 @@ import {
   generateSafeId,
   getDeviceTimeZone,
   getLocalDateKey,
+  isStreakMilestone,
   LEGAL_POLICY_VERSION,
   normalizeAppError,
   sanitizeText,
   LIMITS,
   type AIReviewRecord,
   type AISuggestedAction,
+  type CelebrationLevel,
+  type CelebrationTriggerType,
   type CompletionStatus,
   type Habit,
   type HabitEntry,
@@ -24,17 +29,49 @@ import {
   type SyncOperation,
   type SyncState,
   type UserProfile,
+  type AppUser,
 } from '../core';
 import { clearUserDraftsAndPrefs } from '../hooks/useUserDraft';
 import { setAnalyticsProfileOptOut, trackEvent } from '../services/analytics';
 import { readPreAuthLegalAck, writeSessionHint } from '../services/consent';
 import { appleProvider, auth, googleProvider, popupResolver, testConnection } from '../services/firebase';
+import { shouldPreferRedirectAuth } from '../services/nativeBridge';
 import { deleteAllFeatureUserData } from '../services/featureRepo';
 import { deleteAllHealthUserData } from '../services/healthRepo';
 import { deleteAllWellnessUserData } from '../services/wellnessRepo';
+import { deleteAllWorkoutUserData } from '../services/workoutRepo';
 import { firestoreRepository, loadAIReviews, saveAIReview, updateAIReviewActions } from '../services/firestoreRepo';
+import {
+  apiChangePassword,
+  apiChangeUsername,
+  apiGetSession,
+  apiLinkUsername,
+  apiLogin,
+  apiLogout,
+  apiRegister,
+  apiResetPassword,
+  serverDataRepository,
+} from '../services/authClient';
 import { readJson, webStorage, writeJson } from '../services/webStorage';
 import { useTheme } from './ThemeContext';
+
+export interface AppCelebrationPayload {
+  trigger: CelebrationTriggerType;
+  level?: CelebrationLevel;
+  subtitle?: string;
+  streakDays?: number;
+  element?: HTMLElement | null;
+  dedupeKey?: string;
+}
+
+type CelebrationListener = (payload: AppCelebrationPayload) => void;
+let celebrationListener: CelebrationListener | null = null;
+
+export function registerCelebrationListener(fn: CelebrationListener | null): void {
+  celebrationListener = fn;
+}
+
+export type ContextUser = User | AppUser;
 
 interface ToastState {
   id: number;
@@ -45,7 +82,7 @@ interface ToastState {
 
 interface AppContextValue {
   authReady: boolean;
-  user: User | null;
+  user: AppUser | null;
   profile: UserProfile | null;
   habits: Habit[];
   entries: HabitEntry[];
@@ -66,6 +103,12 @@ interface AppContextValue {
   dismissToast: () => void;
   signInWithGoogle: () => Promise<void>;
   signInWithApple: () => Promise<void>;
+  signInWithUsernamePassword: (username: string, password: string) => Promise<void>;
+  registerWithUsernamePassword: (username: string, password: string) => Promise<{ recoveryKey: string }>;
+  resetPasswordWithRecovery: (username: string, recoveryKey: string, newPassword: string) => Promise<{ newRecoveryKey: string }>;
+  changeUsername: (newUsername: string, currentPassword: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  linkUsername: (username: string, password: string) => Promise<{ recoveryKey: string }>;
   signOutUser: () => Promise<void>;
   completeOnboarding: (opts: {
     goals: string[];
@@ -85,8 +128,8 @@ interface AppContextValue {
   restoreHabit: (habitId: string) => Promise<void>;
   duplicateHabit: (habitId: string) => Promise<void>;
   reorderHabits: (orderedIds: string[]) => Promise<void>;
-  toggleHabitCompletion: (habitId: string, dateKey: string) => Promise<void>;
-  logHabitProgress: (habitId: string, dateKey: string, value: number, statusOverride?: CompletionStatus) => Promise<void>;
+  toggleHabitCompletion: (habitId: string, dateKey: string, originEl?: HTMLElement | null) => Promise<void>;
+  logHabitProgress: (habitId: string, dateKey: string, value: number, statusOverride?: CompletionStatus, originEl?: HTMLElement | null) => Promise<void>;
   protectHabitDay: (habitId: string, dateKey: string) => Promise<void>;
   clearHabitEntry: (habitId: string, dateKey: string) => Promise<void>;
   applyAISuggestion: (action: AISuggestedAction) => Promise<void>;
@@ -103,16 +146,19 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 const cacheKey = (uid: string, name: string) => `habimora_${uid}_${name}`;
 
-function defaultProfile(user: User): UserProfile {
+function defaultProfile(user: ContextUser): UserProfile {
   const now = new Date().toISOString();
   const emailHandle =
     user.email && !user.email.toLowerCase().endsWith('@privaterelay.appleid.com')
       ? user.email.split('@')[0]
       : '';
+  const initialName = user.displayName || ('username' in user && user.username) || emailHandle || 'Habimora User';
   return {
     userId: user.uid,
-    displayName: sanitizeText(user.displayName || emailHandle || 'Habimora User', LIMITS.DISPLAY_NAME_MAX),
+    displayName: sanitizeText(initialName, LIMITS.DISPLAY_NAME_MAX),
     avatarUrl: user.photoURL && /^https:\/\//.test(user.photoURL) && user.photoURL.length <= 500 ? user.photoURL : null,
+    username: 'username' in user && user.username ? user.username : null,
+    authProvider: 'authProvider' in user ? user.authProvider : 'google',
     timezone: getDeviceTimeZone(),
     weekStartsOn: 1,
     theme: 'dark',
@@ -135,7 +181,7 @@ function defaultProfile(user: User): UserProfile {
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { setTheme } = useTheme();
   const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AppUser | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -160,6 +206,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const flushingRef = useRef(false);
   const activeUidRef = useRef<string | null>(null);
+  const activeAuthProviderRef = useRef<'google' | 'apple' | 'password'>('google');
   const toastTimerRef = useRef<number | null>(null);
   const lockRef = useRef(createActionLock());
   const profileRef = useRef<UserProfile | null>(null);
@@ -219,37 +266,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const executeOp = useCallback(async (op: SyncOperation) => {
-    if (auth.currentUser?.uid !== op.userId) {
+    if (activeUidRef.current !== op.userId) {
       throw new Error('Account session changed.');
     }
+    const isPasswordAuth = activeAuthProviderRef.current === 'password';
+    const repo = isPasswordAuth ? serverDataRepository : firestoreRepository;
+    const shouldMirrorToServer = !isPasswordAuth && Boolean(profileRef.current?.username);
     switch (op.type) {
       case 'upsert_profile':
-        await firestoreRepository.saveProfile(op.payload as unknown as UserProfile);
+        await repo.saveProfile(op.payload as unknown as UserProfile);
+        if (shouldMirrorToServer) void serverDataRepository.saveProfile(op.payload as unknown as UserProfile).catch(() => {});
         break;
       case 'upsert_habit':
-        await firestoreRepository.saveHabit(op.payload as unknown as Habit);
+        await repo.saveHabit(op.payload as unknown as Habit);
+        if (shouldMirrorToServer) void serverDataRepository.saveHabit(op.payload as unknown as Habit).catch(() => {});
         break;
       case 'delete_habit':
-        await firestoreRepository.deleteHabit(op.userId, op.entityId);
+        await repo.deleteHabit(op.userId, op.entityId);
+        if (shouldMirrorToServer) void serverDataRepository.deleteHabit(op.userId, op.entityId).catch(() => {});
         break;
       case 'upsert_entry':
-        await firestoreRepository.saveEntry(op.payload as unknown as HabitEntry);
+        await repo.saveEntry(op.payload as unknown as HabitEntry);
+        if (shouldMirrorToServer) void serverDataRepository.saveEntry(op.payload as unknown as HabitEntry).catch(() => {});
         break;
       case 'delete_entry':
-        await firestoreRepository.deleteEntry(op.userId, op.entityId);
+        await repo.deleteEntry(op.userId, op.entityId);
+        if (shouldMirrorToServer) void serverDataRepository.deleteEntry(op.userId, op.entityId).catch(() => {});
         break;
-      case 'batch_reorder':
-        await firestoreRepository.batchReorderHabits(
-          op.userId,
-          (op.payload.updates as Array<{ id: string; sortOrder: number }>) || []
-        );
+      case 'batch_reorder': {
+        const updates = (op.payload.updates as Array<{ id: string; sortOrder: number }>) || [];
+        await repo.batchReorderHabits(op.userId, updates);
+        if (shouldMirrorToServer) void serverDataRepository.batchReorderHabits(op.userId, updates).catch(() => {});
         break;
+      }
     }
   }, []);
 
   const flushQueue = useCallback(
     async (uid: string, queueOverride?: SyncOperation[]) => {
-      if (flushingRef.current || auth.currentUser?.uid !== uid) return;
+      if (flushingRef.current || activeUidRef.current !== uid) return;
       const queue = queueOverride ?? readJson<SyncOperation[]>(cacheKey(uid, 'sync_queue'), []);
       if (queue.length === 0) {
         setSyncState(navigator.onLine ? 'synced' : 'offline');
@@ -264,7 +319,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSyncState('syncing');
       try {
         const result = await flushSyncQueue(queue, executeOp);
-        if (auth.currentUser?.uid !== uid) return;
+        if (activeUidRef.current !== uid) return;
         const flushedIds = new Set(queue.map((q) => q.opId));
         const latestStored = readJson<SyncOperation[]>(cacheKey(uid, 'sync_queue'), []);
         const concurrentlyQueued = latestStored.filter((q) => !flushedIds.has(q.opId));
@@ -309,7 +364,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const syncUserAccount = useCallback(
-    async (targetUser: User) => {
+    async (targetUser: ContextUser) => {
       const uid = targetUser.uid;
       const cachedProfile = readJson<UserProfile | null>(cacheKey(uid, 'profile'), null);
       const cachedHabits = readJson<Habit[]>(cacheKey(uid, 'habits'), []);
@@ -333,10 +388,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             await flushQueue(uid, cachedQueue);
           }
           if (activeUidRef.current !== uid) return;
+
+          const isPasswordAuth = 'authProvider' in targetUser && targetUser.authProvider === 'password';
+          const repo = isPasswordAuth ? serverDataRepository : firestoreRepository;
+
           const [remoteProfile, remoteHabits, remoteEntries] = await Promise.all([
-            firestoreRepository.loadProfile(uid),
-            firestoreRepository.loadHabits(uid),
-            firestoreRepository.loadEntries(uid),
+            repo.loadProfile(uid),
+            repo.loadHabits(uid),
+            repo.loadEntries(uid),
           ]);
           if (activeUidRef.current !== uid) return;
 
@@ -357,6 +416,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setProfile(resolvedProfile);
           setTheme(resolvedProfile.theme);
           setAnalyticsProfileOptOut(resolvedProfile.analyticsOptOut === true);
+          if (resolvedProfile.username && activeUidRef.current === uid) {
+            setUser((prev) =>
+              prev && prev.uid === uid && prev.username !== resolvedProfile.username
+                ? { ...prev, username: resolvedProfile.username }
+                : prev
+            );
+          }
 
           if (remainingQueue.length === 0) {
             setHabits(remoteHabits);
@@ -400,19 +466,72 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [flushQueue, persistLocal, queueMutation, setTheme]
   );
 
-  // Auth listener + immediate local cache hydration + background Firestore sync
+  // Auth listener + immediate local cache hydration + background sync
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
-      const prevUid = activeUidRef.current;
-      if (prevUid && prevUid !== nextUser?.uid) {
-        clearUserDraftsAndPrefs(prevUid);
-      }
-      activeUidRef.current = nextUser?.uid ?? null;
-      writeSessionHint(Boolean(nextUser));
-      setUser(nextUser);
-      setAuthReady(true);
+    let active = true;
+    void getRedirectResult(auth).catch((err) => {
+      if (!active) return;
+      const norm = normalizeAppError(err, 'auth');
+      setAuthError(norm.message);
+    });
 
-      if (!nextUser) {
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (nextUser) {
+        const prevUid = activeUidRef.current;
+        if (prevUid && prevUid !== nextUser.uid) {
+          clearUserDraftsAndPrefs(prevUid);
+        }
+        const provider: 'google' | 'apple' = nextUser.providerData.some((p) => p.providerId === 'apple.com')
+          ? 'apple'
+          : 'google';
+        activeUidRef.current = nextUser.uid;
+        activeAuthProviderRef.current = provider;
+        writeSessionHint(true);
+        const mappedUser: AppUser = {
+          uid: nextUser.uid,
+          email: nextUser.email,
+          displayName: nextUser.displayName,
+          photoURL: nextUser.photoURL,
+          username: null,
+          authProvider: provider,
+        };
+        setUser(mappedUser);
+        setAuthReady(true);
+        await syncUserAccount(mappedUser);
+      } else {
+        // No Firebase user; check if Habimora session cookie or token exists
+        try {
+          const sess = await apiGetSession();
+          if (!active) return;
+          if (sess && sess.ok && sess.user) {
+            const prevUid = activeUidRef.current;
+            if (prevUid && prevUid !== sess.user.uid) {
+              clearUserDraftsAndPrefs(prevUid);
+            }
+            activeUidRef.current = sess.user.uid;
+            activeAuthProviderRef.current = 'password';
+            writeSessionHint(true);
+            const mappedUser: AppUser = {
+              uid: sess.user.uid,
+              email: null,
+              displayName: sess.user.displayName || sess.user.username || 'Habimora User',
+              photoURL: null,
+              username: sess.user.username || null,
+              authProvider: 'password',
+            };
+            setUser(mappedUser);
+            setAuthReady(true);
+            await syncUserAccount(mappedUser);
+            return;
+          }
+        } catch {
+          // No session
+        }
+
+        activeUidRef.current = null;
+        activeAuthProviderRef.current = 'google';
+        writeSessionHint(false);
+        setUser(null);
         setProfile(null);
         setHabits([]);
         setEntries([]);
@@ -421,13 +540,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setDataLoadError(null);
         setAnalyticsProfileOptOut(false);
         setSyncState('idle');
-        return;
+        setAuthReady(true);
       }
-
-      await syncUserAccount(nextUser);
     });
 
-    return () => unsub();
+    return () => {
+      active = false;
+      unsub();
+    };
   }, [syncUserAccount]);
 
   const retryLoadData = useCallback(async () => {
@@ -439,8 +559,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await lockRef.current.run('auth_google', async () => {
       setAuthError(null);
       try {
+        if (shouldPreferRedirectAuth()) {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        }
         await signInWithPopup(auth, googleProvider, popupResolver);
       } catch (error) {
+        const code = (error as { code?: string })?.code ?? '';
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+          try {
+            await signInWithRedirect(auth, googleProvider);
+            return;
+          } catch (redirectErr) {
+            const norm = normalizeAppError(redirectErr, 'auth');
+            setAuthError(norm.message);
+            void trackEvent('api_error', { errorCode: norm.code, flow: 'google_signin_redirect' });
+            return;
+          }
+        }
         const norm = normalizeAppError(error, 'auth');
         setAuthError(norm.message);
         void trackEvent('api_error', { errorCode: norm.code, flow: 'google_signin' });
@@ -452,8 +588,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await lockRef.current.run('auth_apple', async () => {
       setAuthError(null);
       try {
+        if (shouldPreferRedirectAuth()) {
+          await signInWithRedirect(auth, appleProvider);
+          return;
+        }
         await signInWithPopup(auth, appleProvider, popupResolver);
       } catch (error) {
+        const code = (error as { code?: string })?.code ?? '';
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+          try {
+            await signInWithRedirect(auth, appleProvider);
+            return;
+          } catch (redirectErr) {
+            const norm = normalizeAppError(redirectErr, 'auth');
+            setAuthError(norm.message);
+            void trackEvent('api_error', { errorCode: norm.code, flow: 'apple_signin_redirect' });
+            return;
+          }
+        }
         const norm = normalizeAppError(error, 'auth');
         setAuthError(norm.message);
         void trackEvent('api_error', { errorCode: norm.code, flow: 'apple_signin' });
@@ -461,12 +613,197 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, []);
 
+  const signInWithUsernamePassword = useCallback(async (username: string, password: string) => {
+    await lockRef.current.run('auth_password_signin', async () => {
+      setAuthError(null);
+      try {
+        const res = await apiLogin(username, password);
+        if (res.user) {
+          const appUser: AppUser = {
+            uid: res.user.uid,
+            email: null,
+            displayName: res.user.displayName,
+            photoURL: null,
+            username: res.user.username,
+            authProvider: 'password',
+          };
+          activeUidRef.current = appUser.uid;
+          activeAuthProviderRef.current = 'password';
+          writeSessionHint(true);
+          setUser(appUser);
+          await syncUserAccount(appUser);
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Invalid username or password.';
+        setAuthError(msg);
+        throw error;
+      }
+    });
+  }, [syncUserAccount]);
+
+  const registerWithUsernamePassword = useCallback(async (username: string, password: string) => {
+    const result = await lockRef.current.run('auth_password_register', async () => {
+      setAuthError(null);
+      try {
+        const res = await apiRegister(username, password);
+        if (res.user) {
+          const appUser: AppUser = {
+            uid: res.user.uid,
+            email: null,
+            displayName: res.user.displayName,
+            photoURL: null,
+            username: res.user.username,
+            authProvider: 'password',
+          };
+          activeUidRef.current = appUser.uid;
+          activeAuthProviderRef.current = 'password';
+          writeSessionHint(true);
+          setUser(appUser);
+          await syncUserAccount(appUser);
+        }
+        return { recoveryKey: res.recoveryKey || '' };
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Unable to register account.';
+        setAuthError(msg);
+        throw error;
+      }
+    });
+    if (!result.executed || !result.value) {
+      throw new Error('Registration in progress. Please wait.');
+    }
+    return result.value;
+  }, [syncUserAccount]);
+
+  const resetPasswordWithRecovery = useCallback(async (username: string, recoveryKey: string, newPassword: string) => {
+    const result = await lockRef.current.run('auth_password_reset', async () => {
+      setAuthError(null);
+      try {
+        const res = await apiResetPassword(username, recoveryKey, newPassword);
+        if (res.user) {
+          const appUser: AppUser = {
+            uid: res.user.uid,
+            email: null,
+            displayName: res.user.displayName,
+            photoURL: null,
+            username: res.user.username,
+            authProvider: 'password',
+          };
+          activeUidRef.current = appUser.uid;
+          activeAuthProviderRef.current = 'password';
+          writeSessionHint(true);
+          setUser(appUser);
+          await syncUserAccount(appUser);
+        }
+        return { newRecoveryKey: res.newRecoveryKey || '' };
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Invalid recovery credentials.';
+        setAuthError(msg);
+        throw error;
+      }
+    });
+    if (!result.executed || !result.value) {
+      throw new Error('Password reset in progress. Please wait.');
+    }
+    return result.value;
+  }, [syncUserAccount]);
+
+  const changeUsername = useCallback(async (newUsername: string, currentPassword: string) => {
+    const res = await apiChangeUsername(newUsername, currentPassword);
+    const currentProfile = profileRef.current;
+    if (user && currentProfile) {
+      const isPasswordOnly = activeAuthProviderRef.current === 'password';
+      const updatedProfile: UserProfile = {
+        ...currentProfile,
+        username: res.username,
+        displayName: isPasswordOnly ? res.username : currentProfile.displayName,
+        updatedAt: new Date().toISOString(),
+      };
+      profileRef.current = updatedProfile;
+      setProfile(updatedProfile);
+      writeJson(cacheKey(user.uid, 'profile'), updatedProfile);
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              username: res.username,
+              displayName: prev.authProvider === 'password' ? res.username : prev.displayName,
+            }
+          : null
+      );
+      queueMutation(
+        user.uid,
+        createSyncOperation(user.uid, 'upsert_profile', user.uid, updatedProfile as unknown as Record<string, unknown>)
+      );
+    }
+    showToast(`Username updated to @${res.username}`);
+  }, [queueMutation, showToast, user]);
+
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    await apiChangePassword(currentPassword, newPassword);
+    showToast('Password updated securely.');
+  }, [showToast]);
+
+  const linkUsername = useCallback(async (username: string, password: string) => {
+    const currentProfile = profileRef.current;
+    const seedPayload = currentProfile
+      ? {
+          profile: { ...currentProfile, username: username.trim() },
+          habits: habitsRef.current,
+          entries: entriesRef.current,
+        }
+      : undefined;
+
+    let safeInitialData: {
+      profile?: UserProfile;
+      habits?: Habit[];
+      entries?: HabitEntry[];
+    } | undefined = seedPayload;
+    if (seedPayload) {
+      try {
+        if (JSON.stringify(seedPayload).length > 180_000) {
+          safeInitialData = { profile: seedPayload.profile };
+        }
+      } catch {
+        safeInitialData = { profile: seedPayload.profile };
+      }
+    }
+
+    const res = await apiLinkUsername(username, password, safeInitialData);
+    if (user && currentProfile) {
+      const updatedProfile: UserProfile = {
+        ...currentProfile,
+        username: res.username,
+        updatedAt: new Date().toISOString(),
+      };
+      profileRef.current = updatedProfile;
+      setProfile(updatedProfile);
+      writeJson(cacheKey(user.uid, 'profile'), updatedProfile);
+      setUser((prev) => (prev ? { ...prev, username: res.username } : null));
+      queueMutation(
+        user.uid,
+        createSyncOperation(user.uid, 'upsert_profile', user.uid, updatedProfile as unknown as Record<string, unknown>)
+      );
+    }
+    showToast('Username and password login enabled.');
+    return { recoveryKey: res.recoveryKey };
+  }, [queueMutation, showToast, user]);
+
   const signOutUser = useCallback(async () => {
     await lockRef.current.run('auth_signout', async () => {
       const uid = activeUidRef.current;
       writeSessionHint(false);
       if (uid) clearUserDraftsAndPrefs(uid);
-      await signOut(auth);
+      await apiLogout();
+      if (activeAuthProviderRef.current === 'password' && !auth.currentUser) {
+        activeUidRef.current = null;
+        activeAuthProviderRef.current = 'google';
+        setUser(null);
+        setProfile(null);
+        setHabits([]);
+        setEntries([]);
+      } else {
+        await signOut(auth);
+      }
     });
   }, []);
 
@@ -617,6 +954,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         writeJson(cacheKey(user.uid, 'habits'), merged);
       }
       setSelectedDate(todayKey);
+      celebrationListener?.({
+        trigger: 'onboarding_completed',
+        level: 'major',
+        dedupeKey: `onboard_${user.uid}`,
+      });
     },
     [queueMutation, todayKey, user]
   );
@@ -813,8 +1155,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [queueMutation, user]
   );
 
+  const evaluateHabitCelebrations = useCallback(
+    (habit: Habit, dateKey: string, nextEntries: HabitEntry[], originEl?: HTMLElement | null) => {
+      if (!celebrationListener) return;
+      const weekStartsOn = profileRef.current?.weekStartsOn ?? 1;
+      const streak = calculateHabitStreak(habit, nextEntries, dateKey, weekStartsOn);
+      const daily = calculateDailyProgress(habitsRef.current, nextEntries, dateKey, weekStartsOn);
+
+      if (streak.currentStreak > 0 && isStreakMilestone(streak.currentStreak)) {
+        celebrationListener({
+          trigger: 'streak_milestone',
+          level: 'major',
+          streakDays: streak.currentStreak,
+          subtitle: habit.name,
+          element: originEl,
+          dedupeKey: `streak_${habit.id}_${streak.currentStreak}_${dateKey}`,
+        });
+        return;
+      }
+
+      if (daily.scheduledCount > 0 && daily.completedCount === daily.scheduledCount) {
+        celebrationListener({
+          trigger: 'all_daily_habits',
+          level: 'standard',
+          element: originEl,
+          dedupeKey: `all_daily_${dateKey}`,
+        });
+        return;
+      }
+
+      celebrationListener({
+        trigger: 'habit_completed',
+        level: 'micro',
+        subtitle: habit.name,
+        element: originEl,
+        dedupeKey: `hab_${habit.id}_${dateKey}`,
+      });
+    },
+    []
+  );
+
   const logHabitProgress = useCallback(
-    async (habitId: string, dateKey: string, value: number, statusOverride?: CompletionStatus) => {
+    async (
+      habitId: string,
+      dateKey: string,
+      value: number,
+      statusOverride?: CompletionStatus,
+      originEl?: HTMLElement | null
+    ) => {
       if (!user) return;
       if (dateKey > todayKey) {
         showToast('Upcoming habits cannot be logged ahead of time.');
@@ -825,6 +1213,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const safeValue = Math.max(0, Math.min(100000, value));
       const id = formatEntryId(habitId, dateKey);
       const now = new Date().toISOString();
+      const prevEntry = entriesRef.current.find((e) => e.id === id);
       const status: CompletionStatus =
         statusOverride ??
         (safeValue >= habit.targetValue ? 'completed' : safeValue > 0 ? 'partial' : 'missed');
@@ -838,16 +1227,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         targetValueSnapshot: habit.targetValue,
         completionStatus: status,
         completedAt: status === 'completed' ? now : null,
-        note: entriesRef.current.find((e) => e.id === id)?.note ?? '',
+        note: prevEntry?.note ?? '',
         updatedAt: now,
       };
       upsertEntryInternal(entry);
+      if (status === 'completed' && prevEntry?.completionStatus !== 'completed') {
+        evaluateHabitCelebrations(habit, dateKey, entriesRef.current, originEl);
+      }
     },
-    [showToast, todayKey, upsertEntryInternal, user]
+    [evaluateHabitCelebrations, showToast, todayKey, upsertEntryInternal, user]
   );
 
   const toggleHabitCompletion = useCallback(
-    async (habitId: string, dateKey: string) => {
+    async (habitId: string, dateKey: string, originEl?: HTMLElement | null) => {
       if (!user) return;
       await lockRef.current.run(`toggle_${habitId}_${dateKey}`, async () => {
         if (dateKey > todayKey) {
@@ -884,6 +1276,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             updatedAt: now,
           };
           upsertEntryInternal(entry);
+          evaluateHabitCelebrations(habit, dateKey, entriesRef.current, originEl);
           void trackEvent('habit_completed', { habitType: habit.habitType, categoryId: habit.categoryId });
           showToast(`Completed "${habit.name}"`, 'Undo', () => {
             if (prevEntry) upsertEntryInternal(prevEntry);
@@ -892,7 +1285,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       });
     },
-    [clearHabitEntry, showToast, todayKey, upsertEntryInternal, user]
+    [clearHabitEntry, evaluateHabitCelebrations, showToast, todayKey, upsertEntryInternal, user]
   );
 
   const protectHabitDay = useCallback(
@@ -992,6 +1385,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [flushQueue, user]);
 
   const exportAllDataJson = useCallback(() => {
+    const uid = user?.uid;
+    const workoutData = uid
+      ? {
+          routines: readJson(cacheKey(uid, 'wrk_routines'), []),
+          customExercises: readJson(cacheKey(uid, 'wrk_custom_ex'), []),
+          sessions: readJson(cacheKey(uid, 'wrk_sessions'), []),
+          schedules: readJson(cacheKey(uid, 'wrk_schedules'), []),
+        }
+      : undefined;
     return JSON.stringify(
       {
         exportedAt: new Date().toISOString(),
@@ -1000,11 +1402,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         habits,
         entries,
         aiReviews,
+        workouts: workoutData,
       },
       null,
       2
     );
-  }, [aiReviews, entries, habits, profile]);
+  }, [aiReviews, entries, habits, profile, user?.uid]);
 
   const deleteAccountData = useCallback(async () => {
     if (!user) return;
@@ -1021,6 +1424,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         failedSections.push('wellness');
       }
       try {
+        await deleteAllWorkoutUserData(uid);
+      } catch {
+        failedSections.push('workouts');
+      }
+      try {
         await deleteAllHealthUserData(uid);
       } catch {
         failedSections.push('health');
@@ -1031,13 +1439,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         failedSections.push('groups & features');
       }
       try {
-        await firestoreRepository.deleteAllUserData(uid);
+        if (auth.currentUser?.uid === uid) {
+          await firestoreRepository.deleteAllUserData(uid);
+        }
       } catch {
         failedSections.push('habits & profile');
       }
       if (failedSections.length > 0) {
         showToast(`Could not delete cloud data (${failedSections.join(', ')}). Check your connection and retry.`);
         return;
+      }
+      if (activeAuthProviderRef.current === 'password' || Boolean(profileRef.current?.username)) {
+        try {
+          await serverDataRepository.deleteAllUserData(uid);
+        } catch {
+          // Best effort for linked credentials
+        }
       }
       const keys = [
         'profile', 'habits', 'entries', 'sync_queue', 'spaces', 'routines', 'goals', 'focus',
@@ -1059,7 +1476,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       webStorage.removeItem(`habimora_fired_health_rem_${uid}`);
       webStorage.removeItem(`habimora_notif_history_${uid}`);
       webStorage.removeItem('habimora_widget_snapshot');
-      await signOut(auth);
+      await apiLogout();
+      if (auth.currentUser) {
+        await signOut(auth);
+      } else {
+        activeUidRef.current = null;
+        activeAuthProviderRef.current = 'google';
+        setUser(null);
+      }
     });
   }, [showToast, user]);
 
@@ -1088,6 +1512,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         dismissToast,
         signInWithGoogle,
         signInWithApple,
+        signInWithUsernamePassword,
+        registerWithUsernamePassword,
+        resetPasswordWithRecovery,
+        changeUsername,
+        changePassword,
+        linkUsername,
         signOutUser,
         completeOnboarding,
         updateProfile,

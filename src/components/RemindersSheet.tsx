@@ -14,6 +14,7 @@ interface RemindersSheetProps {
 
 const CATEGORY_LABELS: Array<{ id: keyof NotificationCategoryPrefs; label: string; hint: string }> = [
   { id: 'habits', label: 'Habits', hint: 'Individual habit reminder times' },
+  { id: 'workouts', label: 'Workouts & training', hint: 'Planned workout & active day cues' },
   { id: 'water', label: 'Water reminders', hint: 'Optional gentle hydration check-ins' },
   { id: 'exercise', label: 'Exercise & movement', hint: 'Midday posture or walk break' },
   { id: 'sleep', label: 'Sleep & bedtime', hint: 'Evening wind-down cue' },

@@ -94,7 +94,15 @@ const READINESS_ITEMS: ReadinessItem[] = [
     state: 'verified',
     summary: 'Guided routines, goals, focus timer, hydration, steps, sleep, and yearly recap verified.',
     details:
-      'Unit-tested domain logic, responsive mobile viewports verified in headless Chromium, and private journal/spaces excluded from exports and social profiles.',
+      'Unit-tested domain logic, responsive mobile viewports verified cleanly, and private journal/spaces excluded from exports and social profiles.',
+  },
+  {
+    id: 'workouts_and_celebrations',
+    name: 'Gym Workouts, Muscle Map & Confetti Engine',
+    state: 'verified',
+    summary: '42+ curated exercises, active workout overlay, timestamp rest timer, anatomical SVGs, and 3-tier celebration bursts verified.',
+    details:
+      'Strictly computed from real user sessions with local offline persistence, owner-only Firestore & Express API storage, snapshot preservation, and reduced-motion accessibility fallbacks.',
   },
   {
     id: 'reminders',
@@ -102,7 +110,7 @@ const READINESS_ITEMS: ReadinessItem[] = [
     state: 'partial',
     summary: 'Open-tab/Service Worker notifications & .ics calendar exports work; closed-app OS push needs native builds.',
     details:
-      'Permission is requested only on explicit user action. Reliable closed-app scheduled reminders require native iOS/Android notifications (expo-notifications) or server Web Push.',
+      'Permission is requested only on explicit user action. Reliable closed-app scheduled reminders require native iOS/Android notifications (Capacitor / local notifications) or server Web Push.',
   },
   {
     id: 'subscriptions',

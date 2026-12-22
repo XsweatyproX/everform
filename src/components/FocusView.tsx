@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pause, Play, RotateCcw, Square } from 'lucide-react';
 import { calculateTotalFocusMinutes, type FocusMode } from '../core';
 import { useApp } from '../context/AppContext';
+import { useCelebration } from '../context/CelebrationContext';
 import { useFeatures } from '../context/FeaturesContext';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { trackEvent } from '../services/analytics';
@@ -37,6 +38,7 @@ const DEFAULT_FOCUS_DRAFT: FocusTimerDraft = {
 
 export const FocusView: React.FC = () => {
   const { user, habits } = useApp();
+  const { triggerCelebration } = useCelebration();
   const { focusSessions, recordFocusSession } = useFeatures();
 
   const [timer, setTimer] = useUserDraft<FocusTimerDraft>(
@@ -80,6 +82,14 @@ export const FocusView: React.FC = () => {
           endedAt: new Date().toISOString(),
           status: 'completed',
         });
+        if (timer.mode === 'focus' || timer.mode === 'custom') {
+          triggerCelebration({
+            trigger: 'focus_completed',
+            level: 'standard',
+            subtitle: `${Math.round(timer.totalSec / 60)} min focused`,
+            dedupeKey: `focus_${startedAt}`,
+          });
+        }
       }
     };
 
@@ -96,6 +106,7 @@ export const FocusView: React.FC = () => {
     timer.running,
     timer.startedAtIso,
     timer.totalSec,
+    triggerCelebration,
   ]);
 
   const selectPreset = (m: FocusMode, mins: number) => {

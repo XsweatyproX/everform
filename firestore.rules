@@ -59,7 +59,9 @@ service cloud.firestore {
           'onboardingCompleted', 'goals', 'preferredStartTime', 'preferredTimeOfDay',
           'startingHabitCount', 'aiCoachingEnabled', 'aiAllowHabitContext',
           'aiAllowJournalContext', 'aiAllowHealthContext', 'restDaysPerWeek', 'streakProtectionsRemaining',
+          'username', 'authProvider',
           'acceptedTermsVersion', 'acceptedPrivacyVersion', 'acceptedLegalAt', 'analyticsOptOut',
+          'weightUnit', 'celebrationPrefs', 'prNotificationsEnabled', 'homeWidgets', 'linkedWorkoutHabitId',
           'createdAt', 'updatedAt'
         ])
         && data.userId == userId
@@ -88,10 +90,20 @@ service cloud.firestore {
         && (!('aiAllowHealthContext' in data) || data.aiAllowHealthContext is bool)
         && (!('restDaysPerWeek' in data) || (data.restDaysPerWeek is number && data.restDaysPerWeek >= 0 && data.restDaysPerWeek <= 6))
         && (!('streakProtectionsRemaining' in data) || (data.streakProtectionsRemaining is number && data.streakProtectionsRemaining >= 0 && data.streakProtectionsRemaining <= 10))
+        && isOptString(data, 'username', 30)
+        && (!('authProvider' in data) || data.authProvider in ['google', 'apple', 'password'])
         && isOptString(data, 'acceptedTermsVersion', 40)
         && isOptString(data, 'acceptedPrivacyVersion', 40)
         && (!('acceptedLegalAt' in data) || data.acceptedLegalAt == null || isValidIso(data.acceptedLegalAt))
         && (!('analyticsOptOut' in data) || data.analyticsOptOut is bool)
+        && (!('weightUnit' in data) || data.weightUnit in ['kg', 'lbs'])
+        && (!('celebrationPrefs' in data) || (
+          data.celebrationPrefs is map
+          && data.celebrationPrefs.keys().hasOnly(['enabled', 'intensity', 'soundEnabled'])
+        ))
+        && (!('prNotificationsEnabled' in data) || data.prNotificationsEnabled is bool)
+        && (!('homeWidgets' in data) || (data.homeWidgets is list && data.homeWidgets.size() <= 12))
+        && isOptString(data, 'linkedWorkoutHabitId', 128)
         && isValidIso(data.createdAt)
         && isValidIso(data.updatedAt);
     }
@@ -577,6 +589,107 @@ service cloud.firestore {
         && isValidIso(data.updatedAt);
     }
 
+    function isValidWorkoutRoutine(data, userId, routineId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'name', 'collection', 'estimatedMinutes', 'scheduledWeekdays',
+          'archived', 'exercises', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'name', 'description', 'collection', 'estimatedMinutes',
+          'scheduledWeekdays', 'isPremade', 'archived', 'exercises', 'createdAt', 'updatedAt'
+        ])
+        && data.id == routineId
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isOptString(data, 'description', 300)
+        && data.collection in ['weekly_routine', 'gym_sessions', 'home_workouts', 'cardio', 'mobility', 'recovery']
+        && data.estimatedMinutes is number && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 600
+        && data.scheduledWeekdays is list && data.scheduledWeekdays.size() <= 7
+        && (!('isPremade' in data) || data.isPremade is bool)
+        && data.archived is bool
+        && data.exercises is list && data.exercises.size() <= 40
+        && (data.exercises.size() == 0 || data.exercises[0] is map)
+        && isValidIso(data.createdAt)
+        && isValidIso(data.updatedAt);
+    }
+
+    function isValidCustomExercise(data, userId, exerciseId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'name', 'primaryMuscles', 'equipment', 'trackingType',
+          'category', 'difficulty', 'isCustom', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'name', 'primaryMuscles', 'secondaryMuscles', 'equipment',
+          'trackingType', 'category', 'difficulty', 'instructions', 'formCues',
+          'variations', 'isCustom', 'createdAt', 'updatedAt'
+        ])
+        && data.id == exerciseId
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.primaryMuscles is list && data.primaryMuscles.size() >= 1 && data.primaryMuscles.size() <= 8
+        && (!('secondaryMuscles' in data) || (data.secondaryMuscles is list && data.secondaryMuscles.size() <= 8))
+        && data.equipment is string && data.equipment.size() >= 1 && data.equipment.size() <= 40
+        && data.trackingType in ['reps', 'weight_reps', 'bodyweight_reps', 'duration', 'distance', 'intervals']
+        && data.category in ['strength', 'bodyweight', 'cardio', 'mobility']
+        && data.difficulty in ['beginner', 'intermediate', 'advanced']
+        && (!('instructions' in data) || (data.instructions is list && data.instructions.size() <= 20))
+        && (!('formCues' in data) || (data.formCues is list && data.formCues.size() <= 15))
+        && (!('variations' in data) || (data.variations is list && data.variations.size() <= 15))
+        && data.isCustom == true
+        && isValidIso(data.createdAt)
+        && isValidIso(data.updatedAt);
+    }
+
+    function isValidWorkoutSession(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'routineNameSnapshot', 'scheduleDateKey', 'startedAt',
+          'elapsedActiveSec', 'status', 'exercises', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'routineId', 'routineNameSnapshot', 'scheduleDateKey',
+          'startedAt', 'endedAt', 'elapsedActiveSec', 'pausedAtMs', 'resumedAtMs',
+          'status', 'notes', 'linkedHabitId', 'exercises', 'updatedAt'
+        ])
+        && data.id == sessionId
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isOptString(data, 'routineId', 128)
+        && data.routineNameSnapshot is string && data.routineNameSnapshot.size() >= 1 && data.routineNameSnapshot.size() <= 80
+        && isValidDateKey(data.scheduleDateKey)
+        && isValidIso(data.startedAt)
+        && (!('endedAt' in data) || data.endedAt == null || isValidIso(data.endedAt))
+        && data.elapsedActiveSec is number && data.elapsedActiveSec >= 0 && data.elapsedActiveSec <= 86400
+        && (!('pausedAtMs' in data) || data.pausedAtMs == null || data.pausedAtMs is number)
+        && (!('resumedAtMs' in data) || data.resumedAtMs == null || data.resumedAtMs is number)
+        && data.status in ['in_progress', 'completed', 'cancelled']
+        && isOptString(data, 'notes', 500)
+        && isOptString(data, 'linkedHabitId', 128)
+        && data.exercises is list && data.exercises.size() <= 40
+        && (data.exercises.size() == 0 || data.exercises[0] is map)
+        && isValidIso(data.updatedAt);
+    }
+
+    function isValidWorkoutSchedule(data, userId, dateId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'dateKey', 'routineNameSnapshot', 'status', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'dateKey', 'routineId', 'routineNameSnapshot', 'status', 'sessionId', 'updatedAt'
+        ])
+        && data.id == dateId
+        && data.dateKey == dateId
+        && isValidDateKey(dateId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isOptString(data, 'routineId', 128)
+        && data.routineNameSnapshot is string && data.routineNameSnapshot.size() >= 1 && data.routineNameSnapshot.size() <= 80
+        && data.status in ['planned', 'completed', 'skipped', 'postponed']
+        && isOptString(data, 'sessionId', 128)
+        && isValidIso(data.updatedAt);
+    }
+
     // ---- Strictly Owner-Only Private User Tree ----
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -593,7 +706,9 @@ service cloud.firestore {
           'onboardingCompleted', 'goals', 'preferredStartTime', 'preferredTimeOfDay',
           'startingHabitCount', 'aiCoachingEnabled', 'aiAllowHabitContext',
           'aiAllowJournalContext', 'aiAllowHealthContext', 'restDaysPerWeek', 'streakProtectionsRemaining',
+          'username', 'authProvider',
           'acceptedTermsVersion', 'acceptedPrivacyVersion', 'acceptedLegalAt', 'analyticsOptOut',
+          'weightUnit', 'celebrationPrefs', 'prNotificationsEnabled', 'homeWidgets', 'linkedWorkoutHabitId',
           'updatedAt'
         ]);
       allow delete: if isValidId(userId) && isVerifiedOwner(userId);
@@ -837,6 +952,74 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().entryDate == existing().entryDate
           && incoming().diff(existing()).affectedKeys().hasOnly(['bedtime', 'wakeTime', 'durationMinutes', 'windDownCompleted', 'source', 'note', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidDateKey(dateId) && isVerifiedOwner(userId);
+      }
+
+      // Custom & Personalized Workout Routines
+      match /workoutRoutines/{routineId} {
+        allow get: if isValidId(userId) && isValidId(routineId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(routineId) && isVerifiedOwner(userId) && isValidWorkoutRoutine(incoming(), userId, routineId);
+        allow update: if isValidId(userId) && isValidId(routineId) && isVerifiedOwner(userId)
+          && isValidWorkoutRoutine(incoming(), userId, routineId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'description', 'collection', 'estimatedMinutes', 'scheduledWeekdays',
+            'isPremade', 'archived', 'exercises', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(routineId) && isVerifiedOwner(userId);
+      }
+
+      // Private Custom Exercises
+      match /customExercises/{exerciseId} {
+        allow get: if isValidId(userId) && isValidId(exerciseId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(exerciseId) && isVerifiedOwner(userId) && isValidCustomExercise(incoming(), userId, exerciseId);
+        allow update: if isValidId(userId) && isValidId(exerciseId) && isVerifiedOwner(userId)
+          && isValidCustomExercise(incoming(), userId, exerciseId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'primaryMuscles', 'secondaryMuscles', 'equipment', 'trackingType',
+            'category', 'difficulty', 'instructions', 'formCues', 'variations', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(exerciseId) && isVerifiedOwner(userId);
+      }
+
+      // Logged Workout Sessions
+      match /workoutSessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId) && isValidWorkoutSession(incoming(), userId, sessionId);
+        allow update: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId)
+          && isValidWorkoutSession(incoming(), userId, sessionId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().startedAt == existing().startedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'routineId', 'routineNameSnapshot', 'scheduleDateKey', 'endedAt',
+            'elapsedActiveSec', 'pausedAtMs', 'resumedAtMs', 'status', 'notes',
+            'linkedHabitId', 'exercises', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isVerifiedOwner(userId);
+      }
+
+      // Planned Workout Schedule Entries (YYYY-MM-DD)
+      match /workoutSchedules/{dateId} {
+        allow get: if isValidId(userId) && isValidDateKey(dateId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidDateKey(dateId) && isVerifiedOwner(userId) && isValidWorkoutSchedule(incoming(), userId, dateId);
+        allow update: if isValidId(userId) && isValidDateKey(dateId) && isVerifiedOwner(userId)
+          && isValidWorkoutSchedule(incoming(), userId, dateId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().dateKey == existing().dateKey
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'routineId', 'routineNameSnapshot', 'status', 'sessionId', 'updatedAt'
+          ]);
         allow delete: if isValidId(userId) && isValidDateKey(dateId) && isVerifiedOwner(userId);
       }
     }

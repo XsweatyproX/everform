@@ -179,6 +179,7 @@ export interface NotificationCategoryPrefs {
   habits: boolean;
   water: boolean;
   exercise: boolean;
+  workouts?: boolean;
   sleep: boolean;
   hygiene: boolean;
   medication: boolean;
@@ -203,6 +204,7 @@ export const DEFAULT_NOTIFICATION_CATEGORIES: NotificationCategoryPrefs = {
   habits: true,
   water: false,
   exercise: false,
+  workouts: true,
   sleep: true,
   hygiene: false,
   medication: true,

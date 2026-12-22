@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { AccountabilityGroup } from '../core';
 import { useApp } from '../context/AppContext';
+import { useCelebration } from '../context/CelebrationContext';
 import { useFeatures } from '../context/FeaturesContext';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -20,8 +21,12 @@ import { ErrorCard } from '../components/ErrorCard';
 
 type GroupSubTab = 'groups' | 'discover';
 
-export const GroupsScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpenSettings }) => {
+export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boolean }> = ({
+  onOpenSettings,
+  embedded = false,
+}) => {
   const { user, profile, showToast } = useApp();
+  const { triggerCelebration } = useCelebration();
   const {
     groups,
     groupMessages,
@@ -106,26 +111,28 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpenS
   };
 
   return (
-    <div className="min-h-screen bg-[var(--ef-canvas)] text-[var(--ef-ink)] pb-28">
-      <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/92 backdrop-blur-md pt-safe">
-        <div className="max-w-md lg:max-w-4xl mx-auto px-5 h-[56px] flex items-center justify-between">
-          <h1 className="font-editorial text-[26px] font-semibold tracking-tight">Groups</h1>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Settings"
-            className="tap-press w-[38px] h-[38px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center overflow-hidden text-[var(--ef-ink-secondary)]"
-          >
-            {profile?.avatarUrl && /^https:\/\//.test(profile.avatarUrl) ? (
-              <img src={profile.avatarUrl} alt={profile.displayName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-            ) : (
-              <UserIcon className="w-4 h-4" />
-            )}
-          </button>
-        </div>
-      </header>
+    <div className={embedded ? 'text-[var(--ef-ink)]' : 'min-h-screen bg-[var(--ef-canvas)] text-[var(--ef-ink)] pb-nav'}>
+      {!embedded && (
+        <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/92 backdrop-blur-md pt-safe">
+          <div className="max-w-md lg:max-w-4xl mx-auto px-5 h-[56px] flex items-center justify-between">
+            <h1 className="font-editorial text-[26px] font-semibold tracking-tight">Groups</h1>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Settings"
+              className="tap-press w-[38px] h-[38px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center overflow-hidden text-[var(--ef-ink-secondary)]"
+            >
+              {profile?.avatarUrl && /^https:\/\//.test(profile.avatarUrl) ? (
+                <img src={profile.avatarUrl} alt={profile.displayName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+              ) : (
+                <UserIcon className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+        </header>
+      )}
 
-      <main className="max-w-md lg:max-w-4xl mx-auto px-5 pt-2 space-y-5">
+      <main className={embedded ? 'space-y-4' : 'max-w-md lg:max-w-4xl mx-auto px-5 pt-2 space-y-5'}>
         <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)]">
           {([
             ['groups', 'Private groups'],
@@ -180,9 +187,27 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpenS
                 </button>
               </div>
 
-              <div className="rounded-xl bg-[var(--ef-elevated)] px-3.5 py-2.5 flex items-center justify-between text-[12px]">
-                <span>Challenge: <strong className="font-medium">{selectedGroup.challengeName}</strong></span>
-                <span className="tabular-nums text-[var(--ef-coral)]">{selectedGroup.challengeDays} days</span>
+              <div className="rounded-xl bg-[var(--ef-elevated)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[12px]">
+                <div className="min-w-0">
+                  <span>Challenge: <strong className="font-medium">{selectedGroup.challengeName}</strong></span>
+                  <span className="tabular-nums text-[var(--ef-coral)] ml-2">{selectedGroup.challengeDays} days</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    triggerCelebration({
+                      trigger: 'weekly_challenge',
+                      level: 'standard',
+                      element: e.currentTarget,
+                      subtitle: selectedGroup.challengeName,
+                      dedupeKey: `grp_ch_${selectedGroup.id}`,
+                    });
+                    void postGroupMessage(selectedGroup.id, `Completed challenge milestone: ${selectedGroup.challengeName}!`);
+                  }}
+                  className="tap-press px-3 py-1 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[11px] font-semibold shrink-0"
+                >
+                  Complete Challenge
+                </button>
               </div>
 
               <div className="flex items-center justify-between text-[11px] text-[var(--ef-ink-muted)] pt-1">

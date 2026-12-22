@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Plus, Target, Trash2, X } from 'lucide-react';
 import { calculateGoalProgress, generateSafeId, type Goal, type GoalMilestone, type HabitCategoryId } from '../core';
 import { useApp } from '../context/AppContext';
+import { useCelebration } from '../context/CelebrationContext';
 import { useFeatures } from '../context/FeaturesContext';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -18,6 +19,7 @@ const GOAL_CATEGORIES: HabitCategoryId[] = [
 
 export const GoalsView: React.FC = () => {
   const { habits } = useApp();
+  const { triggerCelebration } = useCelebration();
   const { goals, upsertGoal, removeGoal, isPending } = useFeatures();
 
   const [showForm, setShowForm] = useState(false);
@@ -78,6 +80,14 @@ export const GoalsView: React.FC = () => {
   const incrementMeasurable = (goal: Goal, delta: number) => {
     const nextVal = Math.max(0, Math.min(goal.targetValue, goal.currentValue + delta));
     const status: Goal['status'] = nextVal >= goal.targetValue ? 'completed' : 'active';
+    if (status === 'completed' && goal.status !== 'completed') {
+      triggerCelebration({
+        trigger: 'goal_completed',
+        level: 'major',
+        subtitle: goal.name,
+        dedupeKey: `goal_${goal.id}`,
+      });
+    }
     void upsertGoal(
       {
         name: goal.name,
@@ -100,6 +110,14 @@ export const GoalsView: React.FC = () => {
     const nextMs = goal.milestones.map((m) => (m.id === msId ? { ...m, completed: !m.completed } : m));
     const doneCount = nextMs.filter((m) => m.completed).length;
     const status: Goal['status'] = nextMs.length > 0 && doneCount === nextMs.length ? 'completed' : 'active';
+    if (status === 'completed' && goal.status !== 'completed') {
+      triggerCelebration({
+        trigger: 'goal_completed',
+        level: 'major',
+        subtitle: goal.name,
+        dedupeKey: `goal_${goal.id}`,
+      });
+    }
     void upsertGoal(
       {
         name: goal.name,

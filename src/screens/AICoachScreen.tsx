@@ -19,7 +19,10 @@ const QUICK_QUESTIONS = [
   'Suggest a simple evening routine.',
 ];
 
-export const AICoachScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpenSettings }) => {
+export const AICoachScreen: React.FC<{ onOpenSettings: () => void; embedded?: boolean }> = ({
+  onOpenSettings,
+  embedded = false,
+}) => {
   const {
     profile,
     habits,
@@ -217,29 +220,31 @@ export const AICoachScreen: React.FC<{ onOpenSettings: () => void }> = ({ onOpen
   };
 
   return (
-    <div className="min-h-screen bg-[var(--ef-canvas)] text-[var(--ef-ink)] pb-28">
-      <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/92 backdrop-blur-md pt-safe">
-        <div className="max-w-md lg:max-w-4xl mx-auto px-5 h-[56px] flex items-center justify-between">
-          <span className="inline-flex items-center gap-2">
-            <HabimoraMark size={22} className="text-[var(--ef-coral)]" />
-            <h1 className="font-editorial text-[26px] font-semibold tracking-tight">Habimora AI</h1>
-          </span>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Settings"
-            className="tap-press w-[38px] h-[38px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center overflow-hidden text-[var(--ef-ink-secondary)]"
-          >
-            {profile?.avatarUrl && /^https:\/\//.test(profile.avatarUrl) ? (
-              <img src={profile.avatarUrl} alt={profile.displayName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
-            ) : (
-              <UserIcon className="w-4 h-4" />
-            )}
-          </button>
-        </div>
-      </header>
+    <div className={embedded ? 'text-[var(--ef-ink)]' : 'min-h-screen bg-[var(--ef-canvas)] text-[var(--ef-ink)] pb-nav'}>
+      {!embedded && (
+        <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/92 backdrop-blur-md pt-safe">
+          <div className="max-w-md lg:max-w-4xl mx-auto px-5 h-[56px] flex items-center justify-between">
+            <span className="inline-flex items-center gap-2">
+              <HabimoraMark size={22} className="text-[var(--ef-coral)]" />
+              <h1 className="font-editorial text-[26px] font-semibold tracking-tight">Habimora AI</h1>
+            </span>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Settings"
+              className="tap-press w-[38px] h-[38px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center overflow-hidden text-[var(--ef-ink-secondary)]"
+            >
+              {profile?.avatarUrl && /^https:\/\//.test(profile.avatarUrl) ? (
+                <img src={profile.avatarUrl} alt={profile.displayName} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+              ) : (
+                <UserIcon className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+        </header>
+      )}
 
-      <main className="max-w-md lg:max-w-4xl mx-auto px-5 pt-2 space-y-5">
+      <main className={embedded ? 'space-y-4' : 'max-w-md lg:max-w-4xl mx-auto px-5 pt-2 space-y-5'}>
         {!aiEnabled && (
           <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-2">
             <h2 className="font-editorial text-xl font-semibold">AI context is paused</h2>

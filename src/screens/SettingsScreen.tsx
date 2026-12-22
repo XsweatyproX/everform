@@ -1,28 +1,55 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArchiveRestore,
   ArrowLeft,
+  Award,
   BarChart3,
   Bell,
+  Check,
   ChevronRight,
-  Cookie,
+  ClipboardCheck,
+  Copy,
   CreditCard,
   Download,
+  Dumbbell,
+  Eye,
+  EyeOff,
   FileText,
+  HeartPulse,
+  KeyRound,
   LayoutGrid,
+  Lock,
   LogOut,
+  Monitor,
+  Moon,
+  PartyPopper,
   RefreshCw,
+  Shield,
+  ShieldAlert,
   ShieldCheck,
-  SlidersHorizontal,
+  Sparkles,
+  Sun,
   Trash2,
+  UserCheck,
+  UserPlus,
+  X,
 } from 'lucide-react';
-import { LEGAL_POLICY_VERSION, SUBSCRIPTION_PLANS, type LegalDocId, type ThemePreference } from '../core';
+import {
+  DEFAULT_CELEBRATION_PREFS,
+  LEGAL_POLICY_VERSION,
+  LIMITS,
+  SUBSCRIPTION_PLANS,
+  validatePasswordStrength,
+  validateUsername,
+  type LegalDocId,
+  type ThemePreference,
+} from '../core';
 import { useApp } from '../context/AppContext';
+import { useCelebration } from '../context/CelebrationContext';
 import { useFeatures } from '../context/FeaturesContext';
-import { useHealth } from '../context/HealthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useWellness } from '../context/WellnessContext';
 import { fetchAdminAnalyticsSummary, type AdminAnalyticsSummary } from '../services/analytics';
+import { apiCheckUsername } from '../services/authClient';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LaunchReadinessModal } from '../components/LaunchReadinessModal';
 import { PWAInstallButton } from '../components/PWAInstallButton';
@@ -34,600 +61,956 @@ import { WidgetShowcaseSheet } from '../components/WidgetShowcaseSheet';
 
 interface SettingsScreenProps {
   onClose: () => void;
-  onOpenLegal?: (doc: LegalDocId) => void;
-  onOpenCookiePrefs?: () => void;
+  onOpenLegal: (doc: LegalDocId) => void;
+  onOpenCookiePrefs: () => void;
+  embedded?: boolean;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onClose,
   onOpenLegal,
   onOpenCookiePrefs,
+  embedded = false,
 }) => {
   const {
     user,
     profile,
     habits,
+    loadingData,
     isOnline,
     syncState,
     pendingOpsCount,
     lastSyncError,
     updateProfile,
-    restoreHabit,
-    deleteHabit,
+    changeUsername,
+    changePassword,
+    linkUsername,
+    signOutUser,
     triggerSyncNow,
     exportAllDataJson,
-    signOutUser,
     deleteAccountData,
+    showToast,
   } = useApp();
+  const { prefs: celebrationPrefs, previewCelebration } = useCelebration();
   const { theme, setTheme } = useTheme();
-  const {
-    spaces,
-    routines,
-    goals,
-    focusSessions,
-    journalEntries,
-    subscription,
-    blockedUsers,
-    unblockAccount,
-    reminderSettings,
-    isPending,
-  } = useFeatures();
-  const { rawItems: healthItems, logs: medicationLogs, auditLogs: healthAuditLogs, recordExportAudit } = useHealth();
-  const { wellnessProfile, waterLogs, stepLogs, sleepLogs } = useWellness();
+  const { subscription, blockedUsers, unblockAccount } = useFeatures();
+  const { wellnessProfile } = useWellness();
 
   const [displayName, setDisplayName] = useState(profile?.displayName ?? '');
-  useEffect(() => {
-    if (profile?.displayName !== undefined) setDisplayName(profile.displayName);
-  }, [profile?.displayName]);
   const [savingName, setSavingName] = useState(false);
-  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
-  const [showSubscription, setShowSubscription] = useState(false);
-  const [showReminders, setShowReminders] = useState(false);
-  const [showReadiness, setShowReadiness] = useState(false);
-  const [showWellnessProfile, setShowWellnessProfile] = useState(false);
-  const [showWidgets, setShowWidgets] = useState(false);
-  const [adminSummary, setAdminSummary] = useState<AdminAnalyticsSummary | null>(null);
+
+  // Sheet / Modal states
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [subscriptionOpen, setSubscriptionOpen] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState(false);
+  const [wellnessOpen, setWellnessOpen] = useState(false);
+  const [widgetsOpen, setWidgetsOpen] = useState(false);
+  const [readinessOpen, setReadinessOpen] = useState(false);
+
+  // Admin analytics (only populated for verified admin email on backend)
+  const [adminAnalytics, setAdminAnalytics] = useState<AdminAnalyticsSummary | null>(null);
+  const [showAdminAnalytics, setShowAdminAnalytics] = useState(false);
+
+  // Link Username & Password Modal (for Google/Apple users without username/password yet)
+  const [showLinkAccountSheet, setShowLinkAccountSheet] = useState(false);
+  const [linkUsernameInput, setLinkUsernameInput] = useState('');
+  const [checkingLinkUsername, setCheckingLinkUsername] = useState(false);
+  const [linkUsernameFeedback, setLinkUsernameFeedback] = useState<{
+    status: 'idle' | 'valid' | 'invalid' | 'taken';
+    message: string;
+  }>({ status: 'idle', message: '' });
+  const [linkPasswordInput, setLinkPasswordInput] = useState('');
+  const [linkConfirmPassword, setLinkConfirmPassword] = useState('');
+  const [showLinkPassword, setShowLinkPassword] = useState(false);
+  const [showLinkConfirmPassword, setShowLinkConfirmPassword] = useState(false);
+  const [linkingAccount, setLinkingAccount] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [createdRecoveryKeyModal, setCreatedRecoveryKeyModal] = useState<string | null>(null);
+  const [copiedRecoveryKey, setCopiedRecoveryKey] = useState(false);
+  const linkDebounceRef = useRef<number | null>(null);
+
+  // Change Username Modal
+  const [showChangeUsernameSheet, setShowChangeUsernameSheet] = useState(false);
+  const [newUsernameInput, setNewUsernameInput] = useState('');
+  const [checkingNewUsername, setCheckingNewUsername] = useState(false);
+  const [newUsernameFeedback, setNewUsernameFeedback] = useState<{
+    status: 'idle' | 'valid' | 'invalid' | 'taken';
+    message: string;
+  }>({ status: 'idle', message: '' });
+  const [usernameCurrentPassword, setUsernameCurrentPassword] = useState('');
+  const [showUsernameCurrPwd, setShowUsernameCurrPwd] = useState(false);
+  const [changingUsername, setChangingUsername] = useState(false);
+  const [changeUsernameError, setChangeUsernameError] = useState<string | null>(null);
+  const changeUsernameDebounceRef = useRef<number | null>(null);
+
+  // Change Password Modal
+  const [showChangePasswordSheet, setShowChangePasswordSheet] = useState(false);
+  const [currPasswordInput, setCurrPasswordInput] = useState('');
+  const [nextPasswordInput, setNextPasswordInput] = useState('');
+  const [confirmNextPasswordInput, setConfirmNextPasswordInput] = useState('');
+  const [showCurrPwd, setShowCurrPwd] = useState(false);
+  const [showNextPwd, setShowNextPwd] = useState(false);
+  const [showConfirmNextPwd, setShowConfirmNextPwd] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [changePasswordError, setChangePasswordError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDisplayName(profile?.displayName ?? '');
+  }, [profile?.displayName]);
 
   useEffect(() => {
     let cancelled = false;
-    void fetchAdminAnalyticsSummary().then((data) => {
-      if (!cancelled && data) setAdminSummary(data);
+    if (!user?.email) return;
+    void fetchAdminAnalyticsSummary().then((summary) => {
+      if (!cancelled && summary) setAdminAnalytics(summary);
     });
     return () => {
       cancelled = true;
     };
-  }, [user?.uid]);
+  }, [user?.email]);
 
-  const archivedHabits = habits.filter((h) => h.status === 'archived');
+  // Live username availability check for Link Account modal
+  useEffect(() => {
+    if (!showLinkAccountSheet) return;
+    if (linkDebounceRef.current) window.clearTimeout(linkDebounceRef.current);
 
-  const handleSaveName = async () => {
-    if (!displayName.trim()) return;
+    const trimmed = linkUsernameInput.trim();
+    if (!trimmed) {
+      setLinkUsernameFeedback({ status: 'idle', message: '' });
+      setCheckingLinkUsername(false);
+      return;
+    }
+
+    const localVal = validateUsername(trimmed);
+    if (!localVal.valid) {
+      setLinkUsernameFeedback({
+        status: 'invalid',
+        message: localVal.message || 'Invalid username',
+      });
+      setCheckingLinkUsername(false);
+      return;
+    }
+
+    setCheckingLinkUsername(true);
+    linkDebounceRef.current = window.setTimeout(async () => {
+      try {
+        const res = await apiCheckUsername(trimmed);
+        if (res.available) {
+          setLinkUsernameFeedback({ status: 'valid', message: 'Username available ✓' });
+        } else {
+          setLinkUsernameFeedback({
+            status: 'taken',
+            message: res.message || 'Username already taken',
+          });
+        }
+      } catch {
+        setLinkUsernameFeedback({ status: 'invalid', message: 'Could not verify username.' });
+      } finally {
+        setCheckingLinkUsername(false);
+      }
+    }, 280);
+
+    return () => {
+      if (linkDebounceRef.current) window.clearTimeout(linkDebounceRef.current);
+    };
+  }, [linkUsernameInput, showLinkAccountSheet]);
+
+  // Live username availability check for Change Username modal
+  useEffect(() => {
+    if (!showChangeUsernameSheet) return;
+    if (changeUsernameDebounceRef.current) window.clearTimeout(changeUsernameDebounceRef.current);
+
+    const trimmed = newUsernameInput.trim();
+    if (!trimmed) {
+      setNewUsernameFeedback({ status: 'idle', message: '' });
+      setCheckingNewUsername(false);
+      return;
+    }
+
+    const currentUsername = (profile?.username || user?.username || '').trim().toLowerCase();
+    if (currentUsername && trimmed.toLowerCase() === currentUsername) {
+      setNewUsernameFeedback({ status: 'valid', message: 'Updated casing available ✓' });
+      setCheckingNewUsername(false);
+      return;
+    }
+
+    const localVal = validateUsername(trimmed);
+    if (!localVal.valid) {
+      setNewUsernameFeedback({
+        status: 'invalid',
+        message: localVal.message || 'Invalid username',
+      });
+      setCheckingNewUsername(false);
+      return;
+    }
+
+    setCheckingNewUsername(true);
+    changeUsernameDebounceRef.current = window.setTimeout(async () => {
+      try {
+        const res = await apiCheckUsername(trimmed);
+        if (res.available) {
+          setNewUsernameFeedback({ status: 'valid', message: 'Username available ✓' });
+        } else {
+          setNewUsernameFeedback({
+            status: 'taken',
+            message: res.message || 'Username already taken',
+          });
+        }
+      } catch {
+        setNewUsernameFeedback({ status: 'invalid', message: 'Could not verify username.' });
+      } finally {
+        setCheckingNewUsername(false);
+      }
+    }, 280);
+
+    return () => {
+      if (changeUsernameDebounceRef.current) window.clearTimeout(changeUsernameDebounceRef.current);
+    };
+  }, [newUsernameInput, profile?.username, showChangeUsernameSheet, user?.username]);
+
+  const linkPasswordStrength = useMemo(
+    () => validatePasswordStrength(linkPasswordInput),
+    [linkPasswordInput]
+  );
+  const nextPasswordStrength = useMemo(
+    () => validatePasswordStrength(nextPasswordInput),
+    [nextPasswordInput]
+  );
+
+  if (loadingData && !profile) {
+    return (
+      <div className="min-h-[100dvh] bg-[var(--ef-canvas)]">
+        <SettingsSkeleton />
+      </div>
+    );
+  }
+
+  const activeUsername = profile?.username || user?.username || null;
+  const hasPasswordCredentials = Boolean(activeUsername || user?.authProvider === 'password');
+  const activePlan = SUBSCRIPTION_PLANS.find((p) => p.id === subscription?.planId) ?? SUBSCRIPTION_PLANS[0];
+  const providerLabel =
+    user?.authProvider === 'apple'
+      ? 'Apple ID'
+      : user?.authProvider === 'password'
+      ? 'Username & Password'
+      : 'Google Account';
+
+  const handleSaveName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile) return;
+    const trimmed = displayName.trim();
+    if (!trimmed) {
+      showToast('Display name cannot be empty.');
+      return;
+    }
     setSavingName(true);
     try {
-      await updateProfile({ displayName: displayName.trim() });
+      await updateProfile({ displayName: trimmed });
+      showToast('Display name updated.');
     } finally {
       setSavingName(false);
     }
   };
 
-  const handleExport = () => {
-    const base = JSON.parse(exportAllDataJson()) as Record<string, unknown>;
-    const full = {
-      ...base,
-      spaces,
-      routines,
-      goals,
-      focusSessions,
-      journalEntries,
-      reminderSettings,
-      subscription,
-      healthItems,
-      medicationLogs,
-      healthAuditLogs,
-      wellnessProfile,
-      waterLogs,
-      stepLogs,
-      sleepLogs,
-    };
-    const blob = new Blob([JSON.stringify(full, null, 2)], { type: 'application/json' });
+  const handleLinkAccountSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLinkError(null);
+
+    if (linkUsernameFeedback.status !== 'valid') {
+      setLinkError(linkUsernameFeedback.message || 'Please choose an available username.');
+      return;
+    }
+    if (!linkPasswordStrength.valid) {
+      setLinkError(linkPasswordStrength.feedback[0] || 'Password does not meet security requirements.');
+      return;
+    }
+    if (linkPasswordInput !== linkConfirmPassword) {
+      setLinkError('Passwords do not match.');
+      return;
+    }
+
+    setLinkingAccount(true);
+    try {
+      const res = await linkUsername(linkUsernameInput.trim(), linkPasswordInput);
+      setCreatedRecoveryKeyModal(res.recoveryKey);
+      setLinkUsernameInput('');
+      setLinkPasswordInput('');
+      setLinkConfirmPassword('');
+      setLinkUsernameFeedback({ status: 'idle', message: '' });
+    } catch (err: unknown) {
+      setLinkError(err instanceof Error ? err.message : 'Unable to create login credentials.');
+    } finally {
+      setLinkingAccount(false);
+    }
+  };
+
+  const handleChangeUsernameSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangeUsernameError(null);
+
+    if (newUsernameFeedback.status !== 'valid') {
+      setChangeUsernameError(newUsernameFeedback.message || 'Please choose an available username.');
+      return;
+    }
+    if (!usernameCurrentPassword) {
+      setChangeUsernameError('Enter your current password to confirm.');
+      return;
+    }
+
+    setChangingUsername(true);
+    try {
+      await changeUsername(newUsernameInput.trim(), usernameCurrentPassword);
+      setShowChangeUsernameSheet(false);
+      setNewUsernameInput('');
+      setUsernameCurrentPassword('');
+      setNewUsernameFeedback({ status: 'idle', message: '' });
+    } catch (err: unknown) {
+      setChangeUsernameError(err instanceof Error ? err.message : 'Unable to change username.');
+    } finally {
+      setChangingUsername(false);
+    }
+  };
+
+  const handleChangePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangePasswordError(null);
+
+    if (!currPasswordInput) {
+      setChangePasswordError('Please enter your current password.');
+      return;
+    }
+    if (!nextPasswordStrength.valid) {
+      setChangePasswordError(nextPasswordStrength.feedback[0] || 'New password is too weak.');
+      return;
+    }
+    if (nextPasswordInput !== confirmNextPasswordInput) {
+      setChangePasswordError('New passwords do not match.');
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      await changePassword(currPasswordInput, nextPasswordInput);
+      setShowChangePasswordSheet(false);
+      setCurrPasswordInput('');
+      setNextPasswordInput('');
+      setConfirmNextPasswordInput('');
+    } catch (err: unknown) {
+      setChangePasswordError(err instanceof Error ? err.message : 'Unable to update password.');
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
+  const handleExportJson = () => {
+    const json = exportAllDataJson();
+    const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `habimora-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `habimora-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    void recordExportAudit();
+    showToast('Habimora backup exported.');
   };
 
-  return (
-    <div className="min-h-screen bg-[var(--ef-canvas)] text-[var(--ef-ink)] pb-16">
-      <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/92 backdrop-blur-md pt-safe border-b border-[var(--ef-border)]/60">
-        <div className="max-w-md lg:max-w-2xl mx-auto px-5 h-[56px] flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Back"
-            className="tap-press w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-[var(--ef-ink)]"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <h1 className="font-editorial text-[24px] font-semibold">Settings</h1>
-        </div>
-      </header>
+  const copyRecoveryKey = (key: string) => {
+    try {
+      void navigator.clipboard.writeText(key);
+      setCopiedRecoveryKey(true);
+      setTimeout(() => setCopiedRecoveryKey(false), 2400);
+    } catch {
+      // Ignore clipboard error
+    }
+  };
 
-      {!profile ? (
-        <SettingsSkeleton />
-      ) : (
-      <main className="max-w-md lg:max-w-2xl mx-auto px-5 py-6 space-y-6">
-        {/* Account */}
-        <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4">
-          <h2 className="font-editorial text-xl font-semibold">Account</h2>
-          <div className="flex items-center gap-3.5">
-            {profile?.avatarUrl && /^https:\/\//.test(profile.avatarUrl) ? (
-              <img
-                src={profile.avatarUrl}
-                alt={profile.displayName}
-                referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-full object-cover border border-[var(--ef-border)]"
-              />
-            ) : (
-              <div className="w-12 h-12 rounded-full bg-[var(--ef-elevated)] border border-[var(--ef-border)] flex items-center justify-center font-editorial text-lg font-semibold">
-                {(profile?.displayName ?? 'E').charAt(0).toUpperCase()}
-              </div>
+  const initials = (profile?.displayName || activeUsername || 'H').slice(0, 1).toUpperCase();
+
+  return (
+    <div className={`min-h-[100dvh] bg-[var(--ef-canvas)] ${embedded ? 'pb-nav' : 'pb-14'}`}>
+      <header className="sticky top-0 z-20 bg-[var(--ef-canvas)]/90 backdrop-blur-md pt-safe px-safe border-b border-[var(--ef-border)]/70">
+        <div className="max-w-md lg:max-w-2xl mx-auto px-5 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            {!embedded && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Back to dashboard"
+                className="tap-press w-10 h-10 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center text-[var(--ef-ink)]"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
             )}
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold truncate">{profile?.displayName}</div>
-              <div className="text-xs text-[var(--ef-ink-secondary)] truncate">{user?.email}</div>
+            <div>
+              <h1 className="font-editorial text-[22px] font-semibold leading-tight text-[var(--ef-ink)]">
+                {embedded ? 'Profile & Settings' : 'Settings'}
+              </h1>
+              <p className="text-[11px] text-[var(--ef-ink-secondary)]">
+                {!isOnline
+                  ? 'Offline — changes queued locally'
+                  : syncState === 'syncing'
+                  ? 'Syncing changes…'
+                  : pendingOpsCount > 0
+                  ? `${pendingOpsCount} pending sync`
+                  : 'All changes synced'}
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setConfirmSignOut(true)}
+            className="tap-press inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-full border border-[var(--ef-border)] text-xs font-medium text-[var(--ef-ink-secondary)] hover:text-[var(--ef-coral)]"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Sign out
+          </button>
+        </div>
+      </header>
+
+      <main className="max-w-md lg:max-w-2xl mx-auto px-5 pt-5 space-y-5">
+        {/* Account & Profile */}
+        <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4">
+          <div className="flex items-center gap-3.5">
+            {user?.photoURL ? (
+              <img
+                src={user.photoURL}
+                alt={profile?.displayName || 'Profile'}
+                className="w-12 h-12 rounded-full object-cover border border-[var(--ef-border)]"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-full bg-[var(--ef-elevated)] border border-[var(--ef-border)] flex items-center justify-center font-editorial text-lg font-semibold text-[var(--ef-ink)]">
+                {initials}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-[var(--ef-ink)] truncate">
+                  {profile?.displayName || 'Habimora User'}
+                </h2>
+                {activeUsername && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--ef-elevated)] border border-[var(--ef-border)] text-[var(--ef-coral)]">
+                    @{activeUsername}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[var(--ef-ink-secondary)] truncate">
+                {providerLabel}
+                {user?.email ? ` · ${user.email}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveName} className="flex gap-2">
             <input
               type="text"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
+              maxLength={LIMITS.DISPLAY_NAME_MAX}
               placeholder="Display name"
-              className="flex-1 min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3.5 text-sm text-[var(--ef-ink)]"
+              aria-label="Display name"
+              className="flex-1 min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 text-sm text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
             />
             <button
-              type="button"
-              onClick={() => void handleSaveName()}
-              disabled={savingName}
-              className="tap-press min-h-[42px] px-4 rounded-full bg-[var(--ef-elevated)] border border-[var(--ef-border)] text-xs font-medium"
+              type="submit"
+              disabled={savingName || !displayName.trim() || displayName.trim() === profile?.displayName}
+              className="tap-press px-4 min-h-[42px] rounded-2xl bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-xs font-semibold disabled:opacity-50"
             >
               {savingName ? 'Saving…' : 'Save'}
             </button>
+          </form>
+
+          {/* Username & Password Security */}
+          <div className="pt-2 border-t border-[var(--ef-border)]/70 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[var(--ef-coral)]" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ef-ink-secondary)]">
+                  Username & Password Login
+                </h3>
+              </div>
+              {hasPasswordCredentials && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ef-sage)]">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  Enabled
+                </span>
+              )}
+            </div>
+
+            {!hasPasswordCredentials ? (
+              <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] p-3.5 space-y-3">
+                <p className="text-xs text-[var(--ef-ink-secondary)] leading-relaxed">
+                  Create a unique username and hashed password so you can also sign in to your account without Google or Apple.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinkError(null);
+                    setCreatedRecoveryKeyModal(null);
+                    setShowLinkAccountSheet(true);
+                  }}
+                  className="tap-press w-full min-h-[42px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-xs font-semibold flex items-center justify-center gap-2"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  Create Username & Password for Login
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {activeUsername && (
+                  <div className="flex items-center justify-between rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5">
+                    <span className="text-xs text-[var(--ef-ink-secondary)]">Signed-in username</span>
+                    <span className="text-xs font-semibold text-[var(--ef-ink)]">@{activeUsername}</span>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChangeUsernameError(null);
+                      setNewUsernameInput(activeUsername || '');
+                      setUsernameCurrentPassword('');
+                      setShowChangeUsernameSheet(true);
+                    }}
+                    className="tap-press min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs font-medium text-[var(--ef-ink)] flex items-center justify-center gap-1.5 hover:border-[var(--ef-coral)]"
+                  >
+                    <UserCheck className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
+                    Change username
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChangePasswordError(null);
+                      setCurrPasswordInput('');
+                      setNextPasswordInput('');
+                      setConfirmNextPasswordInput('');
+                      setShowChangePasswordSheet(true);
+                    }}
+                    className="tap-press min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs font-medium text-[var(--ef-ink)] flex items-center justify-center gap-1.5 hover:border-[var(--ef-coral)]"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
+                    Change password
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
-        {/* Appearance */}
+        {/* Appearance & Schedule Preferences */}
         <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4">
-          <h2 className="font-editorial text-xl font-semibold">Appearance</h2>
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)]">
-            {(['dark', 'light', 'system'] as ThemePreference[]).map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => {
-                  setTheme(opt);
-                  void updateProfile({ theme: opt });
-                }}
-                className={`tap-press min-h-[40px] rounded-xl text-[13px] font-medium capitalize ${
-                  theme === opt
-                    ? 'bg-[var(--ef-surface)] text-[var(--ef-ink)] shadow-sm'
-                    : 'text-[var(--ef-ink-secondary)]'
-                }`}
-              >
-                {opt}
-              </button>
-            ))}
+          <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
+            Appearance & Rhythm
+          </h2>
+
+          <div className="space-y-2">
+            <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">Theme</span>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'dark', label: 'Dark', icon: <Moon className="w-3.5 h-3.5" /> },
+                  { id: 'light', label: 'Light', icon: <Sun className="w-3.5 h-3.5" /> },
+                  { id: 'system', label: 'System', icon: <Monitor className="w-3.5 h-3.5" /> },
+                ] as Array<{ id: ThemePreference; label: string; icon: React.ReactNode }>
+              ).map((opt) => {
+                const active = theme === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setTheme(opt.id);
+                      void updateProfile({ theme: opt.id });
+                    }}
+                    className={`tap-press min-h-[42px] rounded-2xl border text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${
+                      active
+                        ? 'border-[var(--ef-coral)] bg-[var(--ef-elevated)] text-[var(--ef-ink)]'
+                        : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
+                    }`}
+                  >
+                    {opt.icon}
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex items-center justify-between pt-1">
-            <div>
-              <div className="text-sm font-medium">Week starts on</div>
-              <div className="text-xs text-[var(--ef-ink-secondary)]">Applies to 7-day strips & weekly streaks</div>
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="space-y-1.5">
+              <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">Week starts on</span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {[
+                  { value: 1 as const, label: 'Mon' },
+                  { value: 0 as const, label: 'Sun' },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => void updateProfile({ weekStartsOn: opt.value })}
+                    className={`tap-press min-h-[38px] rounded-xl border text-xs font-medium ${
+                      profile?.weekStartsOn === opt.value
+                        ? 'border-[var(--ef-coral)] bg-[var(--ef-elevated)] text-[var(--ef-ink)]'
+                        : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="flex gap-1 p-1 rounded-xl border border-[var(--ef-border)] bg-[var(--ef-bg)]">
-              {([1, 0] as const).map((day) => (
+
+            <div className="space-y-1.5">
+              <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">
+                Rest days / week
+              </span>
+              <div className="grid grid-cols-4 gap-1">
+                {[0, 1, 2, 3].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => void updateProfile({ restDaysPerWeek: n })}
+                    className={`tap-press min-h-[38px] rounded-xl border text-xs font-medium tabular-nums ${
+                      (profile?.restDaysPerWeek ?? 1) === n
+                        ? 'border-[var(--ef-coral)] bg-[var(--ef-elevated)] text-[var(--ef-ink)]'
+                        : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 flex items-center justify-between text-xs">
+            <span className="text-[var(--ef-ink-secondary)]">Streak protections remaining</span>
+            <span className="font-semibold text-[var(--ef-ink)] tabular-nums">
+              {profile?.streakProtectionsRemaining ?? 0}
+            </span>
+          </div>
+        </section>
+
+        {/* Celebrations & Confetti Preferences */}
+        <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <PartyPopper className="w-4 h-4 text-[var(--ef-coral)]" />
+            <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
+              Celebrations & Confetti
+            </h2>
+          </div>
+
+          <label className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 cursor-pointer">
+            <div className="min-w-0">
+              <span className="text-sm font-medium text-[var(--ef-ink)] block">Enable completion confetti</span>
+              <span className="text-[11px] text-[var(--ef-ink-secondary)] block">
+                Celebrates habits, streaks, workouts, goals, focus & PR milestones
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={celebrationPrefs.enabled}
+              onChange={(e) =>
+                void updateProfile({
+                  celebrationPrefs: { ...DEFAULT_CELEBRATION_PREFS, ...celebrationPrefs, enabled: e.target.checked },
+                })
+              }
+              className="w-4 h-4 accent-[var(--ef-coral)] shrink-0"
+            />
+          </label>
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">Confetti Intensity</span>
+            <div className="grid grid-cols-2 gap-2">
+              {(['subtle', 'full'] as const).map((level) => (
                 <button
-                  key={day}
+                  key={level}
                   type="button"
-                  onClick={() => void updateProfile({ weekStartsOn: day })}
-                  className={`tap-press px-3 min-h-[34px] rounded-lg text-xs font-medium ${
-                    (profile?.weekStartsOn ?? 1) === day
-                      ? 'bg-[var(--ef-surface)] text-[var(--ef-ink)]'
-                      : 'text-[var(--ef-ink-secondary)]'
+                  onClick={() =>
+                    void updateProfile({
+                      celebrationPrefs: { ...DEFAULT_CELEBRATION_PREFS, ...celebrationPrefs, intensity: level },
+                    })
+                  }
+                  className={`tap-press min-h-[38px] rounded-xl border text-xs font-medium capitalize ${
+                    celebrationPrefs.intensity === level
+                      ? 'border-[var(--ef-coral)] bg-[var(--ef-elevated)] text-[var(--ef-ink)]'
+                      : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
                   }`}
                 >
-                  {day === 1 ? 'Mon' : 'Sun'}
+                  {level}
                 </button>
               ))}
             </div>
           </div>
 
-          <PWAInstallButton />
-        </section>
-
-        {/* Subscription & Reminders */}
-        <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] divide-y divide-[var(--ef-border)]/60">
-          <button
-            type="button"
-            onClick={() => setShowSubscription(true)}
-            className="tap-press w-full p-4 flex items-center justify-between gap-3 text-left"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-xl bg-[var(--ef-elevated)] flex items-center justify-center shrink-0">
-                <CreditCard className="w-4 h-4 text-[var(--ef-coral)]" />
+          <label className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 cursor-pointer">
+            <div className="min-w-0">
+              <span className="text-xs font-medium text-[var(--ef-ink)] block">Subtle celebration chimes</span>
+              <span className="text-[11px] text-[var(--ef-ink-secondary)] block">
+                Soft harmonic Web Audio tones calibrated by achievement level
               </span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">Subscription</p>
-                <p className="text-xs text-[var(--ef-ink-secondary)] truncate">
-                  {SUBSCRIPTION_PLANS.find((p) => p.id === (subscription?.planId ?? 'free'))?.name ?? 'Habimora Free'}
-                  {subscription?.cancelAtPeriodEnd ? ' · Canceling' : ''}
-                </p>
-              </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0" />
-          </button>
+            <input
+              type="checkbox"
+              checked={celebrationPrefs.soundEnabled}
+              onChange={(e) =>
+                void updateProfile({
+                  celebrationPrefs: { ...DEFAULT_CELEBRATION_PREFS, ...celebrationPrefs, soundEnabled: e.target.checked },
+                })
+              }
+              className="w-4 h-4 accent-[var(--ef-coral)] shrink-0"
+            />
+          </label>
 
-          <button
-            type="button"
-            onClick={() => setShowReminders(true)}
-            className="tap-press w-full p-4 flex items-center justify-between gap-3 text-left"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-xl bg-[var(--ef-elevated)] flex items-center justify-center shrink-0">
-                <Bell className="w-4 h-4 text-[var(--ef-coral)]" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">Reminders & quiet hours</p>
-                <p className="text-xs text-[var(--ef-ink-secondary)] truncate">
-                  Daily review {reminderSettings.dailyReviewTime} · Quiet {reminderSettings.quietHoursStart}–{reminderSettings.quietHoursEnd}
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowWellnessProfile(true)}
-            className="tap-press w-full p-4 flex items-center justify-between gap-3 text-left"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-xl bg-[var(--ef-elevated)] flex items-center justify-center shrink-0">
-                <SlidersHorizontal className="w-4 h-4 text-[var(--ef-coral)]" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">Wellness profile & goals</p>
-                <p className="text-xs text-[var(--ef-ink-secondary)] truncate">
-                  {wellnessProfile.dailyStepGoal.toLocaleString()} steps · {wellnessProfile.dailyWaterGoalMl} ml water · Bed {wellnessProfile.preferredBedtime}
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowWidgets(true)}
-            className="tap-press w-full p-4 flex items-center justify-between gap-3 text-left"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-9 h-9 rounded-xl bg-[var(--ef-elevated)] flex items-center justify-center shrink-0">
-                <LayoutGrid className="w-4 h-4 text-[var(--ef-coral)]" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">Widgets preview & native guide</p>
-                <p className="text-xs text-[var(--ef-ink-secondary)] truncate">
-                  Daily progress, water, steps, sleep & private health cards
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0" />
-          </button>
-        </section>
-
-        {/* AI & Privacy Controls */}
-        <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4">
-          <h2 className="font-editorial text-xl font-semibold">AI & privacy</h2>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-sm font-medium">Habimora AI coaching</div>
-              <div className="text-xs text-[var(--ef-ink-secondary)]">Generate reviews from real statistics</div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={profile?.aiCoachingEnabled !== false}
-              onClick={() => void updateProfile({ aiCoachingEnabled: !(profile?.aiCoachingEnabled !== false) })}
-              className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
-                profile?.aiCoachingEnabled !== false ? 'bg-[var(--ef-coral)]' : 'bg-[var(--ef-border)]'
-              }`}
-            >
-              <span
-                className={`block w-5 h-5 rounded-full bg-[var(--ef-surface)] transition-transform ${
-                  profile?.aiCoachingEnabled !== false ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
+          <div className="flex items-center gap-2 pt-1">
+            {(['micro', 'standard', 'major'] as const).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => previewCelebration(lvl)}
+                className="tap-press flex-1 min-h-[36px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-[11px] font-medium capitalize"
+              >
+                Preview {lvl}
+              </button>
+            ))}
           </div>
-          <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--ef-border)]/50">
-            <div>
-              <div className="text-sm font-medium">Share health adherence counts with AI</div>
-              <div className="text-xs text-[var(--ef-ink-secondary)]">Aggregate % only — never names, dosages, or notes</div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={profile?.aiAllowHealthContext === true}
-              onClick={() => void updateProfile({ aiAllowHealthContext: !(profile?.aiAllowHealthContext === true) })}
-              className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
-                profile?.aiAllowHealthContext === true ? 'bg-[var(--ef-coral)]' : 'bg-[var(--ef-border)]'
-              }`}
-            >
-              <span
-                className={`block w-5 h-5 rounded-full bg-[var(--ef-surface)] transition-transform ${
-                  profile?.aiAllowHealthContext === true ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-          <p className="text-xs text-[var(--ef-ink-muted)] leading-relaxed">
-            Journal entries remain private and excluded from AI requests. All habits and health records live under your private user record protected by Firestore security rules.
-          </p>
         </section>
 
-        {/* Sync Status */}
+        {/* Workouts & Fitness Units */}
+        <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Dumbbell className="w-4 h-4 text-[var(--ef-coral)]" />
+            <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
+              Workouts & Training
+            </h2>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">Weight Unit</span>
+            <div className="grid grid-cols-2 gap-2">
+              {(['kg', 'lbs'] as const).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => void updateProfile({ weightUnit: u })}
+                  className={`tap-press min-h-[38px] rounded-xl border text-xs font-semibold uppercase ${
+                    (profile?.weightUnit ?? 'kg') === u
+                      ? 'border-[var(--ef-coral)] bg-[var(--ef-elevated)] text-[var(--ef-ink)]'
+                      : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
+                  }`}
+                >
+                  {u === 'kg' ? 'Kilograms (kg)' : 'Pounds (lbs)'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 cursor-pointer">
+            <div className="min-w-0">
+              <span className="text-xs font-medium text-[var(--ef-ink)] inline-flex items-center gap-1.5">
+                <Award className="w-3.5 h-3.5 text-[var(--hm-gold)]" />
+                Personal Record (PR) Alerts
+              </span>
+              <span className="text-[11px] text-[var(--ef-ink-secondary)] block">
+                Celebrate newly broken exercise weight, volume, or rep records
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={profile?.prNotificationsEnabled !== false}
+              onChange={(e) => void updateProfile({ prNotificationsEnabled: e.target.checked })}
+              className="w-4 h-4 accent-[var(--ef-coral)] shrink-0"
+            />
+          </label>
+
+          {habits.some((h) => h.status === 'active') && (
+            <div className="space-y-1.5">
+              <label htmlFor="linked-workout-habit" className="text-xs font-medium text-[var(--ef-ink-secondary)] block">
+                Auto-sync Completed Workouts to Habit
+              </label>
+              <select
+                id="linked-workout-habit"
+                value={profile?.linkedWorkoutHabitId ?? ''}
+                onChange={(e) =>
+                  void updateProfile({ linkedWorkoutHabitId: e.target.value ? e.target.value : null })
+                }
+                className="w-full min-h-[40px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs text-[var(--ef-ink)]"
+              >
+                <option value="">Ask after workout (keep separate by default)</option>
+                {habits
+                  .filter((h) => h.status === 'active')
+                  .map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
+        </section>
+
+        {/* Wellness, Reminders & Widgets */}
+        <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-2.5">
+          <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)] pb-1">
+            Wellness, Alerts & Widgets
+          </h2>
+
+          <button
+            type="button"
+            onClick={() => setWellnessOpen(true)}
+            className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 flex items-center justify-between text-left"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <HeartPulse className="w-4 h-4 text-[var(--ef-coral)] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[var(--ef-ink)]">Wellness & daily targets</p>
+                <p className="text-[11px] text-[var(--ef-ink-secondary)] truncate">
+                  {wellnessProfile.dailyWaterGoalMl} ml water · {wellnessProfile.dailyStepGoal.toLocaleString()} steps
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRemindersOpen(true)}
+            className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 flex items-center justify-between text-left"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Bell className="w-4 h-4 text-[var(--ef-coral)] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[var(--ef-ink)]">Reminders & quiet hours</p>
+                <p className="text-[11px] text-[var(--ef-ink-secondary)]">
+                  Habits, hydration, sleep & medication cues
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setWidgetsOpen(true)}
+            className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 flex items-center justify-between text-left"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <LayoutGrid className="w-4 h-4 text-[var(--ef-coral)] shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[var(--ef-ink)]">Home screen widgets preview</p>
+                <p className="text-[11px] text-[var(--ef-ink-secondary)]">
+                  Privacy-safe daily progress & hydration tiles
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0" />
+          </button>
+        </section>
+
+        {/* AI Coach & Context Privacy */}
+        <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[var(--ef-coral)]" />
+            <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
+              AI Coach & Privacy
+            </h2>
+          </div>
+
+          {(
+            [
+              {
+                key: 'aiCoachingEnabled',
+                label: 'Enable Habimora AI Coach',
+                hint: 'Turn personalized reviews and suggestions on or off',
+                value: profile?.aiCoachingEnabled ?? true,
+              },
+              {
+                key: 'aiAllowHabitContext',
+                label: 'Share habit stats with AI Coach',
+                hint: 'Habit names, completion rates, and streak summaries',
+                value: profile?.aiAllowHabitContext ?? true,
+              },
+              {
+                key: 'aiAllowJournalContext',
+                label: 'Include journal reflection cues',
+                hint: 'Opt-in only — private entries stay excluded by default',
+                value: profile?.aiAllowJournalContext ?? false,
+              },
+              {
+                key: 'aiAllowHealthContext',
+                label: 'Include anonymized medication adherence %',
+                hint: 'Numeric percentage only — medication names are never sent',
+                value: profile?.aiAllowHealthContext ?? false,
+              },
+            ] as const
+          ).map((item) => (
+            <label
+              key={item.key}
+              className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 cursor-pointer"
+            >
+              <div className="min-w-0">
+                <span className="text-sm font-medium text-[var(--ef-ink)] block">{item.label}</span>
+                <span className="text-[11px] text-[var(--ef-ink-secondary)] block">{item.hint}</span>
+              </div>
+              <input
+                type="checkbox"
+                checked={item.value}
+                onChange={(e) => void updateProfile({ [item.key]: e.target.checked })}
+                className="w-4 h-4 accent-[var(--ef-coral)] shrink-0"
+              />
+            </label>
+          ))}
+        </section>
+
+        {/* Subscription & Install */}
         <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="font-editorial text-xl font-semibold">Sync & offline</h2>
-              <p className="text-xs text-[var(--ef-ink-secondary)] mt-0.5">
-                {!isOnline
-                  ? 'Offline — changes are saved locally.'
-                  : pendingOpsCount > 0
-                  ? `${pendingOpsCount} pending change(s) queued.`
-                  : syncState === 'error'
-                  ? lastSyncError ?? 'Sync paused — will retry.'
-                  : 'All changes synced to your account.'}
+              <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
+                Subscription & App
+              </h2>
+              <p className="text-xs text-[var(--ef-ink-secondary)]">
+                Current plan: <strong className="text-[var(--ef-ink)]">{activePlan.name}</strong>
               </p>
             </div>
             <button
               type="button"
-              onClick={() => void triggerSyncNow()}
-              disabled={!isOnline}
-              className="tap-press min-h-[38px] px-3.5 rounded-full border border-[var(--ef-border)] text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-40"
+              onClick={() => setSubscriptionOpen(true)}
+              className="tap-press inline-flex items-center gap-1.5 px-3.5 min-h-[38px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-xs font-medium text-[var(--ef-ink)]"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncState === 'syncing' ? 'animate-spin' : ''}`} />
-              Sync
+              <CreditCard className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
+              Manage plan
             </button>
           </div>
+
+          <PWAInstallButton />
         </section>
 
-        {/* Archived Habits */}
-        {archivedHabits.length > 0 && (
-          <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
-            <h2 className="font-editorial text-xl font-semibold">Archived habits</h2>
-            <div className="divide-y divide-[var(--ef-border)]/60">
-              {archivedHabits.map((h) => (
-                <div key={h.id} className="py-2.5 flex items-center justify-between gap-2">
-                  <span className="font-editorial text-[16px] truncate">{h.name}</span>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => void restoreHabit(h.id)}
-                      className="tap-press min-h-[34px] px-3 rounded-full border border-[var(--ef-border)] text-xs inline-flex items-center gap-1"
-                    >
-                      <ArchiveRestore className="w-3.5 h-3.5" /> Restore
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void deleteHabit(h.id)}
-                      aria-label={`Delete ${h.name}`}
-                      className="tap-press w-8 h-8 rounded-full border border-[#A64236]/40 text-[#B53D30] dark:text-[#EB8C80] flex items-center justify-center"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Legal, Policies & Telemetry Consent */}
-        <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3.5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-editorial text-xl font-semibold">Legal & privacy</h2>
-            <span className="text-[11px] text-[var(--ef-ink-muted)] tabular-nums">
-              {profile?.acceptedTermsVersion ?? LEGAL_POLICY_VERSION}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 py-1">
-            <div>
-              <div className="text-sm font-medium">Product analytics opt-out</div>
-              <div className="text-xs text-[var(--ef-ink-secondary)]">
-                Block anonymous usage counts even if analytics cookies were accepted
-              </div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={profile?.analyticsOptOut === true}
-              aria-label="Opt out of product analytics"
-              onClick={() => void updateProfile({ analyticsOptOut: !(profile?.analyticsOptOut === true) })}
-              className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
-                profile?.analyticsOptOut === true ? 'bg-[var(--ef-coral)]' : 'bg-[var(--ef-border)]'
-              }`}
-            >
-              <span
-                className={`block w-5 h-5 rounded-full bg-[var(--ef-surface)] transition-transform ${
-                  profile?.analyticsOptOut === true ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => onOpenLegal?.('terms')}
-              className="tap-press min-h-[38px] rounded-xl border border-[var(--ef-border)] px-3 text-xs font-medium inline-flex items-center justify-center gap-1.5"
-            >
-              <FileText className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
-              Terms of Service
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenLegal?.('privacy')}
-              className="tap-press min-h-[38px] rounded-xl border border-[var(--ef-border)] px-3 text-xs font-medium inline-flex items-center justify-center gap-1.5"
-            >
-              <FileText className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
-              Privacy Policy
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenLegal?.('cookies')}
-              className="tap-press min-h-[38px] rounded-xl border border-[var(--ef-border)] px-3 text-xs font-medium inline-flex items-center justify-center gap-1.5"
-            >
-              <FileText className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
-              Cookie Policy
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenCookiePrefs?.()}
-              className="tap-press min-h-[38px] rounded-xl border border-[var(--ef-border)] px-3 text-xs font-medium inline-flex items-center justify-center gap-1.5"
-            >
-              <Cookie className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
-              Cookie preferences
-            </button>
-          </div>
-          {profile?.acceptedLegalAt && (
-            <p className="text-[11px] text-[var(--ef-ink-muted)] tabular-nums">
-              Accepted policy {profile.acceptedTermsVersion} on {profile.acceptedLegalAt.slice(0, 10)}.
-            </p>
-          )}
-        </section>
-
-        {/* Admin-Only Product Analytics Summary (never rendered unless server verifies admin claim/email) */}
-        {adminSummary && (
-          <section className="rounded-[24px] border border-[var(--ef-coral)]/40 bg-[var(--ef-surface)] p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-[var(--ef-coral)]" aria-hidden="true" />
-                <h2 className="font-editorial text-xl font-semibold">Admin product analytics</h2>
-              </div>
-              <span className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">
-                {adminSummary.storageMode}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 text-center rounded-2xl border border-[var(--ef-border)]/70 bg-[var(--ef-bg)] p-3">
-              <div>
-                <div className="font-editorial text-xl font-semibold tabular-nums">{adminSummary.dau}</div>
-                <div className="text-[11px] text-[var(--ef-ink-secondary)]">DAU</div>
-              </div>
-              <div className="border-x border-[var(--ef-border)]/60">
-                <div className="font-editorial text-xl font-semibold tabular-nums">{adminSummary.wau}</div>
-                <div className="text-[11px] text-[var(--ef-ink-secondary)]">WAU</div>
-              </div>
-              <div>
-                <div className="font-editorial text-xl font-semibold tabular-nums">{adminSummary.mau}</div>
-                <div className="text-[11px] text-[var(--ef-ink-secondary)]">MAU</div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl border border-[var(--ef-border)]/60 bg-[var(--ef-bg)] p-3 space-y-1">
-                <div className="text-[var(--ef-ink-secondary)]">Onboarding completion</div>
-                <div className="font-editorial text-lg font-semibold tabular-nums">
-                  {adminSummary.onboarding.completionRate}%
-                </div>
-                <div className="text-[11px] text-[var(--ef-ink-muted)] tabular-nums">
-                  {adminSummary.onboarding.completed}/{adminSummary.onboarding.started} completed · {adminSummary.onboarding.abandoned} left
-                </div>
-              </div>
-              <div className="rounded-xl border border-[var(--ef-border)]/60 bg-[var(--ef-bg)] p-3 space-y-1">
-                <div className="text-[var(--ef-ink-secondary)]">Avg page load</div>
-                <div className="font-editorial text-lg font-semibold tabular-nums">
-                  {adminSummary.avgLoadMs !== null ? `${adminSummary.avgLoadMs} ms` : '—'}
-                </div>
-                <div className="text-[11px] text-[var(--ef-ink-muted)] tabular-nums">
-                  {adminSummary.totalEvents} total events
-                </div>
-              </div>
-            </div>
-
-            {adminSummary.topFeatures.length > 0 && (
-              <div className="space-y-1.5 text-xs">
-                <div className="text-[var(--ef-ink-secondary)] font-medium">Top features (30d)</div>
-                <div className="space-y-1">
-                  {adminSummary.topFeatures.slice(0, 5).map((f) => (
-                    <div key={f.event} className="flex items-center justify-between">
-                      <span className="font-mono text-[11px]">{f.event}</span>
-                      <span className="tabular-nums text-[var(--ef-coral)]">{f.count}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {adminSummary.commonErrors.length > 0 && (
-              <div className="space-y-1 text-xs">
-                <div className="text-[var(--ef-ink-secondary)] font-medium">Common errors</div>
-                {adminSummary.commonErrors.slice(0, 4).map((e) => (
-                  <div key={e.code} className="flex items-center justify-between text-[11px]">
-                    <span className="font-mono">{e.code}</span>
-                    <span className="tabular-nums text-[#B53D30] dark:text-[#EB8C80]">{e.count}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* Data Export & Sign Out */}
-        <section className="space-y-2.5">
-          <button
-            type="button"
-            onClick={handleExport}
-            className="tap-press w-full min-h-[48px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-sm font-medium inline-flex items-center justify-center gap-2"
-          >
-            <Download className="w-4 h-4 text-[var(--ef-coral)]" />
-            Export my data (JSON)
-          </button>
-          <button
-            type="button"
-            onClick={() => void signOutUser()}
-            className="tap-press w-full min-h-[48px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-sm font-medium inline-flex items-center justify-center gap-2"
-          >
-            <LogOut className="w-4 h-4" />
-            Sign out
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirmDeleteAccount(true)}
-            className="tap-press w-full min-h-[46px] rounded-full text-xs text-[#B53D30] dark:text-[#EB8C80] font-medium"
-          >
-            Delete all my Habimora data
-          </button>
-        </section>
-
+        {/* Blocked Users (Safety) */}
         {blockedUsers.length > 0 && (
           <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
-            <h2 className="font-editorial text-xl font-semibold">Blocked users</h2>
-            <div className="divide-y divide-[var(--ef-border)]/60">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-[var(--ef-coral)]" />
+              <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
+                Blocked Accounts ({blockedUsers.length})
+              </h2>
+            </div>
+            <div className="space-y-2">
               {blockedUsers.map((b) => (
-                <div key={b.blockedUserId} className="py-2.5 flex items-center justify-between gap-2">
-                  <span className="text-sm truncate">{b.displayName}</span>
+                <div
+                  key={b.blockedUserId}
+                  className="flex items-center justify-between rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5"
+                >
+                  <span className="text-xs font-medium text-[var(--ef-ink)]">{b.displayName}</span>
                   <button
                     type="button"
-                    disabled={isPending(`unblock_${b.blockedUserId}`)}
                     onClick={() => void unblockAccount(b.blockedUserId)}
-                    className="tap-press min-h-[34px] px-3 rounded-full border border-[var(--ef-border)] text-xs"
+                    className="tap-press text-xs font-medium text-[var(--ef-coral)] hover:underline"
                   >
                     Unblock
                   </button>
@@ -637,41 +1020,697 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </section>
         )}
 
-        <button
-          type="button"
-          onClick={() => setShowReadiness(true)}
-          className="tap-press w-full rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-bg)] p-4 flex items-center justify-between gap-3 text-left text-[12px] text-[var(--ef-ink-secondary)]"
-        >
-          <div className="flex gap-3 items-start min-w-0">
-            <ShieldCheck className="w-4 h-4 text-[var(--ef-coral)] shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              <strong className="text-[var(--ef-ink)] font-medium block mb-0.5">Launch readiness report</strong>
-              View verification status, known limitations, and required independent security review before public launch.
-            </p>
+        {/* Legal, Cookies & Diagnostics */}
+        <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Shield className="w-4 h-4 text-[var(--ef-coral)]" />
+              <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
+                Legal & Cookies
+              </h2>
+            </div>
+            <span className="text-[11px] text-[var(--ef-ink-muted)]">v{LEGAL_POLICY_VERSION}</span>
           </div>
-          <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0" />
-        </button>
+
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                { id: 'terms' as LegalDocId, label: 'Terms of Service' },
+                { id: 'privacy' as LegalDocId, label: 'Privacy Policy' },
+                { id: 'cookies' as LegalDocId, label: 'Cookie Policy' },
+              ]
+            ).map((doc) => (
+              <button
+                key={doc.id}
+                type="button"
+                onClick={() => onOpenLegal(doc.id)}
+                className="tap-press min-h-[40px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs font-medium text-[var(--ef-ink)] flex items-center gap-1.5"
+              >
+                <FileText className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
+                {doc.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={onOpenCookiePrefs}
+              className="tap-press min-h-[40px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs font-medium text-[var(--ef-ink)] flex items-center gap-1.5"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
+              Cookie Preferences
+            </button>
+          </div>
+
+          <label className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 cursor-pointer">
+            <div className="min-w-0">
+              <span className="text-xs font-medium text-[var(--ef-ink)] block">
+                Opt out of optional product analytics
+              </span>
+              <span className="text-[11px] text-[var(--ef-ink-secondary)] block">
+                Overrides browser consent to disable anonymous event metrics
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={profile?.analyticsOptOut === true}
+              onChange={(e) => void updateProfile({ analyticsOptOut: e.target.checked })}
+              className="w-4 h-4 accent-[var(--ef-coral)] shrink-0"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={() => setReadinessOpen(true)}
+            className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-[var(--ef-ink)]"
+          >
+            <span className="flex items-center gap-2">
+              <ClipboardCheck className="w-4 h-4 text-[var(--ef-coral)]" />
+              Launch readiness & feature status
+            </span>
+            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)]" />
+          </button>
+
+          {adminAnalytics && (
+            <div className="pt-1 space-y-2">
+              <button
+                type="button"
+                onClick={() => setShowAdminAnalytics((v) => !v)}
+                className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-[var(--ef-ink)]"
+              >
+                <span className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-[var(--ef-coral)]" />
+                  Admin Analytics Summary
+                </span>
+                <span className="text-[11px] text-[var(--ef-ink-secondary)]">
+                  DAU {adminAnalytics.dau} · WAU {adminAnalytics.wau}
+                </span>
+              </button>
+              {showAdminAnalytics && (
+                <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] p-3.5 text-xs space-y-1.5 text-[var(--ef-ink-secondary)]">
+                  <div className="flex justify-between">
+                    <span>DAU / WAU / MAU</span>
+                    <span className="font-semibold text-[var(--ef-ink)]">
+                      {adminAnalytics.dau} / {adminAnalytics.wau} / {adminAnalytics.mau}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Onboarding completion</span>
+                    <span className="font-semibold text-[var(--ef-ink)]">
+                      {adminAnalytics.onboarding.completionRate}% ({adminAnalytics.onboarding.completed}/{adminAnalytics.onboarding.started})
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Total events (30d)</span>
+                    <span className="font-semibold text-[var(--ef-ink)]">{adminAnalytics.totalEvents}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Sync, Export & Delete Data */}
+        <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
+          <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">Your Data</h2>
+
+          {lastSyncError && (
+            <p className="text-xs text-[var(--ef-coral)] bg-[var(--ef-coral)]/10 border border-[var(--ef-coral)]/25 rounded-xl px-3 py-2">
+              Last sync issue: {lastSyncError}
+            </p>
+          )}
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => void triggerSyncNow()}
+              className="tap-press min-h-[42px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs font-medium text-[var(--ef-ink)] flex items-center justify-center gap-1.5"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncState === 'syncing' ? 'animate-spin' : ''}`} />
+              Sync now
+            </button>
+            <button
+              type="button"
+              onClick={handleExportJson}
+              className="tap-press min-h-[42px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs font-medium text-[var(--ef-ink)] flex items-center justify-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export JSON
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={deleting}
+            onClick={() => setConfirmDelete(true)}
+            className="tap-press w-full min-h-[44px] rounded-full border border-[#A64236]/40 bg-[#A64236]/10 text-[#E07A6B] text-xs font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            <Trash2 className="w-4 h-4" />
+            {deleting ? 'Deleting account data…' : 'Delete all my Habimora data'}
+          </button>
+        </section>
       </main>
+
+      {/* Feature Sheets & Confirm Dialogs */}
+      <SubscriptionSheet open={subscriptionOpen} onClose={() => setSubscriptionOpen(false)} />
+      <RemindersSheet open={remindersOpen} onClose={() => setRemindersOpen(false)} />
+      <WellnessProfileSheet open={wellnessOpen} onClose={() => setWellnessOpen(false)} />
+      <WidgetShowcaseSheet open={widgetsOpen} onClose={() => setWidgetsOpen(false)} />
+      <LaunchReadinessModal open={readinessOpen} onClose={() => setReadinessOpen(false)} />
+
+      <ConfirmDialog
+        open={confirmSignOut}
+        title="Sign out of Habimora?"
+        description="Your synced cloud data stays safe. Local drafts on this browser will be cleared."
+        confirmLabel="Sign out"
+        onCancel={() => setConfirmSignOut(false)}
+        onConfirm={() => {
+          setConfirmSignOut(false);
+          void signOutUser();
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete all Habimora data?"
+        description="This permanently erases your profile, habits, entries, journals, spaces, wellness records, and login credentials. This action cannot be undone."
+        confirmLabel="Delete everything"
+        destructive
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => {
+          setConfirmDelete(false);
+          setDeleting(true);
+          void deleteAccountData().finally(() => setDeleting(false));
+        }}
+      />
+
+      {/* Create Username & Password for Google/Apple Users Modal */}
+      {showLinkAccountSheet && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="link-account-title"
+        >
+          <div className="w-full max-w-sm rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 id="link-account-title" className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
+                Create Login Credentials
+              </h3>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => {
+                  setShowLinkAccountSheet(false);
+                  setCreatedRecoveryKeyModal(null);
+                }}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--ef-ink-secondary)] hover:bg-[var(--ef-elevated)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {createdRecoveryKeyModal ? (
+              <div className="space-y-4">
+                <div className="p-3.5 rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] space-y-2">
+                  <span className="text-xs font-medium text-[var(--ef-sage)] block">
+                    Credentials created successfully!
+                  </span>
+                  <p className="text-xs text-[var(--ef-ink-secondary)] leading-relaxed">
+                    Save this recovery key somewhere safe. You can use it if you ever forget your password:
+                  </p>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <code className="font-mono text-sm font-bold text-[var(--ef-coral)] select-all">
+                      {createdRecoveryKeyModal}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => copyRecoveryKey(createdRecoveryKeyModal)}
+                      className="tap-press inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[11px] font-medium text-[var(--ef-ink)]"
+                    >
+                      {copiedRecoveryKey ? (
+                        <Check className="w-3 h-3 text-[var(--ef-sage)]" />
+                      ) : (
+                        <Copy className="w-3 h-3" />
+                      )}
+                      {copiedRecoveryKey ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLinkAccountSheet(false);
+                    setCreatedRecoveryKeyModal(null);
+                  }}
+                  className="tap-press w-full min-h-[42px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-xs font-semibold"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleLinkAccountSubmit} className="space-y-3.5">
+                {linkError && (
+                  <div className="p-2.5 rounded-xl bg-[var(--ef-coral)]/10 border border-[var(--ef-coral)]/30 text-[11px] text-[var(--ef-coral)]">
+                    {linkError}
+                  </div>
+                )}
+                <p className="text-xs text-[var(--ef-ink-secondary)] leading-relaxed">
+                  Set a unique username and password so you can sign in to Habimora on any device without Google or Apple.
+                </p>
+
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
+                    Username
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[var(--ef-ink-muted)]">
+                      @
+                    </span>
+                    <input
+                      type="text"
+                      value={linkUsernameInput}
+                      onChange={(e) => setLinkUsernameInput(e.target.value)}
+                      placeholder="username"
+                      maxLength={20}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck="false"
+                      className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-7 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    />
+                    <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
+                      {checkingLinkUsername && <RefreshCw className="w-3.5 h-3.5 text-[var(--ef-coral)] animate-spin" />}
+                      {!checkingLinkUsername && linkUsernameFeedback.status === 'valid' && (
+                        <Check className="w-3.5 h-3.5 text-[var(--ef-sage)]" />
+                      )}
+                      {!checkingLinkUsername &&
+                        (linkUsernameFeedback.status === 'invalid' || linkUsernameFeedback.status === 'taken') && (
+                          <X className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
+                        )}
+                    </div>
+                  </div>
+                  {linkUsernameFeedback.message && (
+                    <p
+                      className={`mt-1 text-[11px] font-medium ${
+                        linkUsernameFeedback.status === 'valid'
+                          ? 'text-[var(--ef-sage)]'
+                          : 'text-[var(--ef-coral)]'
+                      }`}
+                    >
+                      {linkUsernameFeedback.message}
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showLinkPassword ? 'text' : 'password'}
+                      value={linkPasswordInput}
+                      onChange={(e) => setLinkPasswordInput(e.target.value)}
+                      placeholder="Min 8 chars, include number or symbol"
+                      className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLinkPassword((v) => !v)}
+                      aria-label={showLinkPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                    >
+                      {showLinkPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                  {linkPasswordInput && (
+                    <div className="mt-1.5 space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[var(--ef-ink-muted)]">Strength</span>
+                        <span
+                          className={`font-medium ${
+                            linkPasswordStrength.score >= 3
+                              ? 'text-[var(--ef-sage)]'
+                              : linkPasswordStrength.score === 2
+                              ? 'text-[var(--ef-amber)]'
+                              : 'text-[var(--ef-coral)]'
+                          }`}
+                        >
+                          {linkPasswordStrength.label}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {[1, 2, 3, 4].map((level) => (
+                          <span
+                            key={level}
+                            className={`h-1 rounded-full ${
+                              linkPasswordStrength.score >= level
+                                ? linkPasswordStrength.score >= 3
+                                  ? 'bg-[var(--ef-sage)]'
+                                  : 'bg-[var(--ef-coral)]'
+                                : 'bg-[var(--ef-border)]'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      {linkPasswordStrength.feedback.length > 0 && (
+                        <p className="text-[11px] text-[var(--ef-coral)]">{linkPasswordStrength.feedback[0]}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
+                    Confirm Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showLinkConfirmPassword ? 'text' : 'password'}
+                      value={linkConfirmPassword}
+                      onChange={(e) => setLinkConfirmPassword(e.target.value)}
+                      placeholder="Re-enter password"
+                      className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLinkConfirmPassword((v) => !v)}
+                      aria-label={showLinkConfirmPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                    >
+                      {showLinkConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                  {linkConfirmPassword && linkPasswordInput !== linkConfirmPassword && (
+                    <p className="mt-1 text-[11px] text-[var(--ef-coral)]">Passwords do not match.</p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowLinkAccountSheet(false)}
+                    className="tap-press min-h-[40px] rounded-full border border-[var(--ef-border)] text-xs font-medium text-[var(--ef-ink-secondary)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={
+                      linkingAccount ||
+                      checkingLinkUsername ||
+                      linkUsernameFeedback.status !== 'valid' ||
+                      !linkPasswordStrength.valid ||
+                      linkPasswordInput !== linkConfirmPassword
+                    }
+                    className="tap-press min-h-[40px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-xs font-semibold disabled:opacity-50"
+                  >
+                    {linkingAccount ? 'Saving…' : 'Create Credentials'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
       )}
 
-      <SubscriptionSheet open={showSubscription} onClose={() => setShowSubscription(false)} />
-      <RemindersSheet open={showReminders} onClose={() => setShowReminders(false)} />
-      <LaunchReadinessModal open={showReadiness} onClose={() => setShowReadiness(false)} />
-      <WellnessProfileSheet open={showWellnessProfile} onClose={() => setShowWellnessProfile(false)} />
-      <WidgetShowcaseSheet open={showWidgets} onClose={() => setShowWidgets(false)} />
+      {/* Change Username Modal */}
+      {showChangeUsernameSheet && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="change-username-title"
+        >
+          <div className="w-full max-w-sm rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 id="change-username-title" className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
+                Change Username
+              </h3>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setShowChangeUsernameSheet(false)}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--ef-ink-secondary)] hover:bg-[var(--ef-elevated)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-      {confirmDeleteAccount && (
-        <ConfirmDialog
-          title="Delete all Habimora data?"
-          description="This permanently deletes your profile, habits, health schedules, dose history, audit logs, journals, and saved AI reviews from Firestore and signs you out."
-          confirmLabel="Delete everything"
-          destructive
-          onCancel={() => setConfirmDeleteAccount(false)}
-          onConfirm={async () => {
-            setConfirmDeleteAccount(false);
-            await deleteAccountData();
-          }}
-        />
+            <form onSubmit={handleChangeUsernameSubmit} className="space-y-3.5">
+              {changeUsernameError && (
+                <div className="p-2.5 rounded-xl bg-[var(--ef-coral)]/10 border border-[var(--ef-coral)]/30 text-[11px] text-[var(--ef-coral)]">
+                  {changeUsernameError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
+                  New Username
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[var(--ef-ink-muted)]">@</span>
+                  <input
+                    type="text"
+                    value={newUsernameInput}
+                    onChange={(e) => setNewUsernameInput(e.target.value)}
+                    placeholder="new_username"
+                    maxLength={20}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck="false"
+                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-7 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                  />
+                  <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
+                    {checkingNewUsername && <RefreshCw className="w-3.5 h-3.5 text-[var(--ef-coral)] animate-spin" />}
+                    {!checkingNewUsername && newUsernameFeedback.status === 'valid' && (
+                      <Check className="w-3.5 h-3.5 text-[var(--ef-sage)]" />
+                    )}
+                    {!checkingNewUsername &&
+                      (newUsernameFeedback.status === 'invalid' || newUsernameFeedback.status === 'taken') && (
+                        <X className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
+                      )}
+                  </div>
+                </div>
+                {newUsernameFeedback.message && (
+                  <p
+                    className={`mt-1 text-[11px] font-medium ${
+                      newUsernameFeedback.status === 'valid' ? 'text-[var(--ef-sage)]' : 'text-[var(--ef-coral)]'
+                    }`}
+                  >
+                    {newUsernameFeedback.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
+                  Current Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showUsernameCurrPwd ? 'text' : 'password'}
+                    value={usernameCurrentPassword}
+                    onChange={(e) => setUsernameCurrentPassword(e.target.value)}
+                    placeholder="Verify current password"
+                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowUsernameCurrPwd((v) => !v)}
+                    aria-label={showUsernameCurrPwd ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                  >
+                    {showUsernameCurrPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowChangeUsernameSheet(false)}
+                  className="tap-press min-h-[40px] rounded-full border border-[var(--ef-border)] text-xs font-medium text-[var(--ef-ink-secondary)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    changingUsername ||
+                    checkingNewUsername ||
+                    newUsernameFeedback.status !== 'valid' ||
+                    !usernameCurrentPassword
+                  }
+                  className="tap-press min-h-[40px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-xs font-semibold disabled:opacity-50"
+                >
+                  {changingUsername ? 'Updating…' : 'Update Username'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Change Password Modal */}
+      {showChangePasswordSheet && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="change-password-title"
+        >
+          <div className="w-full max-w-sm rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 id="change-password-title" className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
+                Change Password
+              </h3>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setShowChangePasswordSheet(false)}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--ef-ink-secondary)] hover:bg-[var(--ef-elevated)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleChangePasswordSubmit} className="space-y-3.5">
+              {changePasswordError && (
+                <div className="p-2.5 rounded-xl bg-[var(--ef-coral)]/10 border border-[var(--ef-coral)]/30 text-[11px] text-[var(--ef-coral)]">
+                  {changePasswordError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
+                  Current Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showCurrPwd ? 'text' : 'password'}
+                    value={currPasswordInput}
+                    onChange={(e) => setCurrPasswordInput(e.target.value)}
+                    placeholder="Current password"
+                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrPwd((v) => !v)}
+                    aria-label={showCurrPwd ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                  >
+                    {showCurrPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
+                  New Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showNextPwd ? 'text' : 'password'}
+                    value={nextPasswordInput}
+                    onChange={(e) => setNextPasswordInput(e.target.value)}
+                    placeholder="Min 8 chars, include number or symbol"
+                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNextPwd((v) => !v)}
+                    aria-label={showNextPwd ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                  >
+                    {showNextPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+                {nextPasswordInput && (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-[var(--ef-ink-muted)]">Strength</span>
+                      <span
+                        className={`font-medium ${
+                          nextPasswordStrength.score >= 3
+                            ? 'text-[var(--ef-sage)]'
+                            : nextPasswordStrength.score === 2
+                            ? 'text-[var(--ef-amber)]'
+                            : 'text-[var(--ef-coral)]'
+                        }`}
+                      >
+                        {nextPasswordStrength.label}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[1, 2, 3, 4].map((level) => (
+                        <span
+                          key={level}
+                          className={`h-1 rounded-full ${
+                            nextPasswordStrength.score >= level
+                              ? nextPasswordStrength.score >= 3
+                                ? 'bg-[var(--ef-sage)]'
+                                : 'bg-[var(--ef-coral)]'
+                              : 'bg-[var(--ef-border)]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    {nextPasswordStrength.feedback.length > 0 && (
+                      <p className="text-[11px] text-[var(--ef-coral)]">{nextPasswordStrength.feedback[0]}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
+                  Confirm New Password
+                </label>
+                <div className="relative">
+                  <input
+                    type={showConfirmNextPwd ? 'text' : 'password'}
+                    value={confirmNextPasswordInput}
+                    onChange={(e) => setConfirmNextPasswordInput(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmNextPwd((v) => !v)}
+                    aria-label={showConfirmNextPwd ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                  >
+                    {showConfirmNextPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+                {confirmNextPasswordInput && nextPasswordInput !== confirmNextPasswordInput && (
+                  <p className="mt-1 text-[11px] text-[var(--ef-coral)]">Passwords do not match.</p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowChangePasswordSheet(false)}
+                  className="tap-press min-h-[40px] rounded-full border border-[var(--ef-border)] text-xs font-medium text-[var(--ef-ink-secondary)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    changingPassword ||
+                    !currPasswordInput ||
+                    !nextPasswordStrength.valid ||
+                    nextPasswordInput !== confirmNextPasswordInput
+                  }
+                  className="tap-press min-h-[40px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-xs font-semibold disabled:opacity-50"
+                >
+                  {changingPassword ? 'Updating…' : 'Update Password'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );
