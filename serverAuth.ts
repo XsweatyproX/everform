@@ -121,17 +121,33 @@ export function generateRawRecoveryKey(): string {
   return formatRecoveryKey(rawHex);
 }
 
+export interface AdminCredentialsRecord {
+  username: string;
+  normalizedUsername: string;
+  passwordHash: string;
+  claimedAt: string;
+}
+
+export interface AdminSessionRecord {
+  token: string;
+  username: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
 // ---- Storage Adapter: Firestore Admin SDK (when available) + Durable Disk Fallback ----
 interface FileDbData {
   usernames: Record<string, UsernameReservation>;
   accounts: Record<string, AuthAccountRecord>;
   sessions: Record<string, AuthSessionRecord>;
   userData: Record<string, UserDataStore>;
+  adminCredentials?: AdminCredentialsRecord;
 }
 
 class AuthStorageManager {
   private fileDbPath: string;
   private memoryCache: FileDbData = { usernames: {}, accounts: {}, sessions: {}, userData: {} };
+  private adminSessions = new Map<string, AdminSessionRecord>();
   private lockPromise: Promise<void> = Promise.resolve();
 
   constructor() {
@@ -157,6 +173,7 @@ class AuthStorageManager {
           accounts: parsed.accounts || {},
           sessions: parsed.sessions || {},
           userData: parsed.userData || {},
+          adminCredentials: parsed.adminCredentials,
         };
       }
     } catch {
@@ -604,6 +621,106 @@ class AuthStorageManager {
     }
     this.memoryCache.userData[uid][collection] = items;
     this.persistToDisk();
+  }
+
+  getAdminAccountStats(): {
+    totalPasswordAccounts: number;
+    activeSessionCount: number;
+    recentAccounts: Array<{
+      username: string;
+      createdAt: string;
+      updatedAt: string;
+      habitsCount: number;
+      entriesCount: number;
+      workoutsCount: number;
+    }>;
+  } {
+    const now = Date.now();
+    let activeSessionCount = 0;
+    for (const sess of Object.values(this.memoryCache.sessions)) {
+      if (sess.expiresAt > now) activeSessionCount += 1;
+    }
+
+    const recentAccounts = Object.values(this.memoryCache.accounts)
+      .map((acc) => {
+        const data = this.memoryCache.userData[acc.uid];
+        return {
+          username: acc.username,
+          createdAt: acc.createdAt,
+          updatedAt: acc.updatedAt,
+          habitsCount: data?.habits?.length ?? 0,
+          entriesCount: data?.entries?.length ?? 0,
+          workoutsCount: data?.workoutSessions?.length ?? 0,
+        };
+      })
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, 50);
+
+    return {
+      totalPasswordAccounts: Object.keys(this.memoryCache.accounts).length,
+      activeSessionCount,
+      recentAccounts,
+    };
+  }
+
+  // --- Admin Credentials (Hashed) & In-Memory Admin Sessions ---
+  getAdminCredentials(): AdminCredentialsRecord | null {
+    return this.memoryCache.adminCredentials || null;
+  }
+
+  async claimAdminCredentials(username: string, passwordHash: string): Promise<AdminCredentialsRecord> {
+    return this.synchronized(async () => {
+      if (this.memoryCache.adminCredentials) {
+        const err = new Error('Admin account has already been configured.');
+        (err as { code?: string }).code = 'ADMIN_ALREADY_CLAIMED';
+        throw err;
+      }
+      const trimmed = username.trim();
+      const record: AdminCredentialsRecord = {
+        username: trimmed,
+        normalizedUsername: normalizeUsername(trimmed),
+        passwordHash,
+        claimedAt: new Date().toISOString(),
+      };
+      this.memoryCache.adminCredentials = record;
+      this.persistToDisk();
+      return record;
+    });
+  }
+
+  createAdminSession(username: string): AdminSessionRecord {
+    const token = `hbm_adm_${crypto.randomBytes(32).toString('hex')}`;
+    const now = Date.now();
+    const record: AdminSessionRecord = {
+      token,
+      username,
+      createdAt: now,
+      expiresAt: now + 12 * 60 * 60 * 1000, // 12 hours
+    };
+    this.adminSessions.set(token, record);
+    // Prune expired sessions
+    if (this.adminSessions.size > 100) {
+      for (const [k, v] of this.adminSessions.entries()) {
+        if (v.expiresAt <= now) this.adminSessions.delete(k);
+      }
+    }
+    return record;
+  }
+
+  getAdminSession(token: string): AdminSessionRecord | null {
+    if (!token || !token.startsWith('hbm_adm_')) return null;
+    const rec = this.adminSessions.get(token);
+    if (!rec) return null;
+    if (rec.expiresAt <= Date.now()) {
+      this.adminSessions.delete(token);
+      return null;
+    }
+    return rec;
+  }
+
+  deleteAdminSession(token: string): void {
+    if (!token) return;
+    this.adminSessions.delete(token);
   }
 
   async deleteUserData(uid: string): Promise<void> {

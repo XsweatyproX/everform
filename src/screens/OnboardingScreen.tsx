@@ -69,6 +69,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   );
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<unknown>(null);
+  const [stepDir, setStepDir] = useState<'next' | 'back'>('next');
 
   const startedTrackedRef = useRef(false);
   const completedRef = useRef(false);
@@ -95,7 +96,8 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
   const step: Step = user ? (draft.step === 'welcome' ? 'goals' : draft.step) : 'welcome';
 
-  const setStep = (nextStep: Step) => {
+  const setStep = (nextStep: Step, dir: 'next' | 'back' = 'next') => {
+    setStepDir(dir);
     setDraft((prev) => ({ ...prev, step: nextStep }));
   };
 
@@ -199,7 +201,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           )}
         </div>
 
-        <main className="max-w-md mx-auto w-full my-auto py-3 sm:py-8 space-y-4 sm:space-y-6">
+        <main className="hm-screen-in max-w-md mx-auto w-full my-auto py-3 sm:p-7 sm:rounded-[28px] sm:hm-glass space-y-4 sm:space-y-5">
           <div className="space-y-2 sm:space-y-3.5">
             <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-[15px] sm:rounded-[18px] border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center">
               <HabimoraMark size={28} className="text-[var(--ef-ink)] sm:scale-110" />
@@ -351,9 +353,9 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
         <button
           type="button"
           onClick={() => {
-            if (step === 'routine') setStep('goals');
-            else if (step === 'habits') setStep('routine');
-            else if (step === 'ready') setStep('habits');
+            if (step === 'routine') setStep('goals', 'back');
+            else if (step === 'habits') setStep('routine', 'back');
+            else if (step === 'ready') setStep('habits', 'back');
           }}
           disabled={step === 'goals' || step === 'welcome'}
           aria-label="Back"
@@ -394,7 +396,12 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
         </button>
       </div>
 
-      <main className="max-w-md mx-auto w-full flex-1 flex flex-col py-4">
+      <main
+        key={step}
+        className={`max-w-md mx-auto w-full flex-1 flex flex-col py-4 ${
+          stepDir === 'back' ? 'hm-step-back' : 'hm-step-next'
+        }`}
+      >
         {step === 'goals' && (
           <div className="flex-1 flex flex-col justify-between gap-6">
             <div className="space-y-5">
@@ -431,6 +438,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               type="button"
               onClick={() => {
                 const nextRec = recommendTemplatesForGoals(draft.selectedGoals, draft.startingHabitCount);
+                setStepDir('next');
                 setDraft((prev) => ({
                   ...prev,
                   selectedTemplateIds: nextRec.map((t) => t.id),
@@ -584,13 +592,18 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                         </span>
                       </span>
                       <span
-                        className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 ${
+                        className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 transition-[background-color,border-color,color,transform] duration-200 ${
                           active
-                            ? 'bg-[var(--ef-check-bg)] border-[var(--ef-check-bg)] text-[var(--ef-check-fg)]'
+                            ? 'hm-check-pop bg-[var(--ef-check-bg)] border-[var(--ef-check-bg)] text-[var(--ef-check-fg)]'
                             : 'border-[var(--ef-border)] text-transparent'
                         }`}
                       >
-                        <Check className="w-4 h-4" strokeWidth={2.5} />
+                        <Check
+                          className={`w-4 h-4 transition-[transform,opacity] duration-200 ${
+                            active ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
+                          }`}
+                          strokeWidth={2.5}
+                        />
                       </span>
                     </button>
                   );

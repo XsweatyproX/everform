@@ -10,6 +10,7 @@
  */
 
 import type { StepDataSource } from '../core';
+import { createStepDetectorState, processAccelerationSample } from '../core/trackers';
 
 export interface ActivitySensorCapabilities {
   healthKitAvailable: boolean;
@@ -70,9 +71,63 @@ export function detectActivityCapabilities(): ActivitySensorCapabilities {
     healthConnectAvailable: false,
     deviceMotionSupported: motionSupported,
     platform: 'web',
-    activeSource: 'unavailable',
-    explanation:
-      'Browsers cannot read Apple HealthKit, Android Health Connect, or background pedometers automatically. Log your steps manually for now — automatic syncing activates in the native iOS/Android app.',
+    activeSource: motionSupported ? 'device_motion' : 'manual',
+    explanation: motionSupported
+      ? 'Tap "Start live counter" while walking with your phone to count steps via motion sensors, or use the quick-add buttons below.'
+      : 'This browser does not expose motion sensors. Use the quick-add buttons or enter today’s total manually.',
+  };
+}
+
+export async function startDeviceMotionPedometer(
+  onStep: () => void
+): Promise<{ ok: true; stop: () => void } | { ok: false; message: string }> {
+  if (typeof window === 'undefined' || typeof DeviceMotionEvent === 'undefined') {
+    return {
+      ok: false,
+      message: 'Motion sensors are not supported on this browser. Use quick-add buttons instead.',
+    };
+  }
+
+  const DME = DeviceMotionEvent as unknown as {
+    requestPermission?: () => Promise<'granted' | 'denied'>;
+  };
+  if (typeof DME.requestPermission === 'function') {
+    try {
+      const perm = await DME.requestPermission();
+      if (perm !== 'granted') {
+        return {
+          ok: false,
+          message: 'Motion & Fitness permission was denied. You can still use quick-add step buttons.',
+        };
+      }
+    } catch {
+      return {
+        ok: false,
+        message: 'Could not request motion permission on this device.',
+      };
+    }
+  }
+
+  let detectorState = createStepDetectorState();
+  const handler = (event: DeviceMotionEvent) => {
+    const acc = event.accelerationIncludingGravity ?? event.acceleration;
+    if (!acc) return;
+    const x = acc.x ?? 0;
+    const y = acc.y ?? 0;
+    const z = acc.z ?? 0;
+    const result = processAccelerationSample(detectorState, x, y, z, Date.now());
+    detectorState = result.state;
+    if (result.detectedStep) {
+      onStep();
+    }
+  };
+
+  window.addEventListener('devicemotion', handler, { passive: true });
+  return {
+    ok: true,
+    stop: () => {
+      window.removeEventListener('devicemotion', handler);
+    },
   };
 }
 
@@ -94,7 +149,7 @@ export async function requestNativeStepSync(): Promise<
     return {
       ok: false,
       reason: 'unsupported',
-      message: 'Automatic HealthKit / Health Connect sync requires the native iOS or Android Habimora app.',
+      message: 'Background HealthKit / Health Connect sync activates in the native iOS/Android app. Use Live Counter or quick-add right here.',
     };
   }
 
@@ -132,10 +187,10 @@ export function formatStepSourceLabel(source: StepDataSource | 'unavailable'): s
     case 'health_connect':
       return 'Health Connect';
     case 'device_motion':
-      return 'Device motion';
+      return 'Live motion sensor';
     case 'manual':
       return 'Manual entry';
     default:
-      return 'Manual fallback';
+      return 'Manual / Quick-add';
   }
 }

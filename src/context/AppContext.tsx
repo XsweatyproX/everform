@@ -469,11 +469,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Auth listener + immediate local cache hydration + background sync
   useEffect(() => {
     let active = true;
-    void getRedirectResult(auth).catch((err) => {
-      if (!active) return;
-      const norm = normalizeAppError(err, 'auth');
-      setAuthError(norm.message);
-    });
+    const PENDING_REDIRECT_KEY = 'hbm_pending_redirect';
+    const shouldCheckRedirect = (() => {
+      try {
+        return window.sessionStorage.getItem(PENDING_REDIRECT_KEY) === '1';
+      } catch {
+        return false;
+      }
+    })();
+
+    if (shouldCheckRedirect) {
+      try {
+        window.sessionStorage.removeItem(PENDING_REDIRECT_KEY);
+      } catch {
+        // ignore storage restrictions
+      }
+      void getRedirectResult(auth, popupResolver).catch((err) => {
+        if (!active) return;
+        const code = (err as { code?: string })?.code ?? '';
+        if (
+          code === 'auth/argument-error' ||
+          code === 'auth/popup-closed-by-user' ||
+          code === 'auth/cancelled-popup-request' ||
+          code === 'auth/no-current-user'
+        ) {
+          return;
+        }
+        const norm = normalizeAppError(err, 'auth');
+        setAuthError(norm.message);
+      });
+    }
 
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       if (nextUser) {
@@ -555,22 +580,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await syncUserAccount(user);
   }, [syncUserAccount, user]);
 
+  const markPendingRedirect = () => {
+    try {
+      window.sessionStorage.setItem('hbm_pending_redirect', '1');
+    } catch {
+      // ignore storage error
+    }
+  };
+
+  const clearPendingRedirect = () => {
+    try {
+      window.sessionStorage.removeItem('hbm_pending_redirect');
+    } catch {
+      // ignore storage error
+    }
+  };
+
   const signInWithGoogle = useCallback(async () => {
     await lockRef.current.run('auth_google', async () => {
       setAuthError(null);
       try {
         if (shouldPreferRedirectAuth()) {
-          await signInWithRedirect(auth, googleProvider);
+          markPendingRedirect();
+          await signInWithRedirect(auth, googleProvider, popupResolver);
           return;
         }
         await signInWithPopup(auth, googleProvider, popupResolver);
       } catch (error) {
         const code = (error as { code?: string })?.code ?? '';
-        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+          return;
+        }
+        if (
+          code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment'
+        ) {
           try {
-            await signInWithRedirect(auth, googleProvider);
+            markPendingRedirect();
+            await signInWithRedirect(auth, googleProvider, popupResolver);
             return;
           } catch (redirectErr) {
+            clearPendingRedirect();
             const norm = normalizeAppError(redirectErr, 'auth');
             setAuthError(norm.message);
             void trackEvent('api_error', { errorCode: norm.code, flow: 'google_signin_redirect' });
@@ -589,17 +639,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAuthError(null);
       try {
         if (shouldPreferRedirectAuth()) {
-          await signInWithRedirect(auth, appleProvider);
+          markPendingRedirect();
+          await signInWithRedirect(auth, appleProvider, popupResolver);
           return;
         }
         await signInWithPopup(auth, appleProvider, popupResolver);
       } catch (error) {
         const code = (error as { code?: string })?.code ?? '';
-        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+          return;
+        }
+        if (
+          code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment'
+        ) {
           try {
-            await signInWithRedirect(auth, appleProvider);
+            markPendingRedirect();
+            await signInWithRedirect(auth, appleProvider, popupResolver);
             return;
           } catch (redirectErr) {
+            clearPendingRedirect();
             const norm = normalizeAppError(redirectErr, 'auth');
             setAuthError(norm.message);
             void trackEvent('api_error', { errorCode: norm.code, flow: 'apple_signin_redirect' });

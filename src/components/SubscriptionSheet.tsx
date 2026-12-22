@@ -52,16 +52,20 @@ export const SubscriptionSheet: React.FC<SubscriptionSheetProps> = ({ open, onCl
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-5 pb-safe space-y-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-editorial text-[24px] font-semibold">Subscription</h2>
-            <p className="text-[12px] text-[var(--ef-ink-secondary)]">Manage your Habimora plan</p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="font-editorial text-[24px] leading-tight font-semibold">
+              Build habits that actually stick
+            </h2>
+            <p className="text-[12px] text-[var(--ef-ink-secondary)]">
+              One calm workspace for daily habits, workouts, sleep &amp; coaching.
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close subscription"
-            className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center"
+            className="tap-press w-10 h-10 rounded-full border border-[var(--ef-border)] flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -78,7 +82,7 @@ export const SubscriptionSheet: React.FC<SubscriptionSheetProps> = ({ open, onCl
         </div>
 
         {/* Current Plan Summary */}
-        <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-2">
+        <div className="rounded-[22px] hm-squircle border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Current plan</span>
             <span className="text-[11px] uppercase tracking-wider text-[var(--ef-coral)] font-semibold">
@@ -98,23 +102,39 @@ export const SubscriptionSheet: React.FC<SubscriptionSheetProps> = ({ open, onCl
           </div>
         </div>
 
-        {/* Plan Options */}
+        {/* Plan Options with Honest Price Anchoring */}
         <div className="space-y-3">
           {SUBSCRIPTION_PLANS.map((plan) => {
             const isCurrent = plan.id === subscription.planId && !subscription.cancelAtPeriodEnd;
+            const isYearly = plan.id === 'pro_yearly';
+            const monthlyEquivalent = isYearly ? (plan.priceAmount / 12).toFixed(2) : null;
             return (
               <div
                 key={plan.id}
-                className={`rounded-[22px] border p-4 space-y-3 ${
-                  isCurrent
+                className={`rounded-[22px] hm-squircle border p-4 space-y-3 ${
+                  isYearly
+                    ? 'border-[var(--ef-sage)]/60 bg-[var(--ef-surface)]'
+                    : isCurrent
                     ? 'border-[var(--ef-coral)] bg-[var(--ef-surface)]'
                     : 'border-[var(--ef-border)] bg-[var(--ef-surface)]/70'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h4 className="font-editorial text-[19px] font-semibold">{plan.name}</h4>
+                    <div className="flex items-center gap-2">
+                      <h4 className="font-editorial text-[19px] font-semibold">{plan.name}</h4>
+                      {isYearly && (
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ef-sage)]">
+                          Best value · Save 48%
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[12px] text-[var(--ef-ink-secondary)]">{plan.description}</p>
+                    {monthlyEquivalent && (
+                      <p className="text-[11px] font-medium text-[var(--ef-sage)] mt-0.5 tabular-nums">
+                        Just ${monthlyEquivalent}/month — less than a coffee a month
+                      </p>
+                    )}
                   </div>
                   <div className="text-right shrink-0">
                     <p className="font-editorial text-[20px] tabular-nums">
@@ -135,9 +155,11 @@ export const SubscriptionSheet: React.FC<SubscriptionSheetProps> = ({ open, onCl
                   type="button"
                   disabled={isBusy || isCurrent}
                   onClick={() => void changeSubscriptionPlan(plan.id as SubscriptionPlanId)}
-                  className={`tap-press w-full min-h-[44px] rounded-full text-[13px] font-semibold disabled:opacity-50 ${
+                  className={`tap-press w-full min-h-[46px] rounded-full text-[13px] font-semibold disabled:opacity-50 ${
                     isCurrent
                       ? 'border border-[var(--ef-border)] text-[var(--ef-ink-muted)]'
+                      : isYearly
+                      ? 'bg-[var(--ef-sage)] text-white'
                       : 'bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)]'
                   }`}
                 >
@@ -146,12 +168,31 @@ export const SubscriptionSheet: React.FC<SubscriptionSheetProps> = ({ open, onCl
                     : isCurrent
                     ? 'Current plan'
                     : plan.priceAmount > activePlan.priceAmount
-                    ? `Upgrade to ${plan.name}`
+                    ? `Try ${plan.name} (sandbox)`
                     : `Switch to ${plan.name}`}
                 </button>
               </div>
             );
           })}
+        </div>
+
+        {/* Objection Handling: Worth it / Cancellation & Refunds / Reminder Promise */}
+        <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-2.5 text-xs text-[var(--ef-ink-secondary)] leading-relaxed">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ef-ink)]">
+            Clear answers before you decide
+          </div>
+          <div>
+            <strong className="text-[var(--ef-ink)] block">Is Pro worth it?</strong>
+            Core habits, sleep lockdown, steps, and workouts remain usable on Free. Pro adds expanded coaching reviews, unlimited plans, and shareable wraps.
+          </div>
+          <div>
+            <strong className="text-[var(--ef-ink)] block">What if I forget to cancel?</strong>
+            When live billing launches, we commit to sending a clear renewal reminder before any annual charge so you stay in control.
+          </div>
+          <div>
+            <strong className="text-[var(--ef-ink)] block">Can I cancel or request a refund?</strong>
+            Cancel anytime in two taps with no dark patterns. Native purchases follow Apple App Store and Google Play refund protections.
+          </div>
         </div>
 
         {/* Straightforward Cancellation & Restore Purchases */}

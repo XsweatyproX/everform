@@ -282,7 +282,13 @@ export const AICoachScreen: React.FC<{ onOpenSettings: () => void; embedded?: bo
           )}
 
           {Boolean(reviewError) && (
-            <ErrorCard error={reviewError} context="ai" compact onDismiss={() => setReviewError(null)} />
+            <ErrorCard
+              error={reviewError}
+              context="ai"
+              compact
+              onRetry={() => void handleGenerateReview('daily')}
+              onDismiss={() => setReviewError(null)}
+            />
           )}
 
           {aiEnabled && (
@@ -293,7 +299,7 @@ export const AICoachScreen: React.FC<{ onOpenSettings: () => void; embedded?: bo
                   type="button"
                   disabled={reviewLoading}
                   onClick={() => void handleGenerateReview(kind)}
-                  className="tap-press flex-1 min-h-[40px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-bg)] text-xs font-medium capitalize text-[var(--ef-ink)] hover:border-[var(--ef-coral)] disabled:opacity-50 inline-flex items-center justify-center gap-1"
+                  className="tap-press flex-1 min-h-[44px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-bg)] text-xs font-medium capitalize text-[var(--ef-ink)] hover:border-[var(--ef-coral)] disabled:opacity-50 inline-flex items-center justify-center gap-1"
                 >
                   <Sparkles className="w-3 h-3 text-[var(--ef-coral)]" />
                   {reviewLoading ? 'Reviewing…' : kind}
@@ -305,7 +311,7 @@ export const AICoachScreen: React.FC<{ onOpenSettings: () => void; embedded?: bo
 
         {/* Conversational Coach */}
         {aiEnabled && (
-          <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4">
+          <section className="rounded-[24px] hm-squircle border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4">
             <h2 className="font-editorial text-xl font-semibold">Ask your coach</h2>
 
             {messages.length === 0 && (
@@ -315,7 +321,7 @@ export const AICoachScreen: React.FC<{ onOpenSettings: () => void; embedded?: bo
                     key={q}
                     type="button"
                     onClick={() => void handleSend(q)}
-                    className="tap-press text-left rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3.5 py-2.5 text-sm text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)] hover:border-[var(--ef-coral)]"
+                    className="tap-press text-left rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3.5 py-3 min-h-[44px] text-sm text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)] hover:border-[var(--ef-coral)]"
                   >
                     {q}
                   </button>
@@ -324,7 +330,7 @@ export const AICoachScreen: React.FC<{ onOpenSettings: () => void; embedded?: bo
             )}
 
             {messages.length > 0 && (
-              <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1">
+              <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1 hm-scroll">
                 {messages.map((m) => (
                   <div
                     key={m.id}
@@ -345,13 +351,29 @@ export const AICoachScreen: React.FC<{ onOpenSettings: () => void; embedded?: bo
                   </div>
                 ))}
                 {sending && (
-                  <div className="text-xs text-[var(--ef-ink-muted)] italic">Thinking through your habit history…</div>
+                  <div className="space-y-2 max-w-[75%]">
+                    <div className="h-3.5 w-full rounded-full hm-shimmer" />
+                    <div className="h-3.5 w-2/3 rounded-full hm-shimmer" />
+                  </div>
                 )}
               </div>
             )}
 
             {Boolean(chatError) && (
-              <ErrorCard error={chatError} context="ai" compact onDismiss={() => setChatError(null)} />
+              <ErrorCard
+                error={chatError}
+                context="ai"
+                compact
+                onRetry={
+                  messages.length > 0
+                    ? () => {
+                        const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+                        if (lastUser) void handleSend(lastUser.content);
+                      }
+                    : undefined
+                }
+                onDismiss={() => setChatError(null)}
+              />
             )}
 
             <form

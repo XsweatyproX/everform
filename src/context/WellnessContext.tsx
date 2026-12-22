@@ -93,6 +93,7 @@ interface WellnessContextValue {
   undoLastWater: (dateKey?: string) => Promise<void>;
   setWaterGoal: (goalMl: number) => Promise<void>;
   logManualSteps: (steps: number, dateKey?: string) => Promise<void>;
+  addSteps: (delta: number, source?: StepDataSource, options?: { silent?: boolean; dateKey?: string }) => void;
   syncNativeSteps: () => Promise<void>;
   saveSleepEntry: (input: {
     entryDate?: string;
@@ -685,6 +686,20 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [runGuarded, showToast, todayKey, upsertStepRecord, user]
   );
 
+  const addSteps = useCallback(
+    (delta: number, source: StepDataSource = 'manual', options?: { silent?: boolean; dateKey?: string }) => {
+      if (!user || !Number.isFinite(delta) || delta <= 0) return;
+      const dateKey = options?.dateKey ?? todayKey;
+      const current = stepLogsRef.current.find((l) => l.entryDate === dateKey)?.steps ?? 0;
+      const nextTotal = Math.min(150000, current + Math.round(delta));
+      const res = upsertStepRecord(user.uid, dateKey, nextTotal, source, `${source}_${dateKey}`);
+      if (!options?.silent) {
+        showToast(`+${Math.round(delta).toLocaleString()} steps · ${res.steps.toLocaleString()} total today`);
+      }
+    },
+    [showToast, todayKey, upsertStepRecord, user]
+  );
+
   const syncNativeSteps = useCallback(async () => {
     if (!user) return;
     await runGuarded('steps_native_sync', async () => {
@@ -831,6 +846,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       undoLastWater,
       setWaterGoal,
       logManualSteps,
+      addSteps,
       syncNativeSteps,
       saveSleepEntry,
       activateEssentialHabit,
@@ -840,6 +856,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [
       activateEssentialHabit,
       activityCapabilities,
+      addSteps,
       completedActivityIdsToday,
       guidance,
       isPending,

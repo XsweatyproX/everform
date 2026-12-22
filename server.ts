@@ -1161,6 +1161,56 @@ function isVerifiedAdmin(user?: VerifiedAuthUser): boolean {
   return Boolean(user?.email && user.emailVerified === true && ADMIN_EMAILS.has(user.email.toLowerCase()));
 }
 
+function timingSafeStringEqual(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a).digest();
+  const hashB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function getEnvAdminCredentials(): { username: string; password: string } | null {
+  const envUser = (process.env.ADMIN_USERNAME || '').trim();
+  const envPass = process.env.ADMIN_PASSWORD || '';
+  if (!envPass) return null;
+  return {
+    username: envUser || 'admin',
+    password: envPass,
+  };
+}
+
+function extractAdminSessionToken(req: express.Request): string | null {
+  const custom = typeof req.headers['x-habimora-admin'] === 'string' ? req.headers['x-habimora-admin'].trim() : '';
+  if (custom.startsWith('hbm_adm_')) return custom;
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer.startsWith('hbm_adm_')) return bearer;
+  }
+  return null;
+}
+
+async function resolveAuthorizedAdmin(
+  req: express.Request
+): Promise<{ authorized: true; label: string; method: 'gmail' | 'admin_session' } | { authorized: false }> {
+  const admToken = extractAdminSessionToken(req);
+  if (admToken) {
+    const sess = authStorage.getAdminSession(admToken);
+    if (sess) {
+      return { authorized: true, label: `@${sess.username} (admin login)`, method: 'admin_session' };
+    }
+  }
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token.split('.').length === 3) {
+      const verified = await verifyFirebaseIdToken(token).catch(() => null);
+      if (verified && isVerifiedAdmin(verified)) {
+        return { authorized: true, label: verified.email || 'Admin Gmail', method: 'gmail' };
+      }
+    }
+  }
+  return { authorized: false };
+}
+
 const ANALYTICS_EPHEMERAL_SALT = crypto.randomBytes(16).toString('hex');
 
 interface DailyAnalyticsBucket {
@@ -1210,6 +1260,42 @@ async function analyticsIpRateLimit(req: express.Request, res: express.Response,
   if (ok) return next();
 }
 
+interface LivePresenceEntry {
+  actorHash: string;
+  authProvider: 'google' | 'apple' | 'password' | 'anon';
+  lastEvent: string;
+  lastSeenAt: number;
+  eventsInSession: number;
+  featureTag?: string;
+}
+
+const livePresenceMap = new Map<string, LivePresenceEntry>();
+
+function recordLivePresence(
+  actorHash: string,
+  authProvider: 'google' | 'apple' | 'password' | 'anon',
+  eventName: string,
+  featureTag?: string
+) {
+  const now = Date.now();
+  const prev = livePresenceMap.get(actorHash);
+  livePresenceMap.set(actorHash, {
+    actorHash,
+    authProvider,
+    lastEvent: eventName,
+    lastSeenAt: now,
+    eventsInSession: (prev?.eventsInSession ?? 0) + 1,
+    featureTag: featureTag || prev?.featureTag,
+  });
+  // Prune stale entries older than 24h to keep memory bounded
+  if (livePresenceMap.size > 2000) {
+    const cutoff = now - 86_400_000;
+    for (const [k, v] of livePresenceMap.entries()) {
+      if (v.lastSeenAt < cutoff) livePresenceMap.delete(k);
+    }
+  }
+}
+
 app.post('/api/analytics/event', analyticsIpRateLimit, async (req, res) => {
   if (!hasOnlyKeys(req.body, ANALYTICS_EVENT_KEYS)) {
     return res.status(400).json({ error: 'Unexpected fields in analytics event.' });
@@ -1220,15 +1306,11 @@ app.post('/api/analytics/event', analyticsIpRateLimit, async (req, res) => {
   }
 
   let actorSource = typeof req.body.sessionId === 'string' ? req.body.sessionId.slice(0, 64) : 'anon';
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.slice(7).trim();
-    if (token && token.length <= 4096) {
-      const verified = await verifyFirebaseIdToken(token).catch(() => null);
-      if (verified?.uid) {
-        actorSource = `uid:${verified.uid}`;
-      }
-    }
+  let actorProvider: 'google' | 'apple' | 'password' | 'anon' = 'anon';
+  const authUser = await getAuthenticatedUser(req).catch(() => null);
+  if (authUser?.uid) {
+    actorSource = `uid:${authUser.uid}`;
+    actorProvider = authUser.authProvider;
   }
 
   const dateKey = getUtcDateKey(0);
@@ -1247,6 +1329,14 @@ app.post('/api/analytics/event', analyticsIpRateLimit, async (req, res) => {
       else if (typeof v === 'boolean') safeProps[k.slice(0, 32)] = v;
     }
   }
+
+  const featureTag =
+    typeof safeProps.feature === 'string'
+      ? safeProps.feature
+      : typeof safeProps.screen === 'string'
+      ? safeProps.screen
+      : undefined;
+  recordLivePresence(actorHash, actorProvider, eventName, featureTag);
 
   const bucket = getOrCreateAnalyticsBucket(dateKey);
   if (bucket.actors.size < 5000) {
@@ -1291,8 +1381,111 @@ app.post('/api/analytics/event', analyticsIpRateLimit, async (req, res) => {
   return res.status(202).json({ ok: true });
 });
 
-app.get('/api/analytics/summary', requireFirebaseAuth, async (req, res) => {
-  if (!isVerifiedAdmin(req.authUser)) {
+// ---- Admin Username & Password Auth (Env Override or One-Time Claimed Scrypt Hash) ----
+app.get('/api/admin/auth/status', async (req, res) => {
+  const envCreds = getEnvAdminCredentials();
+  if (envCreds) {
+    return res.json({ configured: true, source: 'env' });
+  }
+  const claimed = authStorage.getAdminCredentials();
+  if (claimed) {
+    return res.json({ configured: true, source: 'claimed' });
+  }
+  return res.json({ configured: false, source: 'unconfigured' });
+});
+
+app.post('/api/admin/auth/setup', async (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const allowed = await enforceLimit(res, `adm_setup:ip:${ip}`, 10, 'Too many setup attempts. Please wait.');
+  if (!allowed) return;
+
+  if (getEnvAdminCredentials() || authStorage.getAdminCredentials()) {
+    return res.status(409).json({ error: 'Admin account is already configured.' });
+  }
+
+  const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) {
+    return res.status(400).json({ error: 'Admin username must be 3–32 characters (letters, numbers, _, ., -).' });
+  }
+  if (password.length < 6 || password.length > 128) {
+    return res.status(400).json({ error: 'Admin password must be at least 6 characters.' });
+  }
+
+  try {
+    const passwordHash = await hashPassword(password);
+    const saved = await authStorage.claimAdminCredentials(username, passwordHash);
+    const session = authStorage.createAdminSession(saved.username);
+    return res.status(201).json({ ok: true, token: session.token, username: saved.username, source: 'claimed' });
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code;
+    if (code === 'ADMIN_ALREADY_CLAIMED') {
+      return res.status(409).json({ error: 'Admin account is already configured.' });
+    }
+    return res.status(500).json({ error: 'Could not configure admin account.' });
+  }
+});
+
+app.post('/api/admin/auth/login', async (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const allowed = await enforceLimit(res, `adm_login:ip:${ip}`, 20, 'Too many login attempts. Please wait.');
+  if (!allowed) return;
+
+  const lockout = checkFailedAttemptLockout(`adm:${ip}`);
+  if (lockout.locked) {
+    return res.status(429).json({
+      error: `Too many failed admin attempts. Try again in ${Math.ceil((lockout.retryAfterSec || 60) / 60)} min.`,
+    });
+  }
+
+  const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!username || !password) {
+    return res.status(400).json({ error: 'Enter both admin username and password.' });
+  }
+
+  const envCreds = getEnvAdminCredentials();
+  let ok = false;
+  let resolvedUsername = username;
+
+  if (envCreds) {
+    const userMatch = timingSafeStringEqual(username.toLowerCase(), envCreds.username.toLowerCase());
+    const passMatch = timingSafeStringEqual(password, envCreds.password);
+    ok = userMatch && passMatch;
+    resolvedUsername = envCreds.username;
+  } else {
+    const claimed = authStorage.getAdminCredentials();
+    if (!claimed) {
+      return res.status(409).json({
+        error: 'Admin login has not been set up yet. Complete first-run setup first.',
+        needsSetup: true,
+      });
+    }
+    const userMatch = timingSafeStringEqual(username.toLowerCase(), claimed.normalizedUsername);
+    const passMatch = await verifyPassword(password, claimed.passwordHash);
+    ok = userMatch && passMatch;
+    resolvedUsername = claimed.username;
+  }
+
+  if (!ok) {
+    recordFailedAttempt(`adm:${ip}`);
+    return res.status(401).json({ error: 'Invalid admin username or password.' });
+  }
+
+  clearFailedAttempts(`adm:${ip}`);
+  const session = authStorage.createAdminSession(resolvedUsername);
+  return res.json({ ok: true, token: session.token, username: resolvedUsername });
+});
+
+app.post('/api/admin/auth/logout', (req, res) => {
+  const token = extractAdminSessionToken(req);
+  if (token) authStorage.deleteAdminSession(token);
+  return res.json({ ok: true });
+});
+
+app.get('/api/analytics/summary', async (req, res) => {
+  const admin = await resolveAuthorizedAdmin(req);
+  if (!admin.authorized) {
     return res.status(403).json({ error: 'Administrator access required.' });
   }
 
@@ -1400,6 +1593,116 @@ app.get('/api/analytics/summary', requireFirebaseAuth, async (req, res) => {
   });
 });
 
+// ---- Admin-Only Live Console Overview (Verified Admin Gmail OR Admin Session Token) ----
+app.get('/api/admin/overview', async (req, res) => {
+  const admin = await resolveAuthorizedAdmin(req);
+  if (!admin.authorized) {
+    return res.status(403).json({ error: 'Administrator access required.' });
+  }
+  const adminIdentityLabel = admin.label;
+
+  const now = Date.now();
+  const keys14 = Array.from({ length: 14 }, (_, i) => getUtcDateKey(13 - i));
+  const dailySeries = keys14.map((dateKey) => {
+    const bucket = dailyAnalyticsStore.get(dateKey);
+    return {
+      dateKey,
+      label: dateKey.slice(5),
+      activeUsers: bucket?.actors.size ?? 0,
+      events: bucket?.totalEvents ?? 0,
+    };
+  });
+
+  const eventTotals = new Map<string, number>();
+  const errorTotals = new Map<string, number>();
+  const active30 = new Set<string>();
+  const active7 = new Set<string>();
+  const active1 = new Set<string>();
+  const keys30 = Array.from({ length: 30 }, (_, i) => getUtcDateKey(i));
+  const keys7Set = new Set(keys30.slice(0, 7));
+  const todayKey = keys30[0];
+  let totalEvents = 0;
+  let loadMsSum = 0;
+  let loadMsCount = 0;
+
+  for (const dk of keys30) {
+    const bucket = dailyAnalyticsStore.get(dk);
+    if (!bucket) continue;
+    for (const a of bucket.actors) {
+      active30.add(a);
+      if (keys7Set.has(dk)) active7.add(a);
+      if (dk === todayKey) active1.add(a);
+    }
+    for (const [ev, cnt] of bucket.eventCounts.entries()) {
+      eventTotals.set(ev, (eventTotals.get(ev) ?? 0) + cnt);
+    }
+    for (const [code, cnt] of bucket.errorCounts.entries()) {
+      errorTotals.set(code, (errorTotals.get(code) ?? 0) + cnt);
+    }
+    totalEvents += bucket.totalEvents;
+    loadMsSum += bucket.loadMsSum;
+    loadMsCount += bucket.loadMsCount;
+  }
+
+  const liveCutoff15m = now - 15 * 60 * 1000;
+  const liveCutoff24h = now - 24 * 60 * 60 * 1000;
+  const liveSessions = [...livePresenceMap.values()]
+    .filter((entry) => entry.lastSeenAt >= liveCutoff24h)
+    .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
+    .slice(0, 25)
+    .map((entry) => ({
+      sessionTag: entry.actorHash.slice(0, 8),
+      authProvider: entry.authProvider,
+      lastEvent: entry.lastEvent,
+      featureTag: entry.featureTag || null,
+      lastSeenAt: new Date(entry.lastSeenAt).toISOString(),
+      activeNow: entry.lastSeenAt >= liveCutoff15m,
+      eventsInSession: entry.eventsInSession,
+    }));
+
+  const liveNowCount = liveSessions.filter((s) => s.activeNow).length;
+  const featureBreakdown = [...eventTotals.entries()]
+    .map(([event, count]) => ({
+      event,
+      count,
+      sharePct: totalEvents > 0 ? Math.round((count / totalEvents) * 100) : 0,
+    }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 14);
+
+  const started = eventTotals.get('onboarding_started') ?? 0;
+  const completed = eventTotals.get('onboarding_completed') ?? 0;
+  const abandoned = eventTotals.get('onboarding_abandoned') ?? 0;
+  const accountStats = authStorage.getAdminAccountStats();
+
+  return res.json({
+    generatedAt: new Date(now).toISOString(),
+    adminEmail: adminIdentityLabel,
+    aiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
+    storageMode: adminCtx ? 'firestore_admin' : 'memory_and_local_store',
+    liveNowCount,
+    dau: active1.size,
+    wau: active7.size,
+    mau: active30.size,
+    totalEvents,
+    avgLoadMs: loadMsCount > 0 ? Math.round(loadMsSum / loadMsCount) : null,
+    onboarding: {
+      started,
+      completed,
+      abandoned,
+      completionRate: started > 0 ? Math.min(100, Math.round((completed / started) * 100)) : 0,
+    },
+    dailySeries,
+    featureBreakdown,
+    commonErrors: [...errorTotals.entries()]
+      .map(([code, count]) => ({ code, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8),
+    liveSessions,
+    accounts: accountStats,
+  });
+});
+
 // ---- Protected Server-Side Group Invite Verification & Atomic Join ----
 const JOIN_GROUP_KEYS = new Set(['inviteCode']);
 const INVITE_CODE_RE = /^[A-Z0-9]{6,10}$/;
@@ -1431,8 +1734,8 @@ app.post('/api/groups/join', joinIpRateLimit, requireFirebaseAuth, joinUserRateL
   }
 });
 
-// ---- Protected AI Endpoints (Require Verified Firebase ID Token + Rate Limits) ----
-app.use('/api/ai', aiIpRateLimit, requireFirebaseAuth, aiUserRateLimit);
+// ---- Protected AI Endpoints (Require Verified Firebase OR Password Session + Rate Limits) ----
+app.use('/api/ai', aiIpRateLimit, requireAnyAuth, aiUserRateLimit);
 
 // Strictly numeric aggregate allowlist for optional opt-in health wellness stats
 // (never accepts free-text medication names, dosages, instructions, or clinical notes)

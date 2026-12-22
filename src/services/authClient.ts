@@ -46,6 +46,7 @@ export interface CheckUsernameResponse {
   normalized?: string;
   error?: string;
   message?: string;
+  networkError?: boolean;
 }
 
 export interface AuthSessionResponse {
@@ -62,14 +63,33 @@ export interface AuthSessionResponse {
   error?: string;
 }
 
-export async function apiCheckUsername(username: string): Promise<CheckUsernameResponse> {
+export async function apiCheckUsername(
+  username: string,
+  signal?: AbortSignal
+): Promise<CheckUsernameResponse> {
   try {
     const res = await fetch(`/api/auth/check-username?username=${encodeURIComponent(username.trim())}`, {
       credentials: 'include',
+      signal,
     });
-    return (await res.json()) as CheckUsernameResponse;
-  } catch {
-    return { available: false, message: 'Unable to verify username right now.' };
+    const data = (await res.json().catch(() => null)) as CheckUsernameResponse | null;
+    if (!res.ok || !data) {
+      return {
+        available: false,
+        networkError: true,
+        message: data?.error || 'Could not reach server to check username. Tap retry.',
+      };
+    }
+    return data;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    return {
+      available: false,
+      networkError: true,
+      message: 'Unable to verify username right now. Check your connection and retry.',
+    };
   }
 }
 

@@ -1,26 +1,36 @@
 import type { AIChatRequest, AIChatResponse, AIReviewRequest, AIReviewResponse } from '../core';
+import { getLocalSessionToken } from './authClient';
 import { auth } from './firebase';
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const currentUser = auth.currentUser;
-  if (!currentUser) {
-    throw new Error('Please sign in to use Habimora AI.');
+  if (currentUser) {
+    const idToken = await currentUser.getIdToken().catch(() => null);
+    if (idToken) {
+      headers.Authorization = `Bearer ${idToken}`;
+      return headers;
+    }
   }
-  const idToken = await currentUser.getIdToken();
-  headers.Authorization = `Bearer ${idToken}`;
+  const sessionToken = getLocalSessionToken();
+  if (sessionToken) {
+    headers['x-habimora-session'] = sessionToken;
+    headers.Authorization = `Bearer ${sessionToken}`;
+    return headers;
+  }
   return headers;
 }
 
 /**
  * Typed client calling Habimora's authenticated server-side AI routes.
- * On React Native / Expo, swap the base URL to your hosted API endpoint.
+ * Supports both Firebase (Google/Apple) and Habimora username/password sessions.
  */
 export async function requestAIReview(req: AIReviewRequest): Promise<AIReviewResponse> {
   const headers = await getAuthHeaders();
   const res = await fetch('/api/ai/review', {
     method: 'POST',
     headers,
+    credentials: 'include',
     body: JSON.stringify(req),
   });
   const data = await res.json().catch(() => ({ error: 'Invalid response from server.' }));
@@ -35,6 +45,7 @@ export async function requestAIChat(req: AIChatRequest): Promise<AIChatResponse>
   const res = await fetch('/api/ai/chat', {
     method: 'POST',
     headers,
+    credentials: 'include',
     body: JSON.stringify(req),
   });
   const data = await res.json().catch(() => ({ error: 'Invalid response from server.' }));
@@ -57,6 +68,7 @@ export async function requestSpacesAISearch(
   const res = await fetch('/api/ai/spaces-search', {
     method: 'POST',
     headers,
+    credentials: 'include',
     body: JSON.stringify({ query, items }),
   });
   const data = await res.json().catch(() => ({ error: 'Invalid response from server.' }));

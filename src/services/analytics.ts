@@ -104,11 +104,18 @@ export async function trackEvent(
     if (auth.currentUser) {
       const token = await auth.currentUser.getIdToken().catch(() => null);
       if (token) headers.Authorization = `Bearer ${token}`;
+    } else {
+      const localToken = typeof window !== 'undefined' ? window.localStorage.getItem('hbm_session_token') : null;
+      if (localToken) {
+        headers['x-habimora-session'] = localToken;
+        headers.Authorization = `Bearer ${localToken}`;
+      }
     }
 
     await fetch('/api/analytics/event', {
       method: 'POST',
       headers,
+      credentials: 'include',
       keepalive: true,
       body: JSON.stringify({
         event: eventName,
@@ -141,13 +148,176 @@ export interface AdminAnalyticsSummary {
   storageMode: 'firestore_admin' | 'memory_beta';
 }
 
-export async function fetchAdminAnalyticsSummary(): Promise<AdminAnalyticsSummary | null> {
+export interface AdminOverviewResponse {
+  generatedAt: string;
+  adminEmail: string | null;
+  aiConfigured: boolean;
+  storageMode: 'firestore_admin' | 'memory_and_local_store';
+  liveNowCount: number;
+  dau: number;
+  wau: number;
+  mau: number;
+  totalEvents: number;
+  avgLoadMs: number | null;
+  onboarding: {
+    started: number;
+    completed: number;
+    abandoned: number;
+    completionRate: number;
+  };
+  dailySeries: Array<{
+    dateKey: string;
+    label: string;
+    activeUsers: number;
+    events: number;
+  }>;
+  featureBreakdown: Array<{
+    event: string;
+    count: number;
+    sharePct: number;
+  }>;
+  commonErrors: Array<{ code: string; count: number }>;
+  liveSessions: Array<{
+    sessionTag: string;
+    authProvider: 'google' | 'apple' | 'password' | 'anon';
+    lastEvent: string;
+    featureTag: string | null;
+    lastSeenAt: string;
+    activeNow: boolean;
+    eventsInSession: number;
+  }>;
+  accounts: {
+    totalPasswordAccounts: number;
+    activeSessionCount: number;
+    recentAccounts: Array<{
+      username: string;
+      createdAt: string;
+      updatedAt: string;
+      habitsCount: number;
+      entriesCount: number;
+      workoutsCount: number;
+    }>;
+  };
+}
+
+// Kept strictly in JS memory (never written to localStorage or sessionStorage)
+let inMemoryAdminToken: string | null = null;
+
+export function hasAdminSessionToken(): boolean {
+  return Boolean(inMemoryAdminToken);
+}
+
+export function clearAdminSessionToken(): void {
+  inMemoryAdminToken = null;
+}
+
+async function getAdminAuthHeaders(): Promise<Record<string, string> | null> {
+  if (inMemoryAdminToken) {
+    return {
+      'x-habimora-admin': inMemoryAdminToken,
+      Authorization: `Bearer ${inMemoryAdminToken}`,
+    };
+  }
   if (!auth.currentUser) return null;
   const token = await auth.currentUser.getIdToken().catch(() => null);
   if (!token) return null;
-  const res = await fetch('/api/analytics/summary', {
-    headers: { Authorization: `Bearer ${token}` },
+  return { Authorization: `Bearer ${token}` };
+}
+
+export interface AdminAuthStatus {
+  configured: boolean;
+  source: 'env' | 'claimed' | 'unconfigured';
+}
+
+export async function fetchAdminAuthStatus(): Promise<AdminAuthStatus> {
+  const res = await fetch('/api/admin/auth/status', { credentials: 'include' });
+  if (!res.ok) {
+    return { configured: true, source: 'env' };
+  }
+  return (await res.json()) as AdminAuthStatus;
+}
+
+export async function setupAdminAccount(
+  username: string,
+  password: string
+): Promise<{ ok: true; username: string } | { ok: false; error: string }> {
+  const res = await fetch('/api/admin/auth/setup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ username: username.trim(), password }),
   });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    token?: string;
+    username?: string;
+    error?: string;
+  };
+  if (!res.ok || !data.token) {
+    return { ok: false, error: data.error || 'Could not configure admin account.' };
+  }
+  inMemoryAdminToken = data.token;
+  return { ok: true, username: data.username || username.trim() };
+}
+
+export async function loginAdminAccount(
+  username: string,
+  password: string
+): Promise<{ ok: true; username: string } | { ok: false; error: string; needsSetup?: boolean }> {
+  const res = await fetch('/api/admin/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ username: username.trim(), password }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    token?: string;
+    username?: string;
+    error?: string;
+    needsSetup?: boolean;
+  };
+  if (!res.ok || !data.token) {
+    return {
+      ok: false,
+      error: data.error || 'Invalid admin username or password.',
+      needsSetup: Boolean(data.needsSetup),
+    };
+  }
+  inMemoryAdminToken = data.token;
+  return { ok: true, username: data.username || username.trim() };
+}
+
+export async function logoutAdminAccount(): Promise<void> {
+  const token = inMemoryAdminToken;
+  inMemoryAdminToken = null;
+  if (!token) return;
+  try {
+    await fetch('/api/admin/auth/logout', {
+      method: 'POST',
+      headers: {
+        'x-habimora-admin': token,
+        Authorization: `Bearer ${token}`,
+      },
+      credentials: 'include',
+    });
+  } catch {
+    // Best effort
+  }
+}
+
+export async function fetchAdminAnalyticsSummary(): Promise<AdminAnalyticsSummary | null> {
+  const headers = await getAdminAuthHeaders();
+  if (!headers) return null;
+  const res = await fetch('/api/analytics/summary', { headers, credentials: 'include' });
   if (!res.ok) return null;
   return (await res.json()) as AdminAnalyticsSummary;
+}
+
+export async function fetchAdminOverview(): Promise<AdminOverviewResponse | null> {
+  const headers = await getAdminAuthHeaders();
+  if (!headers) return null;
+  const res = await fetch('/api/admin/overview', { headers, credentials: 'include' });
+  if (!res.ok) return null;
+  return (await res.json()) as AdminOverviewResponse;
 }

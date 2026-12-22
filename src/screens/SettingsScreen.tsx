@@ -14,7 +14,9 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Globe,
   HeartPulse,
+  HelpCircle,
   KeyRound,
   LayoutGrid,
   Lock,
@@ -48,8 +50,13 @@ import { useCelebration } from '../context/CelebrationContext';
 import { useFeatures } from '../context/FeaturesContext';
 import { useTheme } from '../context/ThemeContext';
 import { useWellness } from '../context/WellnessContext';
-import { fetchAdminAnalyticsSummary, type AdminAnalyticsSummary } from '../services/analytics';
+import {
+  fetchAdminAnalyticsSummary,
+  hasAdminSessionToken,
+  type AdminAnalyticsSummary,
+} from '../services/analytics';
 import { apiCheckUsername } from '../services/authClient';
+import { AdminDashboardSheet } from '../components/AdminDashboardSheet';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LaunchReadinessModal } from '../components/LaunchReadinessModal';
 import { PWAInstallButton } from '../components/PWAInstallButton';
@@ -108,6 +115,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [wellnessOpen, setWellnessOpen] = useState(false);
   const [widgetsOpen, setWidgetsOpen] = useState(false);
   const [readinessOpen, setReadinessOpen] = useState(false);
+  const [adminDashboardOpen, setAdminDashboardOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [language, setLanguage] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('hbm_lang') || 'English';
+    } catch {
+      return 'English';
+    }
+  });
 
   // Admin analytics (only populated for verified admin email on backend)
   const [adminAnalytics, setAdminAnalytics] = useState<AdminAnalyticsSummary | null>(null);
@@ -162,7 +178,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
   useEffect(() => {
     let cancelled = false;
-    if (!user?.email) return;
+    if (!user?.email && !hasAdminSessionToken()) return;
     void fetchAdminAnalyticsSummary().then((summary) => {
       if (!cancelled && summary) setAdminAnalytics(summary);
     });
@@ -1077,20 +1093,101 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             />
           </label>
 
-          <button
-            type="button"
-            onClick={() => setReadinessOpen(true)}
-            className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-[var(--ef-ink)]"
-          >
-            <span className="flex items-center gap-2">
-              <ClipboardCheck className="w-4 h-4 text-[var(--ef-coral)]" />
-              Launch readiness & feature status
-            </span>
-            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)]" />
-          </button>
+          {/* App Preferences: Language, Help & Version */}
+          <div className="pt-1 space-y-2 border-t border-[var(--ef-border)]/70">
+            <div className="flex items-center justify-between rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 text-xs">
+              <span className="flex items-center gap-2 font-medium text-[var(--ef-ink)]">
+                <Globe className="w-4 h-4 text-[var(--ef-coral)]" />
+                Language
+              </span>
+              <select
+                value={language}
+                aria-label="App language"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setLanguage(val);
+                  try {
+                    window.localStorage.setItem('hbm_lang', val);
+                  } catch {
+                    // ignore
+                  }
+                  showToast(`Language preference set to ${val}`);
+                }}
+                className="bg-transparent text-xs font-medium text-[var(--ef-ink-secondary)] focus:outline-hidden"
+              >
+                <option value="English">English</option>
+                <option value="Español">Español</option>
+                <option value="Français">Français</option>
+                <option value="Deutsch">Deutsch</option>
+                <option value="Hausa">Hausa</option>
+                <option value="العربية">العربية</option>
+              </select>
+            </div>
 
+            <button
+              type="button"
+              onClick={() => setHelpOpen(true)}
+              className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-[var(--ef-ink)]"
+            >
+              <span className="flex items-center gap-2">
+                <HelpCircle className="w-4 h-4 text-[var(--ef-coral)]" />
+                Help & Support FAQ
+              </span>
+              <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)]" />
+            </button>
+
+            <div className="flex items-center justify-between px-1 text-[11px] text-[var(--ef-ink-muted)]">
+              <span>Habimora Version</span>
+              <span className="tabular-nums font-mono">1.2.0 (build 2026.12)</span>
+            </div>
+
+            {!adminAnalytics && (
+              <button
+                type="button"
+                onClick={() => setAdminDashboardOpen(true)}
+                className="tap-press w-full min-h-[40px] rounded-2xl border border-[var(--ef-border)]/70 bg-transparent px-3.5 py-2 flex items-center justify-between text-[11px] font-medium text-[var(--ef-ink-muted)] hover:text-[var(--ef-ink-secondary)] hover:border-[var(--ef-border)] transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <Lock className="w-3.5 h-3.5" />
+                  Admin sign in
+                </span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Admin-only Console & Launch Readiness (strictly verified admin session or owner Gmail) */}
           {adminAnalytics && (
-            <div className="pt-1 space-y-2">
+            <div className="pt-2 space-y-2 border-t border-[var(--ef-border)]/70">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ef-sage)] px-1">
+                Owner Admin Controls
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdminDashboardOpen(true)}
+                className="tap-press w-full rounded-2xl border border-[var(--ef-sage)]/45 bg-[var(--ef-sage)]/10 px-3.5 py-3 flex items-center justify-between text-xs font-semibold text-[var(--ef-ink)]"
+              >
+                <span className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-[var(--ef-sage)]" />
+                  Admin Dashboard (Live Users & Graphs)
+                </span>
+                <span className="text-[11px] text-[var(--ef-sage)] tabular-nums">
+                  DAU {adminAnalytics.dau} · WAU {adminAnalytics.wau}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setReadinessOpen(true)}
+                className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-[var(--ef-ink)]"
+              >
+                <span className="flex items-center gap-2">
+                  <ClipboardCheck className="w-4 h-4 text-[var(--ef-coral)]" />
+                  Launch readiness & feature status
+                </span>
+                <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)]" />
+              </button>
+
               <button
                 type="button"
                 onClick={() => setShowAdminAnalytics((v) => !v)}
@@ -1098,29 +1195,27 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               >
                 <span className="flex items-center gap-2">
                   <BarChart3 className="w-4 h-4 text-[var(--ef-coral)]" />
-                  Admin Analytics Summary
+                  Quick Metrics Snapshot
                 </span>
-                <span className="text-[11px] text-[var(--ef-ink-secondary)]">
-                  DAU {adminAnalytics.dau} · WAU {adminAnalytics.wau}
-                </span>
+                <ChevronRight className={`w-4 h-4 text-[var(--ef-ink-muted)] transition-transform ${showAdminAnalytics ? 'rotate-90' : ''}`} />
               </button>
               {showAdminAnalytics && (
                 <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] p-3.5 text-xs space-y-1.5 text-[var(--ef-ink-secondary)]">
                   <div className="flex justify-between">
                     <span>DAU / WAU / MAU</span>
-                    <span className="font-semibold text-[var(--ef-ink)]">
+                    <span className="font-semibold text-[var(--ef-ink)] tabular-nums">
                       {adminAnalytics.dau} / {adminAnalytics.wau} / {adminAnalytics.mau}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span>Onboarding completion</span>
-                    <span className="font-semibold text-[var(--ef-ink)]">
+                    <span className="font-semibold text-[var(--ef-ink)] tabular-nums">
                       {adminAnalytics.onboarding.completionRate}% ({adminAnalytics.onboarding.completed}/{adminAnalytics.onboarding.started})
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span>Total events (30d)</span>
-                    <span className="font-semibold text-[var(--ef-ink)]">{adminAnalytics.totalEvents}</span>
+                    <span className="font-semibold text-[var(--ef-ink)] tabular-nums">{adminAnalytics.totalEvents}</span>
                   </div>
                 </div>
               )}
@@ -1174,7 +1269,66 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <RemindersSheet open={remindersOpen} onClose={() => setRemindersOpen(false)} />
       <WellnessProfileSheet open={wellnessOpen} onClose={() => setWellnessOpen(false)} />
       <WidgetShowcaseSheet open={widgetsOpen} onClose={() => setWidgetsOpen(false)} />
-      <LaunchReadinessModal open={readinessOpen} onClose={() => setReadinessOpen(false)} />
+      <AdminDashboardSheet
+        open={adminDashboardOpen}
+        onClose={() => setAdminDashboardOpen(false)}
+        onOpenLaunchReadiness={() => {
+          setAdminDashboardOpen(false);
+          setReadinessOpen(true);
+        }}
+        onAuthChange={(authorized) => {
+          if (authorized) {
+            void fetchAdminAnalyticsSummary().then((summary) => setAdminAnalytics(summary));
+          } else {
+            setAdminAnalytics(null);
+          }
+        }}
+      />
+      {adminAnalytics && (
+        <LaunchReadinessModal open={readinessOpen} onClose={() => setReadinessOpen(false)} />
+      )}
+
+      {helpOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
+          onClick={() => setHelpOpen(false)}
+        >
+          <div
+            className="w-full sm:max-w-md max-h-[82dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] hm-squircle border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4 overflow-y-auto hm-scroll hm-sheet-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">Help & FAQ</h3>
+              <button
+                type="button"
+                onClick={() => setHelpOpen(false)}
+                aria-label="Close help"
+                className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs text-[var(--ef-ink-secondary)] leading-relaxed">
+              <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] p-3.5 space-y-1">
+                <div className="font-semibold text-[var(--ef-ink)]">How do steps & sleep tracking work?</div>
+                <p>Use Live Step Tracking (with device motion) or quick-add step buttons in Wellness. Tap “I&apos;m sleeping now” to lock the sleep screen and slide “Woken Up” in the morning to calculate exact hours.</p>
+              </div>
+              <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] p-3.5 space-y-1">
+                <div className="font-semibold text-[var(--ef-ink)]">Can I use Habimora offline?</div>
+                <p>Yes. Habits, workouts, sleep timer, and journal drafts work offline and sync automatically when your connection returns.</p>
+              </div>
+              <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] p-3.5 space-y-1">
+                <div className="font-semibold text-[var(--ef-ink)]">Can I log in with both Google and username/password?</div>
+                <p>Yes. If you signed in with Google first, go to Account Security above to add a username and hashed password.</p>
+              </div>
+              <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] p-3.5 space-y-1">
+                <div className="font-semibold text-[var(--ef-ink)]">How do I delete my account or export my data?</div>
+                <p>Scroll to “Your Data” below to export everything as JSON or permanently delete all of your Habimora data.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={confirmSignOut}

@@ -28,9 +28,11 @@ import {
 } from '../core';
 import { useApp } from '../context/AppContext';
 import { useWellness } from '../context/WellnessContext';
-import { formatStepSourceLabel } from '../services/activityBridge';
+import { formatStepSourceLabel, startDeviceMotionPedometer } from '../services/activityBridge';
 import { ExerciseIllustration } from './ExerciseIllustration';
 import { GuidedActivityPlayer } from './GuidedActivityPlayer';
+import { startSleepLock } from './SleepLockdownOverlay';
+import { RollingNumber } from './ui/TactileControls';
 import { WellnessProfileSheet } from './WellnessProfileSheet';
 import { WidgetShowcaseSheet } from './WidgetShowcaseSheet';
 
@@ -52,12 +54,13 @@ export const WellnessDashboardView: React.FC = () => {
     logWater,
     undoLastWater,
     logManualSteps,
+    addSteps,
     syncNativeSteps,
     saveSleepEntry,
     markGuidedActivityComplete,
     isPending,
   } = useWellness();
-  const { todayKey } = useApp();
+  const { todayKey, user, showToast } = useApp();
 
   const [section, setSection] = useState<WellnessSection>('overview');
   const [stepRange, setStepRange] = useState<'7d' | '30d'>('7d');
@@ -66,6 +69,46 @@ export const WellnessDashboardView: React.FC = () => {
   const [activeActivity, setActiveActivity] = useState<GuidedActivity | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [widgetsOpen, setWidgetsOpen] = useState(false);
+  const [liveStepsActive, setLiveStepsActive] = useState(false);
+  const [liveStepsSessionCount, setLiveStepsSessionCount] = useState(0);
+  const [liveStepsError, setLiveStepsError] = useState<string | null>(null);
+  const stopMotionRef = React.useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      stopMotionRef.current?.();
+      stopMotionRef.current = null;
+    };
+  }, []);
+
+  const toggleLiveStepCounter = async () => {
+    if (liveStepsActive) {
+      stopMotionRef.current?.();
+      stopMotionRef.current = null;
+      setLiveStepsActive(false);
+      showToast(`Stopped live step counter (+${liveStepsSessionCount} steps).`);
+      return;
+    }
+    setLiveStepsError(null);
+    const res = await startDeviceMotionPedometer(() => {
+      setLiveStepsSessionCount((c) => c + 1);
+      addSteps(1, 'device_motion', { silent: true });
+    });
+    if (!res.ok) {
+      setLiveStepsError(res.message);
+      showToast(res.message);
+      return;
+    }
+    stopMotionRef.current = res.stop;
+    setLiveStepsSessionCount(0);
+    setLiveStepsActive(true);
+    showToast('Live step counter active — walk with your phone to count.');
+  };
+
+  const handleStartSleepNow = () => {
+    if (!user) return;
+    startSleepLock(user.uid, windDownDone);
+  };
 
   // Sleep editor state
   const [bedtime, setBedtime] = useState(todaySleep?.bedtime ?? wellnessProfile.preferredBedtime);
@@ -243,7 +286,7 @@ export const WellnessDashboardView: React.FC = () => {
             </button>
           </div>
 
-          {/* Quick Hydration Tap Bar */}
+          {/* Quick Actions: Hydration & Sleep Lockdown */}
           <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 flex items-center justify-between gap-2">
             <span className="text-[13px] font-medium inline-flex items-center gap-1.5">
               <Droplets className="w-4 h-4 text-[var(--ef-coral)]" />Quick water
@@ -254,13 +297,25 @@ export const WellnessDashboardView: React.FC = () => {
                   key={ml}
                   type="button"
                   onClick={() => void logWater(ml)}
-                  className="tap-press min-h-[34px] px-3 rounded-full border border-[var(--ef-border)] text-[12px] font-medium tabular-nums"
+                  className="tap-press min-h-[38px] px-3.5 rounded-full border border-[var(--ef-border)] text-[12px] font-medium tabular-nums"
                 >
                   +{ml} ml
                 </button>
               ))}
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={handleStartSleepNow}
+            className="tap-press w-full min-h-[52px] rounded-[22px] border border-[#D9B675]/40 bg-[#171815] text-[#F1EFE6] px-4 flex items-center justify-between gap-3"
+          >
+            <span className="inline-flex items-center gap-2.5 text-[13px] font-semibold">
+              <Moon className="w-4 h-4 text-[#D9B675]" />
+              I&apos;m sleeping now — Lock screen
+            </span>
+            <span className="text-[11px] text-[#D9B675] font-medium">Start timer</span>
+          </button>
 
           {/* Suggested Guided Activity */}
           {recommendedActivities.length > 0 && (
@@ -388,7 +443,7 @@ export const WellnessDashboardView: React.FC = () => {
                   Steps today · {formatStepSourceLabel(todaySteps?.source ?? activityCapabilities.activeSource)}
                 </p>
                 <div className="font-editorial text-[36px] font-semibold tabular-nums leading-tight">
-                  {stepsCount.toLocaleString()}
+                  <RollingNumber value={stepsCount.toLocaleString()} />
                 </div>
                 <p className="text-[12px] text-[var(--ef-ink-secondary)] tabular-nums">
                   {todaySteps ? `~${formatDistanceKm(todaySteps.distanceMeters)} est.` : 'No reading logged yet'}
@@ -400,17 +455,59 @@ export const WellnessDashboardView: React.FC = () => {
                 disabled={isPending('steps_native_sync')}
                 onClick={() => void syncNativeSteps()}
                 aria-label="Sync device steps"
-                className="tap-press min-h-[38px] px-3 rounded-full border border-[var(--ef-border)] text-[12px] inline-flex items-center gap-1.5"
+                className="tap-press min-h-[40px] px-3.5 rounded-full border border-[var(--ef-border)] text-[12px] inline-flex items-center gap-1.5"
               >
                 <RefreshCw className="w-3.5 h-3.5" />Sync
               </button>
             </div>
 
             {wellnessProfile.stepGoalEnabled && (
-              <div className="w-full h-2 rounded-full bg-[var(--ef-bar-track)] overflow-hidden">
-                <div className="h-full rounded-full bg-[var(--ef-coral)] transition-all" style={{ width: `${stepsPct}%` }} />
+              <div className="w-full h-2.5 rounded-full bg-[var(--ef-bar-track)] overflow-hidden">
+                <div className="h-full rounded-full bg-[var(--ef-coral)] transition-all duration-300" style={{ width: `${stepsPct}%` }} />
               </div>
             )}
+
+            {/* Live DeviceMotion Pedometer Control */}
+            <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] p-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold flex items-center gap-1.5">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      liveStepsActive ? 'bg-[var(--ef-sage)] animate-pulse' : 'bg-[var(--ef-ink-muted)]'
+                    }`}
+                  />
+                  {liveStepsActive ? `Counting live (+${liveStepsSessionCount})` : 'Live Motion Counter'}
+                </div>
+                <div className="text-[11px] text-[var(--ef-ink-secondary)] truncate">
+                  {liveStepsError || (liveStepsActive ? 'Keep walking with your phone' : 'Uses accelerometer peaks')}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void toggleLiveStepCounter()}
+                className={`tap-press min-h-[40px] px-3.5 rounded-full text-xs font-semibold shrink-0 ${
+                  liveStepsActive
+                    ? 'bg-[#C93B32]/15 text-[#E07A6B] border border-[#C93B32]/35'
+                    : 'bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)]'
+                }`}
+              >
+                {liveStepsActive ? 'Stop' : 'Start'}
+              </button>
+            </div>
+
+            {/* Quick-Add Step Increments */}
+            <div className="grid grid-cols-3 gap-2">
+              {[250, 500, 1000].map((inc) => (
+                <button
+                  key={inc}
+                  type="button"
+                  onClick={() => addSteps(inc, 'manual')}
+                  className="tap-press min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-xs font-semibold tabular-nums hover:border-[var(--ef-coral)]"
+                >
+                  +{inc.toLocaleString()} steps
+                </button>
+              ))}
+            </div>
 
             <form onSubmit={(e) => void handleManualStepsSubmit(e)} className="flex gap-2">
               <input
@@ -420,12 +517,12 @@ export const WellnessDashboardView: React.FC = () => {
                 max={150000}
                 value={manualStepInput}
                 onChange={(e) => setManualStepInput(e.target.value)}
-                placeholder="Enter today’s steps (manual)"
-                className="flex-1 min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3.5 text-[14px] tabular-nums"
+                placeholder="Set total steps today"
+                className="flex-1 min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3.5 text-[14px] tabular-nums"
               />
               <button
                 type="submit"
-                className="tap-press min-h-[42px] px-4 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[13px] font-semibold"
+                className="tap-press min-h-[44px] px-4 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[13px] font-semibold"
               >
                 Save
               </button>
@@ -561,11 +658,32 @@ export const WellnessDashboardView: React.FC = () => {
       {/* SLEEP & BEDTIME */}
       {section === 'sleep' && (
         <div className="space-y-4">
+          {/* Primary Sleep Lockdown Launcher */}
+          <div className="rounded-[24px] hm-squircle border border-[#D9B675]/40 bg-[#121311] text-[#F1EFE6] p-5 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-editorial text-[21px] font-semibold">Sleep Lockdown Timer</h3>
+                <p className="text-xs text-white/65 mt-0.5 leading-relaxed">
+                  Locks into an OLED dark screen. When you open your phone and slide &ldquo;Woken up&rdquo;, Habimora calculates your exact hours slept.
+                </p>
+              </div>
+              <Moon className="w-6 h-6 text-[#D9B675] shrink-0" />
+            </div>
+            <button
+              type="button"
+              onClick={handleStartSleepNow}
+              className="tap-press w-full min-h-[48px] rounded-full bg-[#D9B675] text-[#11120F] text-sm font-semibold flex items-center justify-center gap-2"
+            >
+              <Moon className="w-4 h-4" />
+              I&apos;m sleeping now
+            </button>
+          </div>
+
           <form onSubmit={(e) => void handleSleepSubmit(e)} className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4">
             <div className="flex items-baseline justify-between">
               <div>
-                <h3 className="font-editorial text-[22px] font-semibold">Sleep routine</h3>
-                <p className="text-[12px] text-[var(--ef-ink-secondary)]">Manual entry · {guidance.suggestedSleepWindow}</p>
+                <h3 className="font-editorial text-[20px] font-semibold">Manual sleep log</h3>
+                <p className="text-[12px] text-[var(--ef-ink-secondary)]">{guidance.suggestedSleepWindow}</p>
               </div>
               <span className="font-editorial text-[22px] font-semibold tabular-nums">
                 {formatSleepDuration(sleepPreviewMin)}

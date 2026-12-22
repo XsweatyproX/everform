@@ -110,7 +110,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
 
   return (
     <article
-      className={`rounded-[16px] border bg-[var(--ef-surface)] px-3.5 py-2.5 transition-colors ${
+      className={`rounded-[16px] border bg-[var(--ef-surface)] px-3.5 py-2.5 transition-[border-color,background-color,opacity,transform] duration-200 hover:border-[var(--ef-border-strong)] ${
         isCompleted ? accentStyle.cardDone : 'border-[var(--ef-border)]'
       } ${habit.status === 'paused' ? 'opacity-65' : ''}`}
     >
@@ -200,30 +200,35 @@ export const HabitCard: React.FC<HabitCardProps> = ({
             disabled={isFuture || habit.status === 'paused'}
             aria-label={isCompleted ? `Mark ${habit.name} incomplete` : `Complete ${habit.name}`}
             aria-pressed={isCompleted}
-            className={`tap-press relative w-10 h-10 rounded-full flex items-center justify-center shrink-0 border transition-colors disabled:opacity-35 ${
+            className={`tap-press relative w-11 h-11 rounded-full flex items-center justify-center shrink-0 border transition-[background-color,border-color,color,transform] duration-200 disabled:opacity-35 ${
               isCompleted
-                ? 'bg-[var(--ef-check-bg)] border-[var(--ef-check-bg)] text-[var(--ef-check-fg)]'
+                ? 'hm-check-pop bg-[var(--ef-check-bg)] border-[var(--ef-check-bg)] text-[var(--ef-check-fg)] shadow-xs'
                 : isProtected
                 ? 'bg-[var(--ef-coral-soft)] border-[var(--ef-coral)] text-[var(--ef-coral)]'
                 : 'bg-transparent border-[var(--ef-border)] text-transparent hover:border-[var(--ef-coral)]'
             }`}
           >
             {isProtected ? (
-              <Shield className="w-3.5 h-3.5" strokeWidth={2} />
+              <Shield className="w-4 h-4 transition-transform duration-200 scale-100" strokeWidth={2} />
             ) : (
-              <Check className="w-4 h-4" strokeWidth={2.4} />
+              <Check
+                className={`w-4 h-4 transition-[transform,opacity] duration-200 ${
+                  isCompleted ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
+                }`}
+                strokeWidth={2.5}
+              />
             )}
           </button>
         )}
       </div>
 
-      {/* Subtle inline bar for measurable habits not yet completed */}
+      {/* Subtle inline bar for measurable habits not yet completed (compositor-only scaleX) */}
       {!editMode && isMeasurable && !isCompleted && !isFuture && habit.status === 'active' && (
         <div className="mt-2 flex items-center gap-2 pl-12">
           <div className="h-[3px] flex-1 rounded-full bg-[var(--ef-bar-track)] overflow-hidden">
             <div
-              className={`h-full rounded-full ${accentStyle.bar} transition-all duration-200`}
-              style={{ width: `${pct}%` }}
+              className={`h-full w-full origin-left rounded-full ${accentStyle.bar} transition-transform duration-250 ease-out`}
+              style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
             />
           </div>
           <button

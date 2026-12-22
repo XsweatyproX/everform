@@ -11,6 +11,8 @@ import { registerAndroidBackHandler } from '../services/nativeBridge';
 import { BottomNav, normalizeNavTab, type NavTab } from './BottomNav';
 import { RemindersSheet } from './RemindersSheet';
 import { DashboardSkeleton } from './Skeleton';
+import { SleepLockdownOverlay, startSleepLock } from './SleepLockdownOverlay';
+import { CommandMenu, OfflineBanner, type CommandItem } from './ui/TactileControls';
 import { TodayScreen } from '../screens/TodayScreen';
 import type { ActivitySection } from '../screens/ActivityScreen';
 import type { InsightsSubTab } from '../screens/InsightsScreen';
@@ -40,7 +42,7 @@ interface AuthenticatedAppProps {
 }
 
 const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOpenCookiePrefs }) => {
-  const { user, profile, setSelectedDate, acceptLegalPolicies } = useApp();
+  const { user, profile, isOnline, setSelectedDate, acceptLegalPolicies } = useApp();
   const { workoutOverlayOpen, minimizeWorkoutOverlay } = useWorkouts();
   const [rawTab, setRawTab] = useUserDraft<string>(user?.uid, 'active_nav_tab', 'home', 'ui');
   const activeTab: NavTab = normalizeNavTab(rawTab);
@@ -49,7 +51,22 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
   const [requestedInsightsSubTab, setRequestedInsightsSubTab] = useState<InsightsSubTab | null>(null);
   const [navToken, setNavToken] = useState(0);
   const [remindersOpen, setRemindersOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [acceptingLegal, setAcceptingLegal] = useState(false);
+
+  // Global Cmd+K / Ctrl+K shortcut for quick navigation
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((v) => !v);
+      } else if (e.key === 'Escape' && commandOpen) {
+        setCommandOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [commandOpen]);
 
   // Automatically normalize any legacy stored tab value on mount
   useEffect(() => {
@@ -152,52 +169,66 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
 
   const requiresLegalReacceptance = needsLegalReacceptance(profile.acceptedTermsVersion);
 
+  const commandItems: CommandItem[] = [
+    { id: 'home', title: 'Today', subtitle: 'Daily habits & progress', group: 'Navigate', onSelect: () => navigateTab('home') },
+    { id: 'coach', title: 'Habimora Coach', subtitle: 'Ask AI about habits & streaks', group: 'Navigate', onSelect: () => openActivitySection('coach') },
+    { id: 'workouts', title: 'Workouts', subtitle: 'Log sets, PRs & templates', group: 'Navigate', onSelect: () => openActivitySection('workouts') },
+    { id: 'wellness', title: 'Wellness & Steps', subtitle: 'Steps, water, sleep & guided moves', group: 'Navigate', onSelect: () => openActivitySection('health') },
+    { id: 'insights', title: 'Insights & Weekly Wrap', subtitle: 'Stats, muscle map & wrap', group: 'Navigate', onSelect: () => openInsightsSection('stats') },
+    { id: 'sleep_now', title: "I'm sleeping now", subtitle: 'Activate Sleep Lockdown timer', group: 'Action', onSelect: () => { if (user) startSleepLock(user.uid, false); } },
+    { id: 'reminders', title: 'Reminders', subtitle: 'Schedule habit & wellness alerts', group: 'Action', onSelect: () => setRemindersOpen(true) },
+    { id: 'settings', title: 'Settings & Profile', subtitle: 'Account, theme, export & help', group: 'Navigate', onSelect: () => navigateTab('profile') },
+  ];
+
   return (
     <div className="lg:pl-[88px] px-safe min-h-[100dvh] bg-[var(--ef-canvas)]">
-      {activeTab === 'home' && (
-        <TodayScreen
-          onOpenSettings={() => navigateTab('profile')}
-          onOpenCoach={() => openActivitySection('coach')}
-          onOpenHealth={() => openActivitySection('health')}
-          onOpenPlan={(sub) => openActivitySection('plan', sub)}
-          onOpenWorkouts={() => openActivitySection('workouts')}
-          onOpenGroups={() => openActivitySection('groups')}
-          onOpenInsights={(sub) => openInsightsSection(sub)}
-          onOpenReminders={() => setRemindersOpen(true)}
-        />
-      )}
-
-      <Suspense fallback={<ScreenFallback />}>
-        {activeTab === 'activity' && (
-          <ActivityScreen
-            requestedSection={requestedActivitySection}
-            requestedPlanSubTab={requestedPlanSubTab}
-            requestedToken={navToken}
-            onSelectDate={jumpToDate}
+      <OfflineBanner isOnline={isOnline} />
+      <div key={activeTab} className="hm-screen-in">
+        {activeTab === 'home' && (
+          <TodayScreen
             onOpenSettings={() => navigateTab('profile')}
+            onOpenCoach={() => openActivitySection('coach')}
+            onOpenHealth={() => openActivitySection('health')}
+            onOpenPlan={(sub) => openActivitySection('plan', sub)}
+            onOpenWorkouts={() => openActivitySection('workouts')}
+            onOpenGroups={() => openActivitySection('groups')}
             onOpenInsights={(sub) => openInsightsSection(sub)}
             onOpenReminders={() => setRemindersOpen(true)}
           />
         )}
-        {activeTab === 'insights' && (
-          <InsightsScreen
-            requestedSubTab={requestedInsightsSubTab}
-            requestedToken={navToken}
-            onOpenSettings={() => navigateTab('profile')}
-            onSelectDate={jumpToDate}
-            onOpenGoals={() => openActivitySection('plan', 'goals')}
-            onOpenFocus={() => openActivitySection('plan', 'focus')}
-          />
-        )}
-        {activeTab === 'profile' && (
-          <SettingsScreen
-            embedded
-            onClose={() => navigateTab('home')}
-            onOpenLegal={onOpenLegal}
-            onOpenCookiePrefs={onOpenCookiePrefs}
-          />
-        )}
-      </Suspense>
+
+        <Suspense fallback={<ScreenFallback />}>
+          {activeTab === 'activity' && (
+            <ActivityScreen
+              requestedSection={requestedActivitySection}
+              requestedPlanSubTab={requestedPlanSubTab}
+              requestedToken={navToken}
+              onSelectDate={jumpToDate}
+              onOpenSettings={() => navigateTab('profile')}
+              onOpenInsights={(sub) => openInsightsSection(sub)}
+              onOpenReminders={() => setRemindersOpen(true)}
+            />
+          )}
+          {activeTab === 'insights' && (
+            <InsightsScreen
+              requestedSubTab={requestedInsightsSubTab}
+              requestedToken={navToken}
+              onOpenSettings={() => navigateTab('profile')}
+              onSelectDate={jumpToDate}
+              onOpenGoals={() => openActivitySection('plan', 'goals')}
+              onOpenFocus={() => openActivitySection('plan', 'focus')}
+            />
+          )}
+          {activeTab === 'profile' && (
+            <SettingsScreen
+              embedded
+              onClose={() => navigateTab('home')}
+              onOpenLegal={onOpenLegal}
+              onOpenCookiePrefs={onOpenCookiePrefs}
+            />
+          )}
+        </Suspense>
+      </div>
 
       {!workoutOverlayOpen && (
         <>
@@ -209,6 +240,8 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
       <ActiveWorkoutScreen />
       <FinishedWorkoutModal />
       <RemindersSheet open={remindersOpen} onClose={() => setRemindersOpen(false)} />
+      <CommandMenu open={commandOpen} onClose={() => setCommandOpen(false)} items={commandItems} />
+      <SleepLockdownOverlay />
 
       {requiresLegalReacceptance && (
         <div

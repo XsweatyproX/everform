@@ -49,8 +49,9 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
   const [registerStep, setRegisterStep] = useState<1 | 2 | 3>(1);
   const [username, setUsername] = useState('');
   const [checkingUsername, setCheckingUsername] = useState(false);
+  const [usernameRetryTick, setUsernameRetryTick] = useState(0);
   const [usernameFeedback, setUsernameFeedback] = useState<{
-    status: 'idle' | 'valid' | 'invalid' | 'taken';
+    status: 'idle' | 'valid' | 'invalid' | 'taken' | 'network_error';
     message: string;
   }>({ status: 'idle', message: '' });
 
@@ -76,10 +77,13 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
 
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [shakeTick, setShakeTick] = useState(0);
 
   const debounceTimerRef = useRef<number | null>(null);
+  const checkSeqRef = useRef(0);
+  const triggerShake = () => setShakeTick((n) => n + 1);
 
-  // Live debounced username check
+  // Live debounced username check with stale-request cancellation
   useEffect(() => {
     if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
 
@@ -100,11 +104,19 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
       return;
     }
 
+    const seq = ++checkSeqRef.current;
+    const controller = new AbortController();
     setCheckingUsername(true);
     debounceTimerRef.current = window.setTimeout(async () => {
       try {
-        const res = await apiCheckUsername(trimmed);
-        if (res.available) {
+        const res = await apiCheckUsername(trimmed, controller.signal);
+        if (checkSeqRef.current !== seq) return;
+        if (res.networkError) {
+          setUsernameFeedback({
+            status: 'network_error',
+            message: res.message || 'Unable to verify username right now.',
+          });
+        } else if (res.available) {
           setUsernameFeedback({ status: 'valid', message: 'Username available ✓' });
         } else {
           setUsernameFeedback({
@@ -112,17 +124,25 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
             message: res.message || 'Username already taken',
           });
         }
-      } catch {
-        setUsernameFeedback({ status: 'invalid', message: 'Could not check availability.' });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (checkSeqRef.current !== seq) return;
+        setUsernameFeedback({
+          status: 'network_error',
+          message: 'Could not check availability right now.',
+        });
       } finally {
-        setCheckingUsername(false);
+        if (checkSeqRef.current === seq) {
+          setCheckingUsername(false);
+        }
       }
     }, 280);
 
     return () => {
+      controller.abort();
       if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
     };
-  }, [username]);
+  }, [username, usernameRetryTick]);
 
   const passwordStrength = useMemo(() => validatePasswordStrength(password), [password]);
   const newPasswordStrength = useMemo(() => validatePasswordStrength(newPassword), [newPassword]);
@@ -174,6 +194,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Registration failed.';
       setLocalError(msg);
+      triggerShake();
     } finally {
       setSubmitting(false);
     }
@@ -186,11 +207,13 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
 
     if (!termsAccepted) {
       onRequireTerms();
+      triggerShake();
       return;
     }
 
     if (!loginUsername.trim() || !loginPassword) {
       setLocalError('Please enter both your username and password.');
+      triggerShake();
       return;
     }
 
@@ -202,6 +225,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Invalid credentials.';
       setLocalError(msg);
+      triggerShake();
     } finally {
       setSubmitting(false);
     }
@@ -214,21 +238,25 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
 
     if (!recoveryUsername.trim()) {
       setLocalError('Please enter your username.');
+      triggerShake();
       return;
     }
 
     if (!recoveryKeyInput.trim()) {
       setLocalError('Please enter your 16-character recovery key.');
+      triggerShake();
       return;
     }
 
     if (!newPasswordStrength.valid) {
       setLocalError(newPasswordStrength.feedback[0] || 'Password does not meet minimum strength.');
+      triggerShake();
       return;
     }
 
     if (newPassword !== confirmNewPassword) {
       setLocalError('New passwords do not match.');
+      triggerShake();
       return;
     }
 
@@ -243,6 +271,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Invalid recovery key or username.';
       setLocalError(msg);
+      triggerShake();
     } finally {
       setSubmitting(false);
     }
@@ -339,7 +368,12 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
   }
 
   return (
-    <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)]/90 p-4 sm:p-5 space-y-4">
+    <div
+      key={`form-${shakeTick > 0 ? shakeTick : 0}`}
+      className={`rounded-[22px] hm-squircle border border-[var(--ef-border)] bg-[var(--ef-surface)]/95 p-4 sm:p-5 space-y-4 ${
+        shakeTick > 0 ? 'hm-shake' : ''
+      }`}
+    >
       {/* Mode Switcher Tabs */}
       <div className="grid grid-cols-2 p-1 rounded-xl bg-[var(--ef-elevated)] border border-[var(--ef-border)]/60 text-[13px] font-medium">
         <button
@@ -350,7 +384,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
             setLocalError(null);
             clearAuthError();
           }}
-          className={`py-1.5 rounded-lg transition-all text-center ${
+          className={`min-h-[40px] rounded-lg transition-all text-center ${
             mode === 'register'
               ? 'bg-[var(--ef-surface)] text-[var(--ef-ink)] font-semibold shadow-xs'
               : 'text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]'
@@ -365,7 +399,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
             setLocalError(null);
             clearAuthError();
           }}
-          className={`py-1.5 rounded-lg transition-all text-center ${
+          className={`min-h-[40px] rounded-lg transition-all text-center ${
             mode === 'login'
               ? 'bg-[var(--ef-surface)] text-[var(--ef-ink)] font-semibold shadow-xs'
               : 'text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]'
@@ -403,20 +437,26 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
                   <input
                     type="text"
                     value={username}
-                    onChange={(e) => setUsername(e.target.value)}
+                    onChange={(e) => {
+                      setUsername(e.target.value);
+                      if (localError) setLocalError(null);
+                      if (authError) clearAuthError();
+                    }}
                     placeholder="e.g. aliyu123"
                     autoCapitalize="none"
                     autoCorrect="off"
+                    autoComplete="username"
+                    enterKeyHint="next"
                     spellCheck="false"
                     maxLength={20}
-                    className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-8 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-8 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                   />
                   <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
                     {checkingUsername && <RefreshCw className="w-3.5 h-3.5 text-[var(--ef-coral)] animate-spin" />}
                     {!checkingUsername && usernameFeedback.status === 'valid' && (
                       <Check className="w-4 h-4 text-[var(--ef-sage)]" />
                     )}
-                    {!checkingUsername && (usernameFeedback.status === 'invalid' || usernameFeedback.status === 'taken') && (
+                    {!checkingUsername && (usernameFeedback.status === 'invalid' || usernameFeedback.status === 'taken' || usernameFeedback.status === 'network_error') && (
                       <X className="w-4 h-4 text-[var(--ef-coral)]" />
                     )}
                   </div>
@@ -424,17 +464,29 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
 
                 {/* Live Feedback */}
                 {usernameFeedback.message && (
-                  <p
-                    className={`mt-1.5 text-[11px] font-medium ${
-                      usernameFeedback.status === 'valid'
-                        ? 'text-[var(--ef-sage)]'
-                        : usernameFeedback.status === 'idle'
-                        ? 'text-[var(--ef-ink-secondary)]'
-                        : 'text-[var(--ef-coral)]'
-                    }`}
-                  >
-                    {usernameFeedback.message}
-                  </p>
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <p
+                      className={`text-[11px] font-medium ${
+                        usernameFeedback.status === 'valid'
+                          ? 'text-[var(--ef-sage)]'
+                          : usernameFeedback.status === 'idle'
+                          ? 'text-[var(--ef-ink-secondary)]'
+                          : 'text-[var(--ef-coral)]'
+                      }`}
+                    >
+                      {usernameFeedback.message}
+                    </p>
+                    {usernameFeedback.status === 'network_error' && (
+                      <button
+                        type="button"
+                        onClick={() => setUsernameRetryTick((t) => t + 1)}
+                        className="tap-press shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--ef-coral)] hover:underline"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Retry
+                      </button>
+                    )}
+                  </div>
                 )}
                 <p className="mt-1 text-[11px] text-[var(--ef-ink-muted)]">
                   3–20 characters. Letters, numbers, and underscores. Case-insensitive and globally unique.
@@ -444,10 +496,17 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
               <button
                 type="submit"
                 disabled={checkingUsername || usernameFeedback.status !== 'valid'}
-                className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center disabled:opacity-50"
+                className="tap-press w-full min-h-[46px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center disabled:opacity-50"
               >
-                Continue to Password
+                {checkingUsername ? 'Checking username…' : 'Continue to Password'}
               </button>
+              {!checkingUsername && usernameFeedback.status !== 'valid' && (
+                <p className="text-center text-[11px] text-[var(--ef-ink-muted)]">
+                  {username.trim()
+                    ? 'Pick an available 3–20 character username to continue.'
+                    : 'Enter a username above to check availability.'}
+                </p>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -585,8 +644,10 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
                 placeholder="your username"
                 autoCapitalize="none"
                 autoCorrect="off"
+                autoComplete="username"
+                enterKeyHint="next"
                 spellCheck="false"
-                className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-8 pr-3.5 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-8 pr-3.5 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
               />
             </div>
           </div>
@@ -612,7 +673,9 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                autoComplete="current-password"
+                enterKeyHint="go"
+                className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
               />
               <button
                 type="button"
@@ -628,10 +691,15 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
           <button
             type="submit"
             disabled={submitting || !loginUsername.trim() || !loginPassword}
-            className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center disabled:opacity-50"
+            className="tap-press w-full min-h-[46px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center disabled:opacity-50"
           >
             {submitting ? 'Signing in…' : 'Sign in with Password'}
           </button>
+          {!submitting && (!loginUsername.trim() || !loginPassword) && (
+            <p className="text-center text-[11px] text-[var(--ef-ink-muted)]">
+              Enter your username and password to sign in.
+            </p>
+          )}
         </form>
       )}
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Award, BookOpen, Droplets, Dumbbell, Footprints, Moon, ShieldCheck, Target, Timer, User as UserIcon } from 'lucide-react';
+import { Award, BookOpen, Droplets, Dumbbell, Footprints, Moon, ShieldCheck, Sparkles, Target, Timer, User as UserIcon } from 'lucide-react';
 import {
   ALL_MUSCLE_GROUPS,
   HABIT_CATEGORIES,
@@ -27,6 +27,7 @@ import { useUserDraft } from '../hooks/useUserDraft';
 import { trackEvent } from '../services/analytics';
 import { JournalView } from '../components/JournalView';
 import { RecapView } from '../components/RecapView';
+import { WeeklyFitnessWrapSheet } from '../components/WeeklyFitnessWrapSheet';
 import { BentoCard } from '../components/ui/BentoCard';
 import { OnyxIcon } from '../components/ui/Icon';
 import { FullBodyMuscleSvg } from '../components/workout/AnatomicalMuscleSvg';
@@ -71,6 +72,7 @@ export const InsightsScreen: React.FC<{
   const [fitnessRange, setFitnessRange] = useState<'7d' | '30d' | '90d' | 'custom'>('30d');
   const [customStart, setCustomStart] = useState(() => addDays(todayKey, -30));
   const [customEnd, setCustomEnd] = useState(todayKey);
+  const [wrapOpen, setWrapOpen] = useState(false);
 
   const weekStartsOn = profile?.weekStartsOn ?? 1;
 
@@ -166,6 +168,21 @@ export const InsightsScreen: React.FC<{
             </button>
           ))}
         </div>
+
+        <button
+          type="button"
+          onClick={() => setWrapOpen(true)}
+          className="tap-press w-full rounded-[20px] hm-squircle border border-[#D9B675]/40 bg-[#171815] text-[#F1EFE6] px-4 py-3.5 flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Sparkles className="w-4 h-4 text-[#D9B675] shrink-0" />
+            <div className="text-left min-w-0">
+              <div className="text-sm font-semibold truncate">Weekly Fitness Wrap</div>
+              <div className="text-[11px] text-white/60 truncate">Shareable 7-day scorecard: workouts, PRs, steps &amp; sleep</div>
+            </div>
+          </div>
+          <span className="text-[11px] font-semibold text-[#D9B675] shrink-0">View</span>
+        </button>
 
         {subTab === 'recap' && <RecapView />}
         {subTab === 'journal' && <JournalView />}
@@ -692,6 +709,7 @@ export const InsightsScreen: React.FC<{
           </>
         )}
       </main>
+      <WeeklyFitnessWrapSheet open={wrapOpen} onClose={() => setWrapOpen(false)} />
     </div>
   );
 };
