@@ -2,19 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { normalizeNavTab } from '../../components/BottomNav';
 import { DEFAULT_HOME_WIDGETS, mergeHomeWidgets } from '../workouts';
 
-describe('navigation and restored Home widget layout', () => {
-  it('normalizes current and legacy navigation tabs without dropping users', () => {
+describe('navigation and simplified Home widget layout', () => {
+  it('normalizes 5-tab and legacy navigation tabs without dropping users', () => {
     expect(normalizeNavTab('home')).toBe('home');
-    expect(normalizeNavTab('activity')).toBe('activity');
-    expect(normalizeNavTab('insights')).toBe('insights');
+    expect(normalizeNavTab('habits')).toBe('habits');
+    expect(normalizeNavTab('plan')).toBe('plan');
+    expect(normalizeNavTab('stats')).toBe('stats');
     expect(normalizeNavTab('profile')).toBe('profile');
 
-    // Legacy 6-tab values must continue mapping cleanly
+    // Legacy 4-tab and 6-tab values map cleanly
     expect(normalizeNavTab('today')).toBe('home');
-    expect(normalizeNavTab('health')).toBe('activity');
-    expect(normalizeNavTab('plan')).toBe('activity');
-    expect(normalizeNavTab('coach')).toBe('activity');
-    expect(normalizeNavTab('groups')).toBe('activity');
+    expect(normalizeNavTab('insights')).toBe('stats');
+    expect(normalizeNavTab('activity')).toBe('plan');
+    expect(normalizeNavTab('health')).toBe('plan');
+    expect(normalizeNavTab('coach')).toBe('plan');
+    expect(normalizeNavTab('groups')).toBe('plan');
 
     expect(normalizeNavTab(undefined)).toBe('home');
     expect(normalizeNavTab('unknown_tab')).toBe('home');
@@ -24,6 +26,7 @@ describe('navigation and restored Home widget layout', () => {
     const ids = DEFAULT_HOME_WIDGETS.map((w) => w.id);
     expect(DEFAULT_HOME_WIDGETS.length).toBe(8);
     expect(DEFAULT_HOME_WIDGETS.length).toBeLessThanOrEqual(12);
+    expect(DEFAULT_HOME_WIDGETS.filter((w) => w.visible).length).toBe(5);
     expect(ids).toEqual(
       expect.arrayContaining([
         'daily_progress',
@@ -58,7 +61,7 @@ describe('navigation and restored Home widget layout', () => {
     expect(plan?.visible).toBe(true);
     expect(plan?.compact).toBe(true);
     expect(workout?.visible).toBe(false);
-    expect(coach?.visible).toBe(true);
+    expect(coach?.visible).toBe(false);
 
     // Order values should be cleanly sequential 0..N-1
     expect(merged.map((w) => w.order)).toEqual(merged.map((_, idx) => idx));

@@ -17,3 +17,5 @@ export * from './errors';
 export * from './auth';
 export * from './celebrations';
 export * from './workouts';
+export * from './i18n';
+export * from './achievements';

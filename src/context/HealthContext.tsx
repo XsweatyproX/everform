@@ -135,8 +135,10 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [currentTimeHHMM, setCurrentTimeHHMM] = useState(() => getLocalTimeHHMM(new Date(), profile?.timezone));
 
   const flushingRef = useRef(false);
+  const activeUidRef = useRef<string | null>(null);
   const rawItemsRef = useRef<HealthItem[]>([]);
   const rawLogsRef = useRef<MedicationLog[]>([]);
+  activeUidRef.current = user?.uid ?? null;
   rawItemsRef.current = rawItems;
   rawLogsRef.current = rawLogs;
 
@@ -151,14 +153,14 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [profile?.timezone]);
 
   const flushHealthQueue = useCallback(async (uid: string, override?: HealthSyncOp[]) => {
-    if (flushingRef.current || !navigator.onLine || auth.currentUser?.uid !== uid) return;
+    if (flushingRef.current || !navigator.onLine || activeUidRef.current !== uid) return;
     const queue = override ?? readJson<HealthSyncOp[]>(hKey(uid, 'health_queue'), []);
     if (queue.length === 0) return;
     flushingRef.current = true;
     const succeededIds = new Set<string>();
     try {
       for (const op of queue) {
-        if (auth.currentUser?.uid !== uid) break;
+        if (activeUidRef.current !== uid) break;
         try {
           if (op.type === 'save_item') await saveHealthItem(op.item);
           else if (op.type === 'delete_item') await deleteHealthItem(uid, op.itemId);
@@ -170,7 +172,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           // Retain failed op for retry
         }
       }
-      if (auth.currentUser?.uid === uid && succeededIds.size > 0) {
+      if (activeUidRef.current === uid && succeededIds.size > 0) {
         const latest = readJson<HealthSyncOp[]>(hKey(uid, 'health_queue'), []);
         const nextRemaining = latest.filter((op) => !succeededIds.has(op.opId));
         writeJson(hKey(uid, 'health_queue'), nextRemaining);
@@ -183,7 +185,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const queueHealthOp = useCallback(
     (uid: string, op: HealthSyncOp) => {
-      if (auth.currentUser?.uid !== uid) return;
+      if (activeUidRef.current !== uid) return;
       const current = readJson<HealthSyncOp[]>(hKey(uid, 'health_queue'), []);
       // Coalesce duplicate writes to the same entity/log
       const next = current.filter((existing) => {
@@ -221,7 +223,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const loadRemoteHealth = useCallback(
     async (uid: string, shouldCancel?: () => boolean) => {
-      if (!navigator.onLine || auth.currentUser?.uid !== uid) return;
+      if (!navigator.onLine || activeUidRef.current !== uid) return;
       setLoadingHealth(true);
       setHealthError(null);
       try {
@@ -235,7 +237,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           loadHealthAuditLogs(uid),
           loadHealthVaultMeta(uid),
         ]);
-        if (shouldCancel?.() || auth.currentUser?.uid !== uid) return;
+        if (shouldCancel?.() || activeUidRef.current !== uid) return;
 
         const remaining = readJson<HealthSyncOp[]>(hKey(uid, 'health_queue'), []);
         if (remaining.length === 0) {
@@ -263,7 +265,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setHealthError(normalizeAppError(failed.reason, 'load'));
         }
       } catch (err) {
-        if (!shouldCancel?.() && auth.currentUser?.uid === uid) {
+        if (!shouldCancel?.() && activeUidRef.current === uid) {
           setHealthError(normalizeAppError(err, 'load'));
         }
       } finally {

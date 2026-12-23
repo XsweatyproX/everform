@@ -35,6 +35,7 @@ import { HealthItemEditorSheet } from '../components/HealthItemEditorSheet';
 import { HealthVaultSheet } from '../components/HealthVaultSheet';
 import { RemindersSheet } from '../components/RemindersSheet';
 import { HealthSkeleton } from '../components/Skeleton';
+import { TemplateLibrarySheet } from '../components/TemplateLibrarySheet';
 import { WellnessDashboardView } from '../components/WellnessDashboardView';
 
 type HealthSubTab = 'wellness' | 'today' | 'medications' | 'supplements' | 'history';
@@ -80,6 +81,7 @@ export const HealthScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
   const [deleteTarget, setDeleteTarget] = useState<HealthItem | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [addingPresetId, setAddingPresetId] = useState<string | null>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
 
   const medications = useMemo(() => items.filter((i) => i.kind === 'medication'), [items]);
   const supplements = useMemo(() => items.filter((i) => i.kind === 'supplement'), [items]);
@@ -554,7 +556,16 @@ export const HealthScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
 
             {/* Subtle Wellness Habit Bridges */}
             <section className="space-y-2">
-              <h2 className="font-editorial text-[18px] font-semibold">Everyday wellness habits</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-editorial text-[18px] font-semibold">Everyday wellness habits</h2>
+                <button
+                  type="button"
+                  onClick={() => setTemplatesOpen(true)}
+                  className="text-xs font-medium text-[var(--ef-coral)] hover:underline"
+                >
+                  All templates →
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 {WELLNESS_HABIT_PRESETS.map((preset) => {
                   const exists = existingHabitNames.has(preset.name.toLowerCase());
@@ -746,6 +757,11 @@ export const HealthScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
           }}
         />
       )}
+      <TemplateLibrarySheet
+        open={templatesOpen}
+        initialTab="wellness"
+        onClose={() => setTemplatesOpen(false)}
+      />
     </div>
   );
 };

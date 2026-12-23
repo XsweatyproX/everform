@@ -52,6 +52,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { useFeatures } from '../context/FeaturesContext';
 import { useHealth } from '../context/HealthContext';
+import { useI18n } from '../context/I18nContext';
 import { useWellness } from '../context/WellnessContext';
 import { useWorkouts } from '../context/WorkoutContext';
 import { useUserDraft } from '../hooks/useUserDraft';
@@ -117,6 +118,7 @@ export const TodayScreen: React.FC<{
     triggerSyncNow,
     updateProfile,
   } = useApp();
+  const { t } = useI18n();
   const { routines, goals, focusSessions, spaces, groups, journalEntries } = useFeatures();
   const { items: healthItems, todaySlots, adherence7d, currentTimeHHMM } = useHealth();
   const { wellnessProfile, todayWater, todaySteps, todaySleep } = useWellness();
@@ -846,6 +848,32 @@ export const TodayScreen: React.FC<{
           )}
 
           {loadingData && habits.length === 0 && <DashboardSkeleton />}
+
+          {/* Compact 1-tap Quick Hub so major features stay prominently accessible */}
+          <nav aria-label="Quick tools" className="grid grid-cols-5 gap-1.5 pb-1">
+            {[
+              { id: 'coach', label: t('hub.coach'), icon: Sparkles, color: 'text-[var(--ef-coral)] bg-[var(--ef-coral)]/10 border-[var(--ef-coral)]/25', onClick: onOpenCoach },
+              { id: 'health', label: t('hub.health'), icon: HeartPulse, color: 'text-[var(--ef-sage)] bg-[var(--ef-sage)]/10 border-[var(--ef-sage)]/25', onClick: onOpenHealth },
+              { id: 'gym', label: t('hub.gym'), icon: Dumbbell, color: 'text-[var(--ef-ink)] bg-[var(--ef-slate)]/15 border-[var(--ef-slate)]/30', onClick: onOpenWorkouts },
+              { id: 'groups', label: t('hub.groups'), icon: Users, color: 'text-[var(--ef-amber)] bg-[var(--ef-amber)]/12 border-[var(--ef-amber)]/30', onClick: onOpenGroups },
+              { id: 'alerts', label: t('hub.reminders'), icon: Bell, color: 'text-[var(--ef-ink-secondary)] bg-[var(--ef-surface)] border-[var(--ef-border)]', onClick: onOpenReminders },
+            ].map((hub) => {
+              const Icon = hub.icon;
+              return (
+                <button
+                  key={hub.id}
+                  type="button"
+                  onClick={hub.onClick}
+                  className={`tap-press min-h-[54px] rounded-[16px] border px-1 py-1.5 flex flex-col items-center justify-center gap-1 transition-transform ${hub.color}`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="text-[10px] font-semibold leading-none whitespace-nowrap truncate max-w-full">
+                    {hub.label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
 
           {homeWidgets.map((w) => renderWidget(w))}
         </div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Cookie, Info, Shield } from 'lucide-react';
+import { ArrowLeft, Check, Cookie, Globe, Info, Shield } from 'lucide-react';
 import {
   AGE_RANGE_OPTIONS,
   createDefaultWellnessProfile,
@@ -23,6 +23,15 @@ import { HabimoraMark, HabimoraWordmark } from '../components/HabimoraLogo';
 import { UsernameAuthForm } from '../components/UsernameAuthForm';
 
 type Step = 'welcome' | 'goals' | 'routine' | 'habits' | 'ready';
+
+const SUPPORTED_LANGUAGES = [
+  'English',
+  'Español',
+  'Français',
+  'Deutsch',
+  'Hausa',
+  'العربية',
+] as const;
 
 interface OnboardingScreenProps {
   onOpenLegal?: (doc: LegalDocId) => void;
@@ -60,6 +69,23 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => Boolean(readPreAuthLegalAck()));
   const [termsReminder, setTermsReminder] = useState(false);
+  const [language, setLanguage] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('hbm_lang') || 'English';
+    } catch {
+      return 'English';
+    }
+  });
+
+  const handleLanguageChange = (val: string) => {
+    setLanguage(val);
+    try {
+      window.localStorage.setItem('hbm_lang', val);
+      window.dispatchEvent(new Event('hbm_lang_change'));
+    } catch {
+      // Ignore storage quota
+    }
+  };
 
   const [draft, setDraft, clearDraft] = useUserDraft<OnboardingDraft>(
     user?.uid,
@@ -189,16 +215,34 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
       <div className="min-h-[100dvh] bg-[var(--ef-canvas)] text-[var(--ef-ink)] flex flex-col justify-between px-5 sm:px-6 pt-safe pb-safe">
         <div className="max-w-md mx-auto w-full pt-3 sm:pt-4 flex items-center justify-between gap-2">
           <HabimoraWordmark />
-          {onOpenCookiePrefs && (
-            <button
-              type="button"
-              onClick={onOpenCookiePrefs}
-              className="tap-press min-h-[34px] px-2.5 rounded-full border border-[var(--ef-border)] text-[11px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1"
-            >
-              <Cookie className="w-3 h-3" aria-hidden="true" />
-              Cookies
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <label className="tap-press min-h-[34px] px-2.5 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)]/80 text-[11px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1 cursor-pointer">
+              <Globe className="w-3 h-3 text-[var(--ef-coral)] shrink-0" aria-hidden="true" />
+              <span className="sr-only">Language</span>
+              <select
+                value={language}
+                aria-label="Language"
+                onChange={(e) => handleLanguageChange(e.target.value)}
+                className="bg-transparent text-[11px] font-medium text-[var(--ef-ink)] focus:outline-hidden cursor-pointer max-w-[82px]"
+              >
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <option key={lang} value={lang} className="bg-[var(--ef-surface)] text-[var(--ef-ink)]">
+                    {lang}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {onOpenCookiePrefs && (
+              <button
+                type="button"
+                onClick={onOpenCookiePrefs}
+                className="tap-press min-h-[34px] px-2.5 rounded-full border border-[var(--ef-border)] text-[11px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1"
+              >
+                <Cookie className="w-3 h-3" aria-hidden="true" />
+                Cookies
+              </button>
+            )}
+          </div>
         </div>
 
         <main className="hm-screen-in max-w-md mx-auto w-full my-auto py-3 sm:p-7 sm:rounded-[28px] sm:hm-glass space-y-4 sm:space-y-5">
@@ -464,6 +508,25 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                   These optional settings calibrate smart reminder defaults and gentle wellness targets.
                 </p>
               </div>
+
+              <label className="block space-y-1.5">
+                <span className="text-sm text-[var(--ef-ink-secondary)] flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 text-[var(--ef-coral)]" aria-hidden="true" />
+                  Preferred language
+                </span>
+                <select
+                  value={language}
+                  aria-label="Preferred language"
+                  onChange={(e) => handleLanguageChange(e.target.value)}
+                  className="w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-4 py-3 text-sm text-[var(--ef-ink)]"
+                >
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {lang}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
               <label className="block space-y-1.5">
                 <span className="text-sm text-[var(--ef-ink-secondary)]">When does your day usually start?</span>

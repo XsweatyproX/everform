@@ -1,4 +1,5 @@
 import { isAnalyticsConsented } from '../core';
+import { apiUrl, safeParseJson } from './apiBase';
 import { readCookieConsent } from './consent';
 import { auth } from './firebase';
 
@@ -112,7 +113,7 @@ export async function trackEvent(
       }
     }
 
-    await fetch('/api/analytics/event', {
+    await fetch(apiUrl('/api/analytics/event'), {
       method: 'POST',
       headers,
       credentials: 'include',
@@ -230,29 +231,30 @@ export interface AdminAuthStatus {
 }
 
 export async function fetchAdminAuthStatus(): Promise<AdminAuthStatus> {
-  const res = await fetch('/api/admin/auth/status', { credentials: 'include' });
-  if (!res.ok) {
+  const res = await fetch(apiUrl('/api/admin/auth/status'), { credentials: 'include' });
+  const data = await safeParseJson<AdminAuthStatus>(res);
+  if (!res.ok || !data) {
     return { configured: true, source: 'env' };
   }
-  return (await res.json()) as AdminAuthStatus;
+  return data;
 }
 
 export async function setupAdminAccount(
   username: string,
   password: string
 ): Promise<{ ok: true; username: string } | { ok: false; error: string }> {
-  const res = await fetch('/api/admin/auth/setup', {
+  const res = await fetch(apiUrl('/api/admin/auth/setup'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'include',
     body: JSON.stringify({ username: username.trim(), password }),
   });
-  const data = (await res.json().catch(() => ({}))) as {
+  const data = (await safeParseJson<{
     ok?: boolean;
     token?: string;
     username?: string;
     error?: string;
-  };
+  }>(res)) || {};
   if (!res.ok || !data.token) {
     return { ok: false, error: data.error || 'Could not configure admin account.' };
   }
@@ -264,19 +266,19 @@ export async function loginAdminAccount(
   username: string,
   password: string
 ): Promise<{ ok: true; username: string } | { ok: false; error: string; needsSetup?: boolean }> {
-  const res = await fetch('/api/admin/auth/login', {
+  const res = await fetch(apiUrl('/api/admin/auth/login'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'include',
     body: JSON.stringify({ username: username.trim(), password }),
   });
-  const data = (await res.json().catch(() => ({}))) as {
+  const data = (await safeParseJson<{
     ok?: boolean;
     token?: string;
     username?: string;
     error?: string;
     needsSetup?: boolean;
-  };
+  }>(res)) || {};
   if (!res.ok || !data.token) {
     return {
       ok: false,
@@ -293,7 +295,7 @@ export async function logoutAdminAccount(): Promise<void> {
   inMemoryAdminToken = null;
   if (!token) return;
   try {
-    await fetch('/api/admin/auth/logout', {
+    await fetch(apiUrl('/api/admin/auth/logout'), {
       method: 'POST',
       headers: {
         'x-habimora-admin': token,
@@ -309,15 +311,15 @@ export async function logoutAdminAccount(): Promise<void> {
 export async function fetchAdminAnalyticsSummary(): Promise<AdminAnalyticsSummary | null> {
   const headers = await getAdminAuthHeaders();
   if (!headers) return null;
-  const res = await fetch('/api/analytics/summary', { headers, credentials: 'include' });
+  const res = await fetch(apiUrl('/api/analytics/summary'), { headers, credentials: 'include' });
   if (!res.ok) return null;
-  return (await res.json()) as AdminAnalyticsSummary;
+  return await safeParseJson<AdminAnalyticsSummary>(res);
 }
 
 export async function fetchAdminOverview(): Promise<AdminOverviewResponse | null> {
   const headers = await getAdminAuthHeaders();
   if (!headers) return null;
-  const res = await fetch('/api/admin/overview', { headers, credentials: 'include' });
+  const res = await fetch(apiUrl('/api/admin/overview'), { headers, credentials: 'include' });
   if (!res.ok) return null;
-  return (await res.json()) as AdminOverviewResponse;
+  return await safeParseJson<AdminOverviewResponse>(res);
 }

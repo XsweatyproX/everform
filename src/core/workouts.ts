@@ -270,11 +270,11 @@ export const DEFAULT_HOME_WIDGETS: HomeWidgetConfig[] = [
   { id: 'daily_progress', label: 'Daily Progress', visible: true, compact: false, order: 0 },
   { id: 'habits_today', label: "Today's Habits", visible: true, compact: false, order: 1 },
   { id: 'today_plan', label: "Today's Plan & Flow", visible: true, compact: false, order: 2 },
-  { id: 'ai_coach', label: 'AI Coach Insights', visible: true, compact: false, order: 3 },
-  { id: 'health_wellness', label: 'Health & Wellness', visible: true, compact: true, order: 4 },
-  { id: 'workout_today', label: 'Gym & Workouts', visible: true, compact: true, order: 5 },
-  { id: 'community', label: 'Groups & Community', visible: true, compact: true, order: 6 },
-  { id: 'streaks', label: 'Active Streaks', visible: true, compact: true, order: 7 },
+  { id: 'health_wellness', label: 'Health & Wellness', visible: true, compact: true, order: 3 },
+  { id: 'workout_today', label: 'Gym & Workouts', visible: true, compact: true, order: 4 },
+  { id: 'ai_coach', label: 'AI Coach Insights', visible: false, compact: true, order: 5 },
+  { id: 'community', label: 'Groups & Community', visible: false, compact: true, order: 6 },
+  { id: 'streaks', label: 'Active Streaks', visible: false, compact: true, order: 7 },
 ];
 
 const LEGACY_WIDGET_MAP: Record<string, HomeWidgetId> = {

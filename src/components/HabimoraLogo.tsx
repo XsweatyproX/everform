@@ -6,42 +6,50 @@ interface LogoProps {
 }
 
 /**
- * Original Habimora mark: an abstract continuous unfolding 'E' ring symbolizing
- * steady daily formation, repetition, and calm progress.
+ * Official Habimora Brand Mark:
+ * Abstract human figure in motion, representing daily progress, vitality, and personal growth.
+ * Features coral, warm ivory, and sage palette on deep navy/current context.
  */
 export const HabimoraMark: React.FC<LogoProps> = ({ size = 28, className = '' }) => (
   <svg
     width={size}
     height={size}
-    viewBox="0 0 64 64"
+    viewBox="0 0 512 512"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     className={className}
     aria-hidden="true"
   >
+    {/* Head */}
+    <circle cx="340" cy="155" r="52" fill="currentColor" className="text-[var(--ef-ivory,#F7EFE5)]" />
+    
+    {/* Body & Lead Limb (Warm Ivory) */}
     <path
-      d="M 44 19 A 18 18 0 1 0 44.5 44.5"
-      stroke="currentColor"
-      strokeWidth="5.5"
-      strokeLinecap="round"
+      d="M 125 410 C 145 375, 205 305, 265 255 C 315 215, 355 205, 420 215 C 438 218, 445 238, 425 255 C 385 285, 305 325, 255 375 C 185 445, 115 435, 125 410 Z"
+      fill="currentColor"
+      className="text-[var(--ef-ivory,#F7EFE5)]"
     />
-    <line
-      x1="15.5"
-      y1="32"
-      x2="41.5"
-      y2="32"
-      stroke="currentColor"
-      strokeWidth="5.5"
-      strokeLinecap="round"
+
+    {/* Coral Cape / Motion Swoosh */}
+    <path
+      d="M 155 215 C 215 185, 310 175, 380 220 C 355 230, 250 245, 155 215 Z"
+      fill="var(--ef-coral, #E8634B)"
     />
-    <circle cx="46.5" cy="19.5" r="3.6" fill="var(--ef-coral)" />
+
+    {/* Sage Back Leg / Ground Swoosh */}
+    <path
+      d="M 215 400 C 245 350, 305 330, 365 330 C 325 375, 285 405, 215 400 Z"
+      fill="var(--ef-sage, #638D73)"
+    />
   </svg>
 );
 
 export const HabimoraWordmark: React.FC<{ compact?: boolean }> = ({ compact = false }) => (
-  <span className="inline-flex items-center gap-2 select-none whitespace-nowrap shrink-0">
-    <HabimoraMark size={compact ? 22 : 26} className="text-[var(--ef-ink)]" />
-    <span className={`font-editorial font-semibold tracking-tight text-[var(--ef-ink)] ${compact ? 'text-[19px]' : 'text-[22px]'}`}>
+  <span className="inline-flex items-center gap-2.5 select-none whitespace-nowrap shrink-0 group">
+    <div className="p-1 rounded-xl bg-gradient-to-br from-[var(--ef-card)] to-[var(--ef-surface)] border border-[var(--ef-border)] shadow-xs transition-transform duration-300 group-hover:scale-105">
+      <HabimoraMark size={compact ? 22 : 28} />
+    </div>
+    <span className={`font-editorial font-bold tracking-tight text-[var(--ef-ink)] ${compact ? 'text-[19px]' : 'text-[23px]'}`}>
       habimora
     </span>
   </span>

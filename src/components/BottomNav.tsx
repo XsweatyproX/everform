@@ -1,43 +1,44 @@
 import React from 'react';
-import { BarChart3, Dumbbell, Home, User } from 'lucide-react';
+import { BarChart3, CalendarDays, CheckCircle2, Home, User } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { triggerHaptic } from '../services/nativeBridge';
 import { OnyxIcon } from './ui/Icon';
 
-export type NavTab = 'home' | 'activity' | 'insights' | 'profile';
+export type NavTab = 'home' | 'habits' | 'plan' | 'stats' | 'profile';
 
 /**
- * Seamlessly maps legacy 6-tab stored values ('today', 'health', 'plan', 'coach', 'groups')
- * onto the 4-destination navigation hierarchy.
+ * Seamlessly maps legacy stored nav tab values ('today', 'activity', 'insights',
+ * 'health', 'coach', 'groups') onto the 5-tab navigation hierarchy.
  */
 export function normalizeNavTab(raw: unknown): NavTab {
-  if (raw === 'home' || raw === 'activity' || raw === 'insights' || raw === 'profile') {
+  if (raw === 'home' || raw === 'habits' || raw === 'plan' || raw === 'stats' || raw === 'profile') {
     return raw;
   }
   if (raw === 'today') return 'home';
-  if (raw === 'health' || raw === 'plan' || raw === 'coach' || raw === 'groups') {
-    return 'activity';
+  if (raw === 'insights') return 'stats';
+  if (raw === 'activity' || raw === 'health' || raw === 'coach' || raw === 'groups') {
+    return 'plan';
   }
   return 'home';
 }
-
-const ITEMS: Array<{
-  id: NavTab;
-  label: string;
-  icon: typeof Home;
-}> = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'activity', label: 'Activity', icon: Dumbbell },
-  { id: 'insights', label: 'Insights', icon: BarChart3 },
-  { id: 'profile', label: 'Profile', icon: User },
-];
 
 export const BottomNav: React.FC<{
   active: NavTab;
   onChange: (tab: NavTab) => void;
 }> = ({ active, onChange }) => {
+  const { t, isRtl } = useI18n();
+
+  const items: Array<{ id: NavTab; label: string; icon: typeof Home }> = [
+    { id: 'home', label: t('nav.home'), icon: Home },
+    { id: 'habits', label: t('nav.habits'), icon: CheckCircle2 },
+    { id: 'plan', label: t('nav.plan'), icon: CalendarDays },
+    { id: 'stats', label: t('nav.stats'), icon: BarChart3 },
+    { id: 'profile', label: t('nav.profile'), icon: User },
+  ];
+
   const activeIndex = Math.max(
     0,
-    ITEMS.findIndex((i) => i.id === active)
+    items.findIndex((i) => i.id === active)
   );
 
   const handleSelect = (id: NavTab) => {
@@ -49,19 +50,19 @@ export const BottomNav: React.FC<{
 
   return (
     <>
-      {/* Mobile / Compact Viewport: Frosted Floating Pill Dock with Sliding Indicator */}
-      <div className="lg:hidden hm-hide-on-kb fixed bottom-3 left-4 right-4 z-40 pb-safe px-safe pointer-events-none">
+      {/* Mobile / Compact Viewport: Frosted Floating 5-Tab Pill Dock */}
+      <div className="lg:hidden hm-hide-on-kb fixed bottom-3 left-3 right-3 z-40 pb-safe px-safe pointer-events-none">
         <nav
           aria-label="Primary navigation"
-          className="hm-glass-dock pointer-events-auto max-w-md mx-auto h-[62px] p-1.5 rounded-full"
+          className="hm-glass-dock pointer-events-auto max-w-md mx-auto h-[64px] p-1.5 rounded-full"
         >
-          <div className="relative grid grid-cols-4 items-center h-full">
+          <div className="relative grid grid-cols-5 items-center h-full">
             <span
               aria-hidden="true"
-              className="hm-nav-glider pointer-events-none absolute top-0 bottom-0 left-0 w-1/4 rounded-full bg-[var(--ef-coral-soft)] border border-[var(--ef-coral)]/35 shadow-xs"
-              style={{ transform: `translateX(${activeIndex * 100}%)` }}
+              className="hm-nav-glider pointer-events-none absolute top-0 bottom-0 start-0 w-1/5 rounded-full bg-[var(--ef-coral-soft)] border border-[var(--ef-coral)]/35 shadow-xs"
+              style={{ transform: `translateX(${(isRtl ? -1 : 1) * activeIndex * 100}%)` }}
             />
-            {ITEMS.map((item) => {
+            {items.map((item) => {
               const isActive = active === item.id;
               return (
                 <button
@@ -82,7 +83,7 @@ export const BottomNav: React.FC<{
                     className={`transition-transform duration-200 ${isActive ? 'scale-105' : 'scale-100'}`}
                   />
                   <span
-                    className={`text-[10px] leading-none tracking-tight whitespace-nowrap ${
+                    className={`text-[10px] leading-none tracking-tight whitespace-nowrap truncate max-w-[60px] ${
                       isActive ? 'font-semibold' : 'font-medium'
                     }`}
                   >
@@ -95,18 +96,18 @@ export const BottomNav: React.FC<{
         </nav>
       </div>
 
-      {/* Desktop / Wide Viewport: Frosted Left Navigation Rail with Sliding Indicator */}
+      {/* Desktop / Wide Viewport: Frosted Left Navigation Rail */}
       <aside
         aria-label="Primary navigation"
-        className="hm-glass-dock hidden lg:flex fixed left-4 top-1/2 -translate-y-1/2 z-40 flex-col p-2 rounded-[28px] w-[72px]"
+        className="hm-glass-dock hidden lg:flex fixed start-4 top-1/2 -translate-y-1/2 z-40 flex-col p-2 rounded-[28px] w-[76px]"
       >
         <div className="relative flex flex-col gap-1.5">
           <span
             aria-hidden="true"
-            className="hm-nav-glider pointer-events-none absolute left-0 right-0 top-0 h-[58px] rounded-2xl bg-[var(--ef-check-bg)] shadow-sm"
+            className="hm-nav-glider pointer-events-none absolute left-0 right-0 top-0 h-[56px] rounded-2xl bg-[var(--ef-check-bg)] shadow-sm"
             style={{ transform: `translateY(calc(${activeIndex * 100}% + ${activeIndex * 6}px))` }}
           />
-          {ITEMS.map((item) => {
+          {items.map((item) => {
             const isActive = active === item.id;
             return (
               <button
@@ -115,7 +116,7 @@ export const BottomNav: React.FC<{
                 onClick={() => handleSelect(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 title={item.label}
-                className={`tap-press relative z-10 w-full h-[58px] rounded-2xl flex flex-col items-center justify-center gap-1 transition-colors duration-200 ${
+                className={`tap-press relative z-10 w-full h-[56px] rounded-2xl flex flex-col items-center justify-center gap-1 transition-colors duration-200 ${
                   isActive
                     ? 'text-[var(--ef-check-fg)]'
                     : 'text-[var(--ef-ink-muted)] hover:text-[var(--ef-ink)]'
@@ -123,7 +124,7 @@ export const BottomNav: React.FC<{
               >
                 <OnyxIcon
                   icon={item.icon}
-                  size={19}
+                  size={18}
                   active={isActive}
                   className={`transition-transform duration-200 ${isActive ? 'scale-105' : 'scale-100'}`}
                 />

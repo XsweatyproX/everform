@@ -182,7 +182,9 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const journalRef = useRef<JournalEntry[]>([]);
   const subscriptionRef = useRef<UserSubscription | null>(null);
   const flushingQueueRef = useRef(false);
+  const activeUidRef = useRef<string | null>(null);
 
+  activeUidRef.current = user?.uid ?? null;
   spacesRef.current = spaces;
   routinesRef.current = routines;
   goalsRef.current = goals;
@@ -191,14 +193,14 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   subscriptionRef.current = subscription;
 
   const flushFeaturesQueue = useCallback(async (uid: string) => {
-    if (flushingQueueRef.current || !navigator.onLine || auth.currentUser?.uid !== uid) return;
+    if (flushingQueueRef.current || !navigator.onLine || activeUidRef.current !== uid) return;
     const queue = readJson<FeatureSyncOp[]>(key(uid, 'features_queue'), []);
     if (queue.length === 0) return;
     flushingQueueRef.current = true;
     const succeededIds = new Set<string>();
     try {
       for (const op of queue) {
-        if (auth.currentUser?.uid !== uid) break;
+        if (activeUidRef.current !== uid) break;
         try {
           switch (op.type) {
             case 'save_space':
@@ -237,7 +239,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           // Retain failed op for next sync attempt
         }
       }
-      if (auth.currentUser?.uid === uid && succeededIds.size > 0) {
+      if (activeUidRef.current === uid && succeededIds.size > 0) {
         const latest = readJson<FeatureSyncOp[]>(key(uid, 'features_queue'), []);
         writeJson(
           key(uid, 'features_queue'),
@@ -251,7 +253,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const queueFeatureOp = useCallback(
     (uid: string, op: FeatureSyncOp) => {
-      if (auth.currentUser?.uid !== uid) return;
+      if (activeUidRef.current !== uid) return;
       const current = readJson<FeatureSyncOp[]>(key(uid, 'features_queue'), []);
       const next = current.filter((existing) => {
         if ((op.type === 'save_space' || op.type === 'delete_space') && (existing.type === 'save_space' || existing.type === 'delete_space')) {
@@ -288,7 +290,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const loadRemoteFeatures = useCallback(
     async (uid: string, shouldCancel?: () => boolean) => {
-      if (!navigator.onLine || auth.currentUser?.uid !== uid) return;
+      if (!navigator.onLine || activeUidRef.current !== uid) return;
       setLoadingFeatures(true);
       setFeaturesError(null);
       try {
@@ -304,7 +306,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           loadMyPublicProfile(uid),
           loadMyGroups(uid),
         ]);
-        if (shouldCancel?.() || auth.currentUser?.uid !== uid) return;
+        if (shouldCancel?.() || activeUidRef.current !== uid) return;
 
         const remainingQueue = readJson<FeatureSyncOp[]>(key(uid, 'features_queue'), []);
         if (results[0].status === 'fulfilled' && !remainingQueue.some((q) => q.type === 'save_space' || q.type === 'delete_space')) {
@@ -350,7 +352,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setFeaturesError(normalizeAppError(firstRejection.reason, 'load'));
         }
       } catch (err) {
-        if (!shouldCancel?.() && auth.currentUser?.uid === uid) {
+        if (!shouldCancel?.() && activeUidRef.current === uid) {
           setFeaturesError(normalizeAppError(err, 'load'));
         }
       } finally {

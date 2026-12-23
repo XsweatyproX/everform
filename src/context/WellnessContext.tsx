@@ -138,6 +138,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [completedActivityIdsToday, setCompletedActivityIdsToday] = useState<string[]>([]);
   const [notificationHistory, setNotificationHistory] = useState<NotificationHistoryItem[]>([]);
   const flushingRef = useRef(false);
+  const activeUidRef = useRef<string | null>(null);
 
   const wellnessProfileRef = useRef<WellnessProfile>(wellnessProfile);
   const waterLogsRef = useRef<WaterLog[]>([]);
@@ -145,6 +146,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const sleepLogsRef = useRef<SleepLog[]>([]);
   const completedActivitiesRef = useRef<string[]>([]);
 
+  activeUidRef.current = user?.uid ?? null;
   wellnessProfileRef.current = wellnessProfile;
   waterLogsRef.current = waterLogs;
   stepLogsRef.current = stepLogs;
@@ -166,14 +168,14 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [todayKey, user]);
 
   const flushWellnessQueue = useCallback(async (uid: string, override?: WellnessSyncOp[]) => {
-    if (flushingRef.current || !navigator.onLine || auth.currentUser?.uid !== uid) return;
+    if (flushingRef.current || !navigator.onLine || activeUidRef.current !== uid) return;
     const ops = override ?? readJson<WellnessSyncOp[]>(wKey(uid, 'wellness_queue'), []);
     if (ops.length === 0) return;
     flushingRef.current = true;
     const done = new Set<string>();
     try {
       for (const op of ops) {
-        if (auth.currentUser?.uid !== uid) break;
+        if (activeUidRef.current !== uid) break;
         try {
           if (op.type === 'save_profile') await saveWellnessProfile(op.profile);
           else if (op.type === 'save_water') await saveWaterLog(op.log);
@@ -184,7 +186,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           break;
         }
       }
-      if (done.size > 0 && auth.currentUser?.uid === uid) {
+      if (done.size > 0 && activeUidRef.current === uid) {
         setSyncQueue((prev) => {
           const rest = prev.filter((o) => !done.has(o.opId));
           writeJson(wKey(uid, 'wellness_queue'), rest);
@@ -198,7 +200,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const loadRemoteWellness = useCallback(
     async (uid: string, shouldCancel?: () => boolean) => {
-      if (!navigator.onLine || auth.currentUser?.uid !== uid) return;
+      if (!navigator.onLine || activeUidRef.current !== uid) return;
       setLoadingWellness(true);
       setWellnessError(null);
       try {
@@ -206,14 +208,14 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (cachedQueue.length > 0) {
           await flushWellnessQueue(uid, cachedQueue);
         }
-        if (shouldCancel?.() || auth.currentUser?.uid !== uid) return;
+        if (shouldCancel?.() || activeUidRef.current !== uid) return;
         const [remProfile, remWater, remSteps, remSleep] = await Promise.all([
           loadWellnessProfile(uid),
           loadWaterLogs(uid, 60),
           loadStepLogs(uid, 60),
           loadSleepLogs(uid, 60),
         ]);
-        if (shouldCancel?.() || auth.currentUser?.uid !== uid) return;
+        if (shouldCancel?.() || activeUidRef.current !== uid) return;
         const queued = readJson<WellnessSyncOp[]>(wKey(uid, 'wellness_queue'), []);
         if (remProfile && !queued.some((q) => q.type === 'save_profile')) {
           const merged = { ...createDefaultWellnessProfile(uid), ...remProfile, userId: uid };
@@ -237,7 +239,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           writeJson(wKey(uid, 'sleep_logs'), remSleep);
         }
       } catch (err) {
-        if (!shouldCancel?.() && auth.currentUser?.uid === uid) {
+        if (!shouldCancel?.() && activeUidRef.current === uid) {
           setWellnessError(normalizeAppError(err, 'load'));
         }
       } finally {
@@ -303,7 +305,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Enqueue coalesced offline writes
   const queueOp = useCallback((uid: string, op: WellnessSyncOp) => {
-    if (auth.currentUser?.uid !== uid) return;
+    if (activeUidRef.current !== uid) return;
     setSyncQueue((prev) => {
       const next = prev.filter((p) => {
         if (op.type === 'save_profile' && p.type === 'save_profile') return false;

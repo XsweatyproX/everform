@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import zlib from 'zlib';
+import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { createRateLimitStore } from './rateLimit.ts';
 import { getFirebaseAdmin, redeemGroupInviteWithAdmin } from './firebaseAdmin.ts';
@@ -1057,6 +1058,272 @@ app.delete('/api/data/workouts/:collection/:id', requireAnyAuth, async (req, res
   return res.json({ ok: true });
 });
 
+// ---- Feature, Health, Wellness & AI Chat Parity APIs ----
+const FEATURE_COLLECTIONS = new Set(['spaces', 'routines', 'goals', 'focusSessions', 'journal', 'blocked'] as const);
+type FeatureServerCollection = 'spaces' | 'routines' | 'goals' | 'focusSessions' | 'journal' | 'blocked';
+
+const HEALTH_COLLECTIONS = new Set(['medications', 'medicationLogs', 'healthAuditLogs'] as const);
+type HealthServerCollection = 'medications' | 'medicationLogs' | 'healthAuditLogs';
+
+const WELLNESS_COLLECTIONS = new Set(['waterLogs', 'stepLogs', 'sleepLogs'] as const);
+type WellnessServerCollection = 'waterLogs' | 'stepLogs' | 'sleepLogs';
+
+const FEATURE_DOCS = new Set(['subscription', 'publicProfile'] as const);
+type FeatureDocKey = 'subscription' | 'publicProfile';
+
+function sanitizeId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 140) return null;
+  return trimmed;
+}
+
+app.get('/api/data/features', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const data = await authStorage.getUserData(uid);
+  return res.json({
+    spaces: data.spaces || [],
+    routines: data.routines || [],
+    goals: data.goals || [],
+    focusSessions: data.focusSessions || [],
+    journal: data.journal || [],
+    blocked: data.blocked || [],
+    subscription: data.subscription || null,
+    publicProfile: data.publicProfile || null,
+  });
+});
+
+app.post('/api/data/features/doc/:docKey', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const docKey = req.params.docKey as FeatureDocKey;
+  if (!FEATURE_DOCS.has(docKey)) {
+    return res.status(400).json({ error: 'Invalid feature document.' });
+  }
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Invalid document payload.' });
+  }
+  await authStorage.saveUserDoc(uid, docKey, {
+    ...(body as Record<string, unknown>),
+    userId: uid,
+    updatedAt: new Date().toISOString(),
+  });
+  return res.json({ ok: true });
+});
+
+app.delete('/api/data/features/doc/:docKey', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const docKey = req.params.docKey as FeatureDocKey;
+  if (!FEATURE_DOCS.has(docKey)) {
+    return res.status(400).json({ error: 'Invalid feature document.' });
+  }
+  await authStorage.deleteUserDoc(uid, docKey);
+  return res.json({ ok: true });
+});
+
+app.post('/api/data/features/:collection', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const col = req.params.collection as FeatureServerCollection;
+  if (!FEATURE_COLLECTIONS.has(col)) {
+    return res.status(400).json({ error: 'Invalid feature collection.' });
+  }
+  const body = req.body as Record<string, unknown>;
+  const itemId = sanitizeId(col === 'blocked' ? body?.blockedUserId ?? body?.id : body?.id);
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !itemId) {
+    return res.status(400).json({ error: 'Invalid feature item.' });
+  }
+  const data = await authStorage.getUserData(uid);
+  const current = (data[col] || []).slice();
+  const idField = col === 'blocked' ? 'blockedUserId' : 'id';
+  const sanitized = { ...body, [idField]: itemId, userId: uid, updatedAt: new Date().toISOString() };
+  const idx = current.findIndex((x) => x[idField] === itemId);
+  if (idx >= 0) current[idx] = sanitized;
+  else current.push(sanitized);
+  await authStorage.saveUserCollection(uid, col, current.slice(-500));
+  return res.json({ ok: true });
+});
+
+app.delete('/api/data/features/:collection/:id', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const col = req.params.collection as FeatureServerCollection;
+  if (!FEATURE_COLLECTIONS.has(col)) {
+    return res.status(400).json({ error: 'Invalid feature collection.' });
+  }
+  const itemId = req.params.id;
+  const idField = col === 'blocked' ? 'blockedUserId' : 'id';
+  const data = await authStorage.getUserData(uid);
+  const next = (data[col] || []).filter((x) => x[idField] !== itemId);
+  await authStorage.saveUserCollection(uid, col, next);
+  return res.json({ ok: true });
+});
+
+app.get('/api/data/health', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const data = await authStorage.getUserData(uid);
+  return res.json({
+    medications: data.medications || [],
+    medicationLogs: data.medicationLogs || [],
+    healthAuditLogs: data.healthAuditLogs || [],
+    healthVault: data.healthVault || null,
+  });
+});
+
+app.post('/api/data/health/vault', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Invalid vault metadata.' });
+  }
+  await authStorage.saveUserDoc(uid, 'healthVault', {
+    ...(body as Record<string, unknown>),
+    userId: uid,
+    updatedAt: new Date().toISOString(),
+  });
+  return res.json({ ok: true });
+});
+
+app.delete('/api/data/health/vault', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  await authStorage.deleteUserDoc(uid, 'healthVault');
+  return res.json({ ok: true });
+});
+
+app.post('/api/data/health/:collection', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const col = req.params.collection as HealthServerCollection;
+  if (!HEALTH_COLLECTIONS.has(col)) {
+    return res.status(400).json({ error: 'Invalid health collection.' });
+  }
+  const body = req.body as Record<string, unknown>;
+  const itemId = sanitizeId(body?.id);
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !itemId) {
+    return res.status(400).json({ error: 'Invalid health item.' });
+  }
+  const data = await authStorage.getUserData(uid);
+  const current = (data[col] || []).slice();
+  const sanitized = { ...body, id: itemId, userId: uid };
+  const idx = current.findIndex((x) => x.id === itemId);
+  if (idx >= 0) current[idx] = sanitized;
+  else current.push(sanitized);
+  const cap = col === 'medicationLogs' ? 1000 : col === 'healthAuditLogs' ? 200 : 300;
+  await authStorage.saveUserCollection(uid, col, current.slice(-cap));
+  return res.json({ ok: true });
+});
+
+app.delete('/api/data/health/:collection/:id', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const col = req.params.collection as HealthServerCollection;
+  if (!HEALTH_COLLECTIONS.has(col)) {
+    return res.status(400).json({ error: 'Invalid health collection.' });
+  }
+  const data = await authStorage.getUserData(uid);
+  const next = (data[col] || []).filter((x) => x.id !== req.params.id);
+  await authStorage.saveUserCollection(uid, col, next);
+  return res.json({ ok: true });
+});
+
+app.get('/api/data/wellness', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const data = await authStorage.getUserData(uid);
+  return res.json({
+    wellnessProfile: data.wellnessProfile || null,
+    waterLogs: data.waterLogs || [],
+    stepLogs: data.stepLogs || [],
+    sleepLogs: data.sleepLogs || [],
+  });
+});
+
+app.post('/api/data/wellness/profile', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Invalid wellness profile.' });
+  }
+  await authStorage.saveUserDoc(uid, 'wellnessProfile', {
+    ...(body as Record<string, unknown>),
+    userId: uid,
+    updatedAt: new Date().toISOString(),
+  });
+  return res.json({ ok: true });
+});
+
+app.post('/api/data/wellness/:collection', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const col = req.params.collection as WellnessServerCollection;
+  if (!WELLNESS_COLLECTIONS.has(col)) {
+    return res.status(400).json({ error: 'Invalid wellness collection.' });
+  }
+  const body = req.body as Record<string, unknown>;
+  const itemId = sanitizeId(body?.id);
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !itemId) {
+    return res.status(400).json({ error: 'Invalid wellness log.' });
+  }
+  const data = await authStorage.getUserData(uid);
+  const current = (data[col] || []).slice();
+  const sanitized = { ...body, id: itemId, userId: uid, updatedAt: new Date().toISOString() };
+  const idx = current.findIndex((x) => x.id === itemId);
+  if (idx >= 0) current[idx] = sanitized;
+  else current.push(sanitized);
+  await authStorage.saveUserCollection(uid, col, current.slice(-400));
+  return res.json({ ok: true });
+});
+
+app.get('/api/data/ai-chats', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const data = await authStorage.getUserData(uid);
+  return res.json({ threads: data.aiChats || [] });
+});
+
+app.post('/api/data/ai-chats', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const body = req.body as Record<string, unknown>;
+  const threadId = sanitizeId(body?.id);
+  if (!body || typeof body !== 'object' || Array.isArray(body) || !threadId) {
+    return res.status(400).json({ error: 'Invalid chat thread.' });
+  }
+  const rawMsgs = Array.isArray(body.messages) ? body.messages : [];
+  const safeMsgs = rawMsgs
+    .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object' && typeof (m as { content?: unknown }).content === 'string'))
+    .slice(-60)
+    .map((m) => ({
+      id: sanitizeId(m.id) || `m_${Date.now()}`,
+      role: m.role === 'assistant' ? 'assistant' : 'user',
+      content: String(m.content).slice(0, 4000),
+      suggestedActions: Array.isArray(m.suggestedActions) ? m.suggestedActions.slice(0, 5) : undefined,
+      createdAt: typeof m.createdAt === 'string' ? m.createdAt : new Date().toISOString(),
+    }));
+  const thread = {
+    id: threadId,
+    userId: uid,
+    title: typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 80) : 'New conversation',
+    messages: safeMsgs,
+    createdAt: typeof body.createdAt === 'string' ? body.createdAt : new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const data = await authStorage.getUserData(uid);
+  const current = (data.aiChats || []).slice();
+  const idx = current.findIndex((t) => t.id === threadId);
+  if (idx >= 0) current[idx] = thread;
+  else current.push(thread);
+  current.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+  await authStorage.saveUserCollection(uid, 'aiChats', current.slice(0, 25));
+  return res.json({ ok: true });
+});
+
+app.delete('/api/data/ai-chats/:id', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  const data = await authStorage.getUserData(uid);
+  const next = (data.aiChats || []).filter((t) => t.id !== req.params.id);
+  await authStorage.saveUserCollection(uid, 'aiChats', next);
+  return res.json({ ok: true });
+});
+
+app.delete('/api/data/ai-chats', requireAnyAuth, async (req, res) => {
+  const uid = req.habimoraUser!.uid;
+  await authStorage.saveUserCollection(uid, 'aiChats', []);
+  return res.json({ ok: true });
+});
+
 // ---- Public Minimal Health & Canonical Plan Pricing ----
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, aiConfigured: Boolean(getGeminiClient()), authRequiredForAI: true });
@@ -1066,7 +1333,7 @@ app.get('/api/subscriptions/plans', (_req, res) => {
   res.json({ plans: CANONICAL_PLANS, mode: 'web_sandbox' });
 });
 
-app.get('/api/subscriptions/entitlement', requireFirebaseAuth, (req, res) => {
+app.get('/api/subscriptions/entitlement', requireAnyAuth, (req, res) => {
   return res.json({
     planId: 'free',
     status: 'active',
@@ -1078,12 +1345,12 @@ app.get('/api/subscriptions/entitlement', requireFirebaseAuth, (req, res) => {
       android: 'play_billing_pending',
     },
     verifiedByServer: true,
-    userId: req.authUser!.uid,
+    userId: req.habimoraUser!.uid,
   });
 });
 
 // Reject any client-side direct payment/webhook forgery until Stripe/RevenueCat are configured
-app.post('/api/subscriptions/checkout', requireFirebaseAuth, (_req, res) => {
+app.post('/api/subscriptions/checkout', requireAnyAuth, (_req, res) => {
   return res.status(501).json({
     error: 'Live payment processing is not enabled in web sandbox mode. Configure Stripe or RevenueCat before charging users.',
   });
@@ -2077,7 +2344,24 @@ async function start() {
   });
 }
 
-start().catch((err) => {
-  console.error('Failed to start server:', err instanceof Error ? err.message : 'unknown');
-  process.exit(1);
-});
+const isVercelRuntime = process.env.VERCEL === '1' || process.env.VERCEL === 'true';
+const isDirectEntry = (() => {
+  if (isVercelRuntime) return false;
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return path.resolve(entry) === path.resolve(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+})();
+
+if (isDirectEntry) {
+  start().catch((err) => {
+    console.error('Failed to start server:', err instanceof Error ? err.message : 'unknown');
+    process.exit(1);
+  });
+}
+
+export { app };
+export default app;

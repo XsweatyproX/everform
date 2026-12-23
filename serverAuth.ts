@@ -45,6 +45,27 @@ export interface UserDataStore {
   customExercises?: Array<Record<string, unknown>>;
   workoutSessions?: Array<Record<string, unknown>>;
   workoutSchedules?: Array<Record<string, unknown>>;
+  // Feature parity collections
+  spaces?: Array<Record<string, unknown>>;
+  routines?: Array<Record<string, unknown>>;
+  goals?: Array<Record<string, unknown>>;
+  focusSessions?: Array<Record<string, unknown>>;
+  journal?: Array<Record<string, unknown>>;
+  blocked?: Array<Record<string, unknown>>;
+  subscription?: Record<string, unknown>;
+  publicProfile?: Record<string, unknown>;
+  // Health parity collections
+  medications?: Array<Record<string, unknown>>;
+  medicationLogs?: Array<Record<string, unknown>>;
+  healthAuditLogs?: Array<Record<string, unknown>>;
+  healthVault?: Record<string, unknown>;
+  // Wellness parity collections
+  wellnessProfile?: Record<string, unknown>;
+  waterLogs?: Array<Record<string, unknown>>;
+  stepLogs?: Array<Record<string, unknown>>;
+  sleepLogs?: Array<Record<string, unknown>>;
+  // Persistent AI Coach threads
+  aiChats?: Array<Record<string, unknown>>;
 }
 
 // ---- Cryptographic Password Hashing (Scrypt + Salt + Timing-Safe Verification) ----
@@ -151,7 +172,10 @@ class AuthStorageManager {
   private lockPromise: Promise<void> = Promise.resolve();
 
   constructor() {
-    const dataDir = path.resolve(process.cwd(), '.data');
+    const isVercel = process.env.VERCEL === '1' || process.env.VERCEL === 'true';
+    const dataDir = isVercel
+      ? path.join('/tmp', 'habimora_data')
+      : path.resolve(process.cwd(), '.data');
     try {
       if (!fs.existsSync(dataDir)) {
         fs.mkdirSync(dataDir, { recursive: true });
@@ -620,6 +644,52 @@ class AuthStorageManager {
       this.memoryCache.userData[uid] = {};
     }
     this.memoryCache.userData[uid][collection] = items;
+    this.persistToDisk();
+  }
+
+  async saveUserCollection(
+    uid: string,
+    collection:
+      | 'spaces'
+      | 'routines'
+      | 'goals'
+      | 'focusSessions'
+      | 'journal'
+      | 'blocked'
+      | 'medications'
+      | 'medicationLogs'
+      | 'healthAuditLogs'
+      | 'waterLogs'
+      | 'stepLogs'
+      | 'sleepLogs'
+      | 'aiChats',
+    items: Array<Record<string, unknown>>
+  ): Promise<void> {
+    if (!this.memoryCache.userData[uid]) {
+      this.memoryCache.userData[uid] = {};
+    }
+    this.memoryCache.userData[uid][collection] = items;
+    this.persistToDisk();
+  }
+
+  async saveUserDoc(
+    uid: string,
+    docKey: 'subscription' | 'publicProfile' | 'healthVault' | 'wellnessProfile',
+    value: Record<string, unknown>
+  ): Promise<void> {
+    if (!this.memoryCache.userData[uid]) {
+      this.memoryCache.userData[uid] = {};
+    }
+    this.memoryCache.userData[uid][docKey] = value;
+    this.persistToDisk();
+  }
+
+  async deleteUserDoc(
+    uid: string,
+    docKey: 'subscription' | 'publicProfile' | 'healthVault' | 'wellnessProfile'
+  ): Promise<void> {
+    if (!this.memoryCache.userData[uid]) return;
+    delete this.memoryCache.userData[uid][docKey];
     this.persistToDisk();
   }
 

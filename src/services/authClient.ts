@@ -1,4 +1,5 @@
 import type { DataRepository, Habit, HabitEntry, UserProfile } from '../core';
+import { apiUrl, safeParseJson } from './apiBase';
 import { auth } from './firebase';
 
 const SESSION_TOKEN_KEY = 'hbm_session_token';
@@ -67,42 +68,87 @@ export async function apiCheckUsername(
   username: string,
   signal?: AbortSignal
 ): Promise<CheckUsernameResponse> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutId = globalThis.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 8000);
+
+  const forwardAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      globalThis.clearTimeout(timeoutId);
+      const err = new DOMException('Aborted', 'AbortError');
+      throw err;
+    }
+    signal.addEventListener('abort', forwardAbort, { once: true });
+  }
+
   try {
-    const res = await fetch(`/api/auth/check-username?username=${encodeURIComponent(username.trim())}`, {
-      credentials: 'include',
-      signal,
-    });
-    const data = (await res.json().catch(() => null)) as CheckUsernameResponse | null;
+    const res = await fetch(
+      apiUrl(`/api/auth/check-username?username=${encodeURIComponent(username.trim())}`),
+      {
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      }
+    );
+    const data = await safeParseJson<CheckUsernameResponse>(res);
     if (!res.ok || !data) {
+      const serverMsg =
+        data && typeof data.error === 'string' && data.error.length > 0
+          ? data.error
+          : data && typeof data.message === 'string' && data.message.length > 0
+          ? data.message
+          : null;
       return {
         available: false,
         networkError: true,
-        message: data?.error || 'Could not reach server to check username. Tap retry.',
+        message: serverMsg || 'Could not reach server to check username. Tap retry.',
       };
     }
-    return data;
+    return {
+      available: Boolean(data.available),
+      normalized: data.normalized,
+      error: data.error,
+      message: data.message,
+      networkError: false,
+    };
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (signal?.aborted && !timedOut) {
       throw err;
+    }
+    if (timedOut) {
+      return {
+        available: false,
+        networkError: true,
+        message: 'Username check timed out. Tap retry.',
+      };
     }
     return {
       available: false,
       networkError: true,
-      message: 'Unable to verify username right now. Check your connection and retry.',
+      message: 'Could not reach server to check username. Tap retry.',
     };
+  } finally {
+    globalThis.clearTimeout(timeoutId);
+    if (signal) {
+      signal.removeEventListener('abort', forwardAbort);
+    }
   }
 }
 
 export async function apiRegister(username: string, password: string): Promise<AuthSessionResponse> {
-  const res = await fetch('/api/auth/register', {
+  const res = await fetch(apiUrl('/api/auth/register'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'include',
     body: JSON.stringify({ username: username.trim(), password }),
   });
-  const data = (await res.json()) as AuthSessionResponse;
-  if (!res.ok) {
-    throw new Error(data.error || 'Failed to create account.');
+  const data = await safeParseJson<AuthSessionResponse>(res);
+  if (!res.ok || !data) {
+    throw new Error(data?.error || 'Could not reach server to create account. Please try again.');
   }
   if (data.token) {
     setLocalSessionToken(data.token);
@@ -111,15 +157,15 @@ export async function apiRegister(username: string, password: string): Promise<A
 }
 
 export async function apiLogin(username: string, password: string): Promise<AuthSessionResponse> {
-  const res = await fetch('/api/auth/login', {
+  const res = await fetch(apiUrl('/api/auth/login'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'include',
     body: JSON.stringify({ username: username.trim(), password }),
   });
-  const data = (await res.json()) as AuthSessionResponse;
-  if (!res.ok) {
-    throw new Error(data.error || 'Invalid username or password.');
+  const data = await safeParseJson<AuthSessionResponse>(res);
+  if (!res.ok || !data) {
+    throw new Error(data?.error || 'Invalid username or password.');
   }
   if (data.token) {
     setLocalSessionToken(data.token);
@@ -129,12 +175,12 @@ export async function apiLogin(username: string, password: string): Promise<Auth
 
 export async function apiGetSession(): Promise<AuthSessionResponse | null> {
   try {
-    const res = await fetch('/api/auth/session', {
+    const res = await fetch(apiUrl('/api/auth/session'), {
       headers: await getAuthHeaders(),
       credentials: 'include',
     });
     if (!res.ok) return null;
-    return (await res.json()) as AuthSessionResponse;
+    return await safeParseJson<AuthSessionResponse>(res);
   } catch {
     return null;
   }
@@ -142,7 +188,7 @@ export async function apiGetSession(): Promise<AuthSessionResponse | null> {
 
 export async function apiLogout(): Promise<void> {
   try {
-    await fetch('/api/auth/logout', {
+    await fetch(apiUrl('/api/auth/logout'), {
       method: 'POST',
       headers: await getAuthHeaders(),
       credentials: 'include',
@@ -155,29 +201,29 @@ export async function apiLogout(): Promise<void> {
 }
 
 export async function apiChangeUsername(newUsername: string, currentPassword: string): Promise<{ username: string }> {
-  const res = await fetch('/api/auth/change-username', {
+  const res = await fetch(apiUrl('/api/auth/change-username'), {
     method: 'POST',
     headers: await getAuthHeaders(),
     credentials: 'include',
     body: JSON.stringify({ newUsername: newUsername.trim(), currentPassword }),
   });
-  const data = (await res.json()) as { ok?: boolean; username?: string; error?: string };
-  if (!res.ok) {
-    throw new Error(data.error || 'Unable to change username.');
+  const data = await safeParseJson<{ ok?: boolean; username?: string; error?: string }>(res);
+  if (!res.ok || !data) {
+    throw new Error(data?.error || 'Unable to change username.');
   }
   return { username: data.username || newUsername.trim() };
 }
 
 export async function apiChangePassword(currentPassword: string, newPassword: string): Promise<void> {
-  const res = await fetch('/api/auth/change-password', {
+  const res = await fetch(apiUrl('/api/auth/change-password'), {
     method: 'POST',
     headers: await getAuthHeaders(),
     credentials: 'include',
     body: JSON.stringify({ currentPassword, newPassword }),
   });
-  const data = (await res.json()) as { ok?: boolean; error?: string };
-  if (!res.ok) {
-    throw new Error(data.error || 'Unable to update password.');
+  const data = await safeParseJson<{ ok?: boolean; error?: string }>(res);
+  if (!res.ok || !data) {
+    throw new Error(data?.error || 'Unable to update password.');
   }
 }
 
@@ -190,15 +236,15 @@ export async function apiLinkUsername(
     entries?: HabitEntry[];
   }
 ): Promise<{ username: string; recoveryKey: string }> {
-  const res = await fetch('/api/auth/link-username', {
+  const res = await fetch(apiUrl('/api/auth/link-username'), {
     method: 'POST',
     headers: await getAuthHeaders(),
     credentials: 'include',
     body: JSON.stringify({ username: username.trim(), password, initialData }),
   });
-  const data = (await res.json()) as { ok?: boolean; username?: string; recoveryKey?: string; error?: string };
-  if (!res.ok) {
-    throw new Error(data.error || 'Unable to link username and password.');
+  const data = await safeParseJson<{ ok?: boolean; username?: string; recoveryKey?: string; error?: string }>(res);
+  if (!res.ok || !data) {
+    throw new Error(data?.error || 'Unable to link username and password.');
   }
   return { username: data.username || username.trim(), recoveryKey: data.recoveryKey || '' };
 }
@@ -208,15 +254,15 @@ export async function apiResetPassword(
   recoveryKey: string,
   newPassword: string
 ): Promise<AuthSessionResponse> {
-  const res = await fetch('/api/auth/reset-password', {
+  const res = await fetch(apiUrl('/api/auth/reset-password'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'include',
     body: JSON.stringify({ username: username.trim(), recoveryKey: recoveryKey.trim(), newPassword }),
   });
-  const data = (await res.json()) as AuthSessionResponse;
-  if (!res.ok) {
-    throw new Error(data.error || 'Invalid recovery credentials.');
+  const data = await safeParseJson<AuthSessionResponse>(res);
+  if (!res.ok || !data) {
+    throw new Error(data?.error || 'Invalid recovery credentials.');
   }
   if (data.token) {
     setLocalSessionToken(data.token);
@@ -228,20 +274,20 @@ export async function apiResetPassword(
 export const serverDataRepository: DataRepository = {
   async loadProfile(_userId: string): Promise<UserProfile | null> {
     try {
-      const res = await fetch('/api/data/profile', {
+      const res = await fetch(apiUrl('/api/data/profile'), {
         headers: await getAuthHeaders(),
         credentials: 'include',
       });
       if (!res.ok) return null;
-      const data = (await res.json()) as { profile?: UserProfile };
-      return data.profile || null;
+      const data = await safeParseJson<{ profile?: UserProfile }>(res);
+      return data?.profile || null;
     } catch {
       return null;
     }
   },
 
   async saveProfile(profile: UserProfile): Promise<void> {
-    const res = await fetch('/api/data/profile', {
+    const res = await fetch(apiUrl('/api/data/profile'), {
       method: 'POST',
       headers: await getAuthHeaders(),
       credentials: 'include',
@@ -254,13 +300,13 @@ export const serverDataRepository: DataRepository = {
 
   async loadHabits(_userId: string): Promise<Habit[]> {
     try {
-      const res = await fetch('/api/data/habits', {
+      const res = await fetch(apiUrl('/api/data/habits'), {
         headers: await getAuthHeaders(),
         credentials: 'include',
       });
       if (!res.ok) return [];
-      const data = (await res.json()) as { habits?: Habit[] };
-      const items = data.habits || [];
+      const data = await safeParseJson<{ habits?: Habit[] }>(res);
+      const items = data?.habits || [];
       items.sort((a, b) => a.sortOrder - b.sortOrder);
       return items;
     } catch {
@@ -269,7 +315,7 @@ export const serverDataRepository: DataRepository = {
   },
 
   async saveHabit(habit: Habit): Promise<void> {
-    const res = await fetch('/api/data/habits', {
+    const res = await fetch(apiUrl('/api/data/habits'), {
       method: 'POST',
       headers: await getAuthHeaders(),
       credentials: 'include',
@@ -281,7 +327,7 @@ export const serverDataRepository: DataRepository = {
   },
 
   async deleteHabit(_userId: string, habitId: string): Promise<void> {
-    const res = await fetch(`/api/data/habits/${encodeURIComponent(habitId)}`, {
+    const res = await fetch(apiUrl(`/api/data/habits/${encodeURIComponent(habitId)}`), {
       method: 'DELETE',
       headers: await getAuthHeaders(),
       credentials: 'include',
@@ -293,20 +339,20 @@ export const serverDataRepository: DataRepository = {
 
   async loadEntries(_userId: string): Promise<HabitEntry[]> {
     try {
-      const res = await fetch('/api/data/entries', {
+      const res = await fetch(apiUrl('/api/data/entries'), {
         headers: await getAuthHeaders(),
         credentials: 'include',
       });
       if (!res.ok) return [];
-      const data = (await res.json()) as { entries?: HabitEntry[] };
-      return data.entries || [];
+      const data = await safeParseJson<{ entries?: HabitEntry[] }>(res);
+      return data?.entries || [];
     } catch {
       return [];
     }
   },
 
   async saveEntry(entry: HabitEntry): Promise<void> {
-    const res = await fetch('/api/data/entries', {
+    const res = await fetch(apiUrl('/api/data/entries'), {
       method: 'POST',
       headers: await getAuthHeaders(),
       credentials: 'include',
@@ -318,7 +364,7 @@ export const serverDataRepository: DataRepository = {
   },
 
   async deleteEntry(_userId: string, entryId: string): Promise<void> {
-    const res = await fetch(`/api/data/entries/${encodeURIComponent(entryId)}`, {
+    const res = await fetch(apiUrl(`/api/data/entries/${encodeURIComponent(entryId)}`), {
       method: 'DELETE',
       headers: await getAuthHeaders(),
       credentials: 'include',
@@ -332,7 +378,7 @@ export const serverDataRepository: DataRepository = {
     _userId: string,
     updates: Array<{ id: string; sortOrder: number }>
   ): Promise<void> {
-    const res = await fetch('/api/data/reorder-habits', {
+    const res = await fetch(apiUrl('/api/data/reorder-habits'), {
       method: 'POST',
       headers: await getAuthHeaders(),
       credentials: 'include',
@@ -344,7 +390,7 @@ export const serverDataRepository: DataRepository = {
   },
 
   async deleteAllUserData(_userId: string): Promise<void> {
-    const res = await fetch('/api/data/account', {
+    const res = await fetch(apiUrl('/api/data/account'), {
       method: 'DELETE',
       headers: await getAuthHeaders(),
       credentials: 'include',

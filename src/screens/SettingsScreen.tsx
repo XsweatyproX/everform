@@ -203,32 +203,57 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     if (!localVal.valid) {
       setLinkUsernameFeedback({
         status: 'invalid',
-        message: localVal.message || 'Invalid username',
+        message: localVal.message ? `Username is invalid — ${localVal.message}` : 'Username is invalid',
       });
       setCheckingLinkUsername(false);
       return;
     }
 
+    const controller = new AbortController();
     setCheckingLinkUsername(true);
+    setLinkUsernameFeedback({ status: 'idle', message: 'Checking availability...' });
     linkDebounceRef.current = window.setTimeout(async () => {
       try {
-        const res = await apiCheckUsername(trimmed);
-        if (res.available) {
-          setLinkUsernameFeedback({ status: 'valid', message: 'Username available ✓' });
+        const res = await apiCheckUsername(trimmed, controller.signal);
+        if (controller.signal.aborted) return;
+        if (res.networkError) {
+          setLinkUsernameFeedback({
+            status: 'invalid',
+            message: res.message || 'Could not reach server to check username. Try again.',
+          });
+        } else if (res.available) {
+          setLinkUsernameFeedback({ status: 'valid', message: '✓ Username available' });
+        } else if (
+          res.error === 'too_short' ||
+          res.error === 'too_long' ||
+          res.error === 'invalid_characters' ||
+          res.error === 'reserved'
+        ) {
+          setLinkUsernameFeedback({
+            status: 'invalid',
+            message: res.message ? `Username is invalid — ${res.message}` : 'Username is invalid',
+          });
         } else {
           setLinkUsernameFeedback({
             status: 'taken',
-            message: res.message || 'Username already taken',
+            message: '✗ Username already taken',
           });
         }
-      } catch {
-        setLinkUsernameFeedback({ status: 'invalid', message: 'Could not verify username.' });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setLinkUsernameFeedback({
+          status: 'invalid',
+          message: 'Could not reach server to check username. Try again.',
+        });
       } finally {
-        setCheckingLinkUsername(false);
+        if (!controller.signal.aborted) {
+          setCheckingLinkUsername(false);
+        }
       }
-    }, 280);
+    }, 320);
 
     return () => {
+      controller.abort();
       if (linkDebounceRef.current) window.clearTimeout(linkDebounceRef.current);
     };
   }, [linkUsernameInput, showLinkAccountSheet]);
@@ -247,7 +272,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
     const currentUsername = (profile?.username || user?.username || '').trim().toLowerCase();
     if (currentUsername && trimmed.toLowerCase() === currentUsername) {
-      setNewUsernameFeedback({ status: 'valid', message: 'Updated casing available ✓' });
+      setNewUsernameFeedback({ status: 'valid', message: '✓ Updated casing available' });
       setCheckingNewUsername(false);
       return;
     }
@@ -256,32 +281,57 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     if (!localVal.valid) {
       setNewUsernameFeedback({
         status: 'invalid',
-        message: localVal.message || 'Invalid username',
+        message: localVal.message ? `Username is invalid — ${localVal.message}` : 'Username is invalid',
       });
       setCheckingNewUsername(false);
       return;
     }
 
+    const controller = new AbortController();
     setCheckingNewUsername(true);
+    setNewUsernameFeedback({ status: 'idle', message: 'Checking availability...' });
     changeUsernameDebounceRef.current = window.setTimeout(async () => {
       try {
-        const res = await apiCheckUsername(trimmed);
-        if (res.available) {
-          setNewUsernameFeedback({ status: 'valid', message: 'Username available ✓' });
+        const res = await apiCheckUsername(trimmed, controller.signal);
+        if (controller.signal.aborted) return;
+        if (res.networkError) {
+          setNewUsernameFeedback({
+            status: 'invalid',
+            message: res.message || 'Could not reach server to check username. Try again.',
+          });
+        } else if (res.available) {
+          setNewUsernameFeedback({ status: 'valid', message: '✓ Username available' });
+        } else if (
+          res.error === 'too_short' ||
+          res.error === 'too_long' ||
+          res.error === 'invalid_characters' ||
+          res.error === 'reserved'
+        ) {
+          setNewUsernameFeedback({
+            status: 'invalid',
+            message: res.message ? `Username is invalid — ${res.message}` : 'Username is invalid',
+          });
         } else {
           setNewUsernameFeedback({
             status: 'taken',
-            message: res.message || 'Username already taken',
+            message: '✗ Username already taken',
           });
         }
-      } catch {
-        setNewUsernameFeedback({ status: 'invalid', message: 'Could not verify username.' });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setNewUsernameFeedback({
+          status: 'invalid',
+          message: 'Could not reach server to check username. Try again.',
+        });
       } finally {
-        setCheckingNewUsername(false);
+        if (!controller.signal.aborted) {
+          setCheckingNewUsername(false);
+        }
       }
-    }, 280);
+    }, 320);
 
     return () => {
+      controller.abort();
       if (changeUsernameDebounceRef.current) window.clearTimeout(changeUsernameDebounceRef.current);
     };
   }, [newUsernameInput, profile?.username, showChangeUsernameSheet, user?.username]);
@@ -1108,6 +1158,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   setLanguage(val);
                   try {
                     window.localStorage.setItem('hbm_lang', val);
+                    window.dispatchEvent(new Event('hbm_lang_change'));
                   } catch {
                     // ignore
                   }

@@ -29,6 +29,7 @@ import { useWellness } from '../context/WellnessContext';
 import { useWorkouts } from '../context/WorkoutContext';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { DashboardSkeleton } from '../components/Skeleton';
+import { SectionErrorBoundary } from '../components/SectionErrorBoundary';
 import { BentoCard } from '../components/ui/BentoCard';
 import { OnyxIcon } from '../components/ui/Icon';
 import type { InsightsSubTab } from './InsightsScreen';
@@ -438,28 +439,45 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
           </div>
         )}
 
-        <Suspense fallback={<DashboardSkeleton />}>
-          {activeSub === 'workouts' && <GymModule />}
-          {activeSub === 'plan' && (
-            <PlanScreen
-              embedded
-              requestedSubTab={planSubTab}
-              requestedToken={planToken}
-              onOpenSettings={onOpenSettings}
-              onSelectDate={onSelectDate}
-              onOpenHealth={() => selectSection('health')}
-            />
-          )}
-          {activeSub === 'health' && (
-            <HealthScreen embedded onOpenSettings={onOpenSettings} />
-          )}
-          {activeSub === 'coach' && (
-            <AICoachScreen embedded onOpenSettings={onOpenSettings} />
-          )}
-          {activeSub === 'groups' && (
-            <GroupsScreen embedded onOpenSettings={onOpenSettings} />
-          )}
-        </Suspense>
+        {activeSub !== 'overview' && (
+          <SectionErrorBoundary
+            key={activeSub}
+            sectionName={
+              activeSub === 'coach'
+                ? 'Habimora AI Coach'
+                : activeSub === 'workouts'
+                ? 'Workouts'
+                : activeSub === 'plan'
+                ? 'Plan & Flow'
+                : activeSub === 'health'
+                ? 'Health & Wellness'
+                : 'Groups'
+            }
+          >
+            <Suspense fallback={<DashboardSkeleton />}>
+              {activeSub === 'workouts' && <GymModule />}
+              {activeSub === 'plan' && (
+                <PlanScreen
+                  embedded
+                  requestedSubTab={planSubTab}
+                  requestedToken={planToken}
+                  onOpenSettings={onOpenSettings}
+                  onSelectDate={onSelectDate}
+                  onOpenHealth={() => selectSection('health')}
+                />
+              )}
+              {activeSub === 'health' && (
+                <HealthScreen embedded onOpenSettings={onOpenSettings} />
+              )}
+              {activeSub === 'coach' && (
+                <AICoachScreen embedded onOpenSettings={onOpenSettings} />
+              )}
+              {activeSub === 'groups' && (
+                <GroupsScreen embedded onOpenSettings={onOpenSettings} />
+              )}
+            </Suspense>
+          </SectionErrorBoundary>
+        )}
       </main>
     </div>
   );

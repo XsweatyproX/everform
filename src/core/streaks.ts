@@ -362,3 +362,65 @@ export function calculateOverallDailyStreak(
 
   return { current, longest };
 }
+
+export interface HabitRecoveryCandidate {
+  habit: Habit;
+  missedCount: number;
+  lastCompletedDate: string | null;
+  suggestion: string;
+}
+
+/**
+ * Finds active habits with 2+ missed scheduled days over the last 7 days
+ * so the UI can offer gentle, non-punishing recovery actions (smaller target,
+ * reschedule, or pause) without shaming the user.
+ */
+export function detectHabitRecoveryCandidates(
+  habits: Habit[],
+  entries: HabitEntry[],
+  todayKey: string,
+  maxItems = 3
+): HabitRecoveryCandidate[] {
+  const entriesById = indexEntriesById(entries);
+  const candidates: HabitRecoveryCandidate[] = [];
+
+  for (const habit of habits) {
+    if (habit.status !== 'active') continue;
+    if (habit.frequencyType === 'times_per_week' || habit.frequencyType === 'one_time') continue;
+    let missed = 0;
+    let scheduled = 0;
+    for (let i = 1; i <= 7; i += 1) {
+      const d = addDays(todayKey, -i);
+      if (d < habit.startDate) break;
+      if (!isHabitScheduledOnDate(habit, d)) continue;
+      scheduled += 1;
+      const entry = entriesById.get(`${habit.id}_${d}`);
+      if (!isEntryCompleted(entry) && !isEntryProtected(entry) && entry?.completionStatus !== 'skipped') {
+        missed += 1;
+      }
+    }
+    if (missed >= 2 && scheduled >= 2) {
+      let lastCompletedDate: string | null = null;
+      for (const e of entries) {
+        if (e.habitId === habit.id && e.completionStatus === 'completed') {
+          if (!lastCompletedDate || e.entryDate > lastCompletedDate) {
+            lastCompletedDate = e.entryDate;
+          }
+        }
+      }
+      const smallerText =
+        habit.habitType === 'quantity' || habit.habitType === 'duration' || habit.habitType === 'repetition'
+          ? `Try half (${Math.max(1, Math.round(habit.targetValue / 2))} ${habit.targetUnit}) just to restart.`
+          : 'Do a 2-minute version today to rebuild momentum.';
+      candidates.push({
+        habit,
+        missedCount: missed,
+        lastCompletedDate,
+        suggestion: smallerText,
+      });
+    }
+  }
+
+  return candidates.sort((a, b) => b.missedCount - a.missedCount).slice(0, maxItems);
+}
+

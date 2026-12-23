@@ -27,6 +27,12 @@ import type {
   UserSubscription,
 } from '../core';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import {
+  serverDeleteJson,
+  serverGetJson,
+  serverPostJson,
+  shouldUseServerBackend,
+} from './serverDataClient';
 
 function stripUndefined<T extends Record<string, unknown>>(obj: T): T {
   const out: Record<string, unknown> = {};
@@ -48,8 +54,36 @@ export interface BlockedUserRecord {
   createdAt: string;
 }
 
+interface ServerFeaturesBundle {
+  spaces?: SpaceItem[];
+  routines?: Routine[];
+  goals?: Goal[];
+  focusSessions?: FocusSession[];
+  journal?: JournalEntry[];
+  blocked?: BlockedUserRecord[];
+  subscription?: UserSubscription | null;
+  publicProfile?: PublicProfile | null;
+}
+
+export async function loadAllServerFeatures(userId: string): Promise<Required<ServerFeaturesBundle>> {
+  const data = await serverGetJson<ServerFeaturesBundle>('/api/data/features', 'Unable to load feature data.');
+  return {
+    spaces: (data.spaces ?? []).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    routines: (data.routines ?? []).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    goals: (data.goals ?? []).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    focusSessions: (data.focusSessions ?? []).sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 150),
+    journal: (data.journal ?? []).sort((a, b) => b.entryDate.localeCompare(a.entryDate)).slice(0, 200),
+    blocked: data.blocked ?? [],
+    subscription: data.subscription ?? null,
+    publicProfile: data.publicProfile ?? null,
+  };
+}
+
 /* ---------- My Spaces ---------- */
 export async function loadSpaceItems(userId: string): Promise<SpaceItem[]> {
+  if (shouldUseServerBackend(userId)) {
+    return (await loadAllServerFeatures(userId)).spaces;
+  }
   const path = `users/${userId}/spaces`;
   try {
     const q = query(collection(db, 'users', userId, 'spaces'), where('userId', '==', userId), limit(250));
@@ -61,15 +95,24 @@ export async function loadSpaceItems(userId: string): Promise<SpaceItem[]> {
 }
 
 export async function saveSpaceItem(item: SpaceItem): Promise<void> {
+  const payload = stripUndefined(item as unknown as Record<string, unknown>);
+  if (shouldUseServerBackend(item.userId)) {
+    await serverPostJson('/api/data/features/spaces', payload, 'Unable to save space item.');
+    return;
+  }
   const path = `users/${item.userId}/spaces/${item.id}`;
   try {
-    await setDoc(doc(db, 'users', item.userId, 'spaces', item.id), stripUndefined(item as unknown as Record<string, unknown>));
+    await setDoc(doc(db, 'users', item.userId, 'spaces', item.id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
 export async function deleteSpaceItem(userId: string, itemId: string): Promise<void> {
+  if (shouldUseServerBackend(userId)) {
+    await serverDeleteJson(`/api/data/features/spaces/${encodeURIComponent(itemId)}`, 'Unable to delete space item.');
+    return;
+  }
   const path = `users/${userId}/spaces/${itemId}`;
   try {
     await deleteDoc(doc(db, 'users', userId, 'spaces', itemId));
@@ -80,6 +123,9 @@ export async function deleteSpaceItem(userId: string, itemId: string): Promise<v
 
 /* ---------- Routines ---------- */
 export async function loadRoutines(userId: string): Promise<Routine[]> {
+  if (shouldUseServerBackend(userId)) {
+    return (await loadAllServerFeatures(userId)).routines;
+  }
   const path = `users/${userId}/routines`;
   try {
     const q = query(collection(db, 'users', userId, 'routines'), where('userId', '==', userId), limit(100));
@@ -91,18 +137,24 @@ export async function loadRoutines(userId: string): Promise<Routine[]> {
 }
 
 export async function saveRoutine(routine: Routine): Promise<void> {
+  const payload = stripUndefined(routine as unknown as Record<string, unknown>);
+  if (shouldUseServerBackend(routine.userId)) {
+    await serverPostJson('/api/data/features/routines', payload, 'Unable to save routine.');
+    return;
+  }
   const path = `users/${routine.userId}/routines/${routine.id}`;
   try {
-    await setDoc(
-      doc(db, 'users', routine.userId, 'routines', routine.id),
-      stripUndefined(routine as unknown as Record<string, unknown>)
-    );
+    await setDoc(doc(db, 'users', routine.userId, 'routines', routine.id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
 export async function deleteRoutine(userId: string, routineId: string): Promise<void> {
+  if (shouldUseServerBackend(userId)) {
+    await serverDeleteJson(`/api/data/features/routines/${encodeURIComponent(routineId)}`, 'Unable to delete routine.');
+    return;
+  }
   const path = `users/${userId}/routines/${routineId}`;
   try {
     await deleteDoc(doc(db, 'users', userId, 'routines', routineId));
@@ -113,6 +165,9 @@ export async function deleteRoutine(userId: string, routineId: string): Promise<
 
 /* ---------- Goals ---------- */
 export async function loadGoals(userId: string): Promise<Goal[]> {
+  if (shouldUseServerBackend(userId)) {
+    return (await loadAllServerFeatures(userId)).goals;
+  }
   const path = `users/${userId}/goals`;
   try {
     const q = query(collection(db, 'users', userId, 'goals'), where('userId', '==', userId), limit(100));
@@ -124,15 +179,24 @@ export async function loadGoals(userId: string): Promise<Goal[]> {
 }
 
 export async function saveGoal(goal: Goal): Promise<void> {
+  const payload = stripUndefined(goal as unknown as Record<string, unknown>);
+  if (shouldUseServerBackend(goal.userId)) {
+    await serverPostJson('/api/data/features/goals', payload, 'Unable to save goal.');
+    return;
+  }
   const path = `users/${goal.userId}/goals/${goal.id}`;
   try {
-    await setDoc(doc(db, 'users', goal.userId, 'goals', goal.id), stripUndefined(goal as unknown as Record<string, unknown>));
+    await setDoc(doc(db, 'users', goal.userId, 'goals', goal.id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
 export async function deleteGoal(userId: string, goalId: string): Promise<void> {
+  if (shouldUseServerBackend(userId)) {
+    await serverDeleteJson(`/api/data/features/goals/${encodeURIComponent(goalId)}`, 'Unable to delete goal.');
+    return;
+  }
   const path = `users/${userId}/goals/${goalId}`;
   try {
     await deleteDoc(doc(db, 'users', userId, 'goals', goalId));
@@ -143,13 +207,12 @@ export async function deleteGoal(userId: string, goalId: string): Promise<void> 
 
 /* ---------- Focus Sessions ---------- */
 export async function loadFocusSessions(userId: string): Promise<FocusSession[]> {
+  if (shouldUseServerBackend(userId)) {
+    return (await loadAllServerFeatures(userId)).focusSessions;
+  }
   const path = `users/${userId}/focusSessions`;
   try {
-    const q = query(
-      collection(db, 'users', userId, 'focusSessions'),
-      where('userId', '==', userId),
-      limit(200)
-    );
+    const q = query(collection(db, 'users', userId, 'focusSessions'), where('userId', '==', userId), limit(200));
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => d.data() as FocusSession)
@@ -161,12 +224,14 @@ export async function loadFocusSessions(userId: string): Promise<FocusSession[]>
 }
 
 export async function saveFocusSession(session: FocusSession): Promise<void> {
+  const payload = stripUndefined(session as unknown as Record<string, unknown>);
+  if (shouldUseServerBackend(session.userId)) {
+    await serverPostJson('/api/data/features/focusSessions', payload, 'Unable to save focus session.');
+    return;
+  }
   const path = `users/${session.userId}/focusSessions/${session.id}`;
   try {
-    await setDoc(
-      doc(db, 'users', session.userId, 'focusSessions', session.id),
-      stripUndefined(session as unknown as Record<string, unknown>)
-    );
+    await setDoc(doc(db, 'users', session.userId, 'focusSessions', session.id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -174,13 +239,12 @@ export async function saveFocusSession(session: FocusSession): Promise<void> {
 
 /* ---------- Personal Journal (Strictly Private) ---------- */
 export async function loadJournalEntries(userId: string): Promise<JournalEntry[]> {
+  if (shouldUseServerBackend(userId)) {
+    return (await loadAllServerFeatures(userId)).journal;
+  }
   const path = `users/${userId}/journal`;
   try {
-    const q = query(
-      collection(db, 'users', userId, 'journal'),
-      where('userId', '==', userId),
-      limit(250)
-    );
+    const q = query(collection(db, 'users', userId, 'journal'), where('userId', '==', userId), limit(250));
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => d.data() as JournalEntry)
@@ -192,18 +256,24 @@ export async function loadJournalEntries(userId: string): Promise<JournalEntry[]
 }
 
 export async function saveJournalEntry(entry: JournalEntry): Promise<void> {
+  const payload = stripUndefined(entry as unknown as Record<string, unknown>);
+  if (shouldUseServerBackend(entry.userId)) {
+    await serverPostJson('/api/data/features/journal', payload, 'Unable to save journal entry.');
+    return;
+  }
   const path = `users/${entry.userId}/journal/${entry.id}`;
   try {
-    await setDoc(
-      doc(db, 'users', entry.userId, 'journal', entry.id),
-      stripUndefined(entry as unknown as Record<string, unknown>)
-    );
+    await setDoc(doc(db, 'users', entry.userId, 'journal', entry.id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
 export async function deleteJournalEntry(userId: string, entryId: string): Promise<void> {
+  if (shouldUseServerBackend(userId)) {
+    await serverDeleteJson(`/api/data/features/journal/${encodeURIComponent(entryId)}`, 'Unable to delete journal entry.');
+    return;
+  }
   const path = `users/${userId}/journal/${entryId}`;
   try {
     await deleteDoc(doc(db, 'users', userId, 'journal', entryId));
@@ -214,6 +284,9 @@ export async function deleteJournalEntry(userId: string, entryId: string): Promi
 
 /* ---------- Subscription ---------- */
 export async function loadSubscription(userId: string): Promise<UserSubscription | null> {
+  if (shouldUseServerBackend(userId)) {
+    return (await loadAllServerFeatures(userId)).subscription;
+  }
   const path = `users/${userId}/subscription/current`;
   try {
     const snap = await getDoc(doc(db, 'users', userId, 'subscription', 'current'));
@@ -224,12 +297,14 @@ export async function loadSubscription(userId: string): Promise<UserSubscription
 }
 
 export async function saveSubscription(sub: UserSubscription): Promise<void> {
+  const payload = stripUndefined(sub as unknown as Record<string, unknown>);
+  if (shouldUseServerBackend(sub.userId)) {
+    await serverPostJson('/api/data/features/doc/subscription', payload, 'Unable to save subscription.');
+    return;
+  }
   const path = `users/${sub.userId}/subscription/current`;
   try {
-    await setDoc(
-      doc(db, 'users', sub.userId, 'subscription', 'current'),
-      stripUndefined(sub as unknown as Record<string, unknown>)
-    );
+    await setDoc(doc(db, 'users', sub.userId, 'subscription', 'current'), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -237,6 +312,9 @@ export async function saveSubscription(sub: UserSubscription): Promise<void> {
 
 /* ---------- Blocked Users & Safety Reports ---------- */
 export async function loadBlockedUsers(userId: string): Promise<BlockedUserRecord[]> {
+  if (shouldUseServerBackend(userId)) {
+    return (await loadAllServerFeatures(userId)).blocked;
+  }
   const path = `users/${userId}/blocked`;
   try {
     const q = query(collection(db, 'users', userId, 'blocked'), where('userId', '==', userId), limit(100));
@@ -248,13 +326,17 @@ export async function loadBlockedUsers(userId: string): Promise<BlockedUserRecor
 }
 
 export async function blockUser(userId: string, blockedUserId: string, displayName: string): Promise<BlockedUserRecord> {
-  const path = `users/${userId}/blocked/${blockedUserId}`;
   const rec: BlockedUserRecord = {
     userId,
     blockedUserId,
     displayName: displayName.slice(0, 60),
     createdAt: new Date().toISOString(),
   };
+  if (shouldUseServerBackend(userId)) {
+    await serverPostJson('/api/data/features/blocked', rec, 'Unable to block user.');
+    return rec;
+  }
+  const path = `users/${userId}/blocked/${blockedUserId}`;
   try {
     await setDoc(doc(db, 'users', userId, 'blocked', blockedUserId), rec);
     return rec;
@@ -264,6 +346,10 @@ export async function blockUser(userId: string, blockedUserId: string, displayNa
 }
 
 export async function unblockUser(userId: string, blockedUserId: string): Promise<void> {
+  if (shouldUseServerBackend(userId)) {
+    await serverDeleteJson(`/api/data/features/blocked/${encodeURIComponent(blockedUserId)}`, 'Unable to unblock user.');
+    return;
+  }
   const path = `users/${userId}/blocked/${blockedUserId}`;
   try {
     await deleteDoc(doc(db, 'users', userId, 'blocked', blockedUserId));
@@ -273,6 +359,9 @@ export async function unblockUser(userId: string, blockedUserId: string): Promis
 }
 
 export async function submitSafetyReport(report: SafetyReport): Promise<void> {
+  if (!auth.currentUser) {
+    throw new Error('Link a Google account in Settings to submit community moderation reports.');
+  }
   const path = `reports/${report.id}`;
   try {
     await setDoc(doc(db, 'reports', report.id), stripUndefined(report as unknown as Record<string, unknown>));
@@ -283,6 +372,9 @@ export async function submitSafetyReport(report: SafetyReport): Promise<void> {
 
 /* ---------- Public Discovery Profiles (Zero PII) ---------- */
 export async function loadMyPublicProfile(userId: string): Promise<PublicProfile | null> {
+  if (shouldUseServerBackend(userId)) {
+    return (await loadAllServerFeatures(userId)).publicProfile;
+  }
   const path = `publicProfiles/${userId}`;
   try {
     const snap = await getDoc(doc(db, 'publicProfiles', userId));
@@ -293,26 +385,35 @@ export async function loadMyPublicProfile(userId: string): Promise<PublicProfile
 }
 
 export async function savePublicProfile(profile: PublicProfile): Promise<void> {
+  const payload = stripUndefined(profile as unknown as Record<string, unknown>);
+  if (shouldUseServerBackend(profile.userId)) {
+    await serverPostJson('/api/data/features/doc/publicProfile', payload, 'Unable to save public profile.');
+    return;
+  }
   const path = `publicProfiles/${profile.userId}`;
   try {
-    await setDoc(doc(db, 'publicProfiles', profile.userId), stripUndefined(profile as unknown as Record<string, unknown>));
+    await setDoc(doc(db, 'publicProfiles', profile.userId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
 export async function deletePublicProfile(userId: string): Promise<void> {
+  if (shouldUseServerBackend(userId)) {
+    await serverDeleteJson('/api/data/features/doc/publicProfile', 'Unable to delete public profile.');
+    return;
+  }
   const path = `publicProfiles/${userId}`;
   try {
     await deleteDoc(doc(db, 'publicProfiles', userId));
   } catch (error) {
-    // Ignore missing profile
     if (error instanceof Error && error.message.includes('not-found')) return;
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
 export async function loadDiscoverableProfiles(): Promise<PublicProfile[]> {
+  if (!auth.currentUser) return [];
   const path = 'publicProfiles';
   try {
     const q = query(collection(db, 'publicProfiles'), where('discoverable', '==', true), limit(50));
@@ -323,8 +424,9 @@ export async function loadDiscoverableProfiles(): Promise<PublicProfile[]> {
   }
 }
 
-/* ---------- Connection Requests ---------- */
+/* ---------- Connection Requests (Require Firebase Cloud Identity) ---------- */
 export async function loadConnectionRequests(userId: string): Promise<ConnectionRequest[]> {
+  if (shouldUseServerBackend(userId)) return [];
   const path = 'connectionRequests';
   try {
     const [incomingSnap, outgoingSnap] = await Promise.all([
@@ -343,6 +445,9 @@ export async function loadConnectionRequests(userId: string): Promise<Connection
 }
 
 export async function createConnectionRequest(req: ConnectionRequest): Promise<void> {
+  if (!auth.currentUser) {
+    throw new Error('Connect Google sign-in in Settings to send peer connection requests.');
+  }
   const path = `connectionRequests/${req.id}`;
   try {
     await setDoc(doc(db, 'connectionRequests', req.id), stripUndefined(req as unknown as Record<string, unknown>));
@@ -355,6 +460,9 @@ export async function respondToConnectionRequest(
   requestId: string,
   status: 'accepted' | 'declined'
 ): Promise<void> {
+  if (!auth.currentUser) {
+    throw new Error('Connect Google sign-in in Settings to manage connection requests.');
+  }
   const path = `connectionRequests/${requestId}`;
   try {
     await updateDoc(doc(db, 'connectionRequests', requestId), {
@@ -367,6 +475,7 @@ export async function respondToConnectionRequest(
 }
 
 export async function deleteConnectionRequest(requestId: string): Promise<void> {
+  if (!auth.currentUser) return;
   const path = `connectionRequests/${requestId}`;
   try {
     await deleteDoc(doc(db, 'connectionRequests', requestId));
@@ -377,6 +486,7 @@ export async function deleteConnectionRequest(requestId: string): Promise<void> 
 
 /* ---------- Private Invite-Code Groups & Messages ---------- */
 export async function loadMyGroups(userId: string): Promise<AccountabilityGroup[]> {
+  if (shouldUseServerBackend(userId)) return [];
   const path = 'groups';
   try {
     const q = query(collection(db, 'groups'), where('memberIds', 'array-contains', userId), limit(30));
@@ -388,6 +498,9 @@ export async function loadMyGroups(userId: string): Promise<AccountabilityGroup[
 }
 
 export async function createGroupWithInvite(group: AccountabilityGroup): Promise<void> {
+  if (shouldUseServerBackend(group.ownerId)) {
+    throw new Error('Link a Google account in Settings to create shared accountability groups.');
+  }
   const path = `groups/${group.id}`;
   try {
     const batch = writeBatch(db);
@@ -414,7 +527,7 @@ export async function joinGroupByInviteCode(
   }
   const currentUser = auth.currentUser;
   if (!currentUser) {
-    throw new Error('Please sign in to join a private group.');
+    throw new Error('Link a Google account in Settings to join shared accountability groups.');
   }
   const idToken = await currentUser.getIdToken();
   const resp = await fetch('/api/groups/join', {
@@ -429,7 +542,6 @@ export async function joinGroupByInviteCode(
   if (!resp.ok || !payload.groupId) {
     throw new Error(payload.error || 'No active private group matches that invite code.');
   }
-  // Caller is now an authorized member — fetch their group doc
   const groupPath = `groups/${payload.groupId}`;
   try {
     const groupSnap = await getDoc(doc(db, 'groups', payload.groupId));
@@ -443,6 +555,7 @@ export async function joinGroupByInviteCode(
 }
 
 export async function leaveGroup(groupId: string, userId: string): Promise<void> {
+  if (shouldUseServerBackend(userId)) return;
   const path = `groups/${groupId}`;
   try {
     await updateDoc(doc(db, 'groups', groupId), { memberIds: arrayRemove(userId) });
@@ -452,6 +565,7 @@ export async function leaveGroup(groupId: string, userId: string): Promise<void>
 }
 
 export async function deleteGroupWithInvite(group: AccountabilityGroup): Promise<void> {
+  if (shouldUseServerBackend(group.ownerId)) return;
   const path = `groups/${group.id}`;
   try {
     for (let round = 0; round < 10; round += 1) {
@@ -472,6 +586,7 @@ export async function deleteGroupWithInvite(group: AccountabilityGroup): Promise
 }
 
 export async function loadGroupMessages(groupId: string): Promise<GroupMessage[]> {
+  if (!auth.currentUser) return [];
   const path = `groups/${groupId}/messages`;
   try {
     const q = query(collection(db, 'groups', groupId, 'messages'), orderBy('createdAt', 'asc'), limit(100));
@@ -483,6 +598,9 @@ export async function loadGroupMessages(groupId: string): Promise<GroupMessage[]
 }
 
 export async function sendGroupMessage(msg: GroupMessage): Promise<void> {
+  if (shouldUseServerBackend(msg.senderId)) {
+    throw new Error('Link a Google account in Settings to post group messages.');
+  }
   const path = `groups/${msg.groupId}/messages/${msg.id}`;
   try {
     await setDoc(
@@ -496,6 +614,10 @@ export async function sendGroupMessage(msg: GroupMessage): Promise<void> {
 
 /* ---------- Full Private Feature Deletion ---------- */
 export async function deleteAllFeatureUserData(userId: string): Promise<void> {
+  if (shouldUseServerBackend(userId)) {
+    // Cleared atomically via /api/data/account
+    return;
+  }
   const subcollections = ['spaces', 'routines', 'goals', 'focusSessions', 'journal', 'blocked'] as const;
   try {
     for (const sub of subcollections) {
@@ -512,7 +634,6 @@ export async function deleteAllFeatureUserData(userId: string): Promise<void> {
     await deleteDoc(doc(db, 'users', userId, 'subscription', 'current'));
     await deleteDoc(doc(db, 'publicProfiles', userId));
 
-    // Delete owned groups (+ messages + invites) and leave groups owned by others
     for (let round = 0; round < 10; round += 1) {
       const ownedSnap = await getDocs(
         query(collection(db, 'groups'), where('ownerId', '==', userId), limit(50))

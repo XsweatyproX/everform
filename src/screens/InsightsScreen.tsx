@@ -25,14 +25,17 @@ import { useWellness } from '../context/WellnessContext';
 import { useWorkouts } from '../context/WorkoutContext';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { trackEvent } from '../services/analytics';
+import { useI18n } from '../context/I18nContext';
+import { AchievementsGallery } from '../components/AchievementsGallery';
 import { JournalView } from '../components/JournalView';
 import { RecapView } from '../components/RecapView';
 import { WeeklyFitnessWrapSheet } from '../components/WeeklyFitnessWrapSheet';
+import { WellnessTrendCharts } from '../components/WellnessTrendCharts';
 import { BentoCard } from '../components/ui/BentoCard';
 import { OnyxIcon } from '../components/ui/Icon';
 import { FullBodyMuscleSvg } from '../components/workout/AnatomicalMuscleSvg';
 
-export type InsightsSubTab = 'stats' | 'fitness' | 'wellness' | 'recap' | 'journal';
+export type InsightsSubTab = 'stats' | 'fitness' | 'wellness' | 'achievements' | 'recap' | 'journal';
 
 export const InsightsScreen: React.FC<{
   onOpenSettings: () => void;
@@ -51,9 +54,21 @@ export const InsightsScreen: React.FC<{
   requestedToken,
 }) => {
   const { user, profile, habits, entries, todayKey } = useApp();
+  const { t } = useI18n();
   const { journalEntries, goals, focusSessions } = useFeatures();
   const { adherence7d } = useHealth();
-  const { wellnessProfile, todayWater, todaySteps, todaySleep, weeklyWater, weeklySteps, weeklySleep } = useWellness();
+  const {
+    wellnessProfile,
+    todayWater,
+    todaySteps,
+    todaySleep,
+    weeklyWater,
+    weeklySteps,
+    weeklySleep,
+    waterLogs,
+    stepLogs,
+    sleepLogs,
+  } = useWellness();
   const { weightUnit, sessions, exercisesById, personalRecords } = useWorkouts();
 
   const [subTab, setSubTab] = useUserDraft<InsightsSubTab>(user?.uid, 'insights_subtab', 'stats', 'ui');
@@ -129,7 +144,7 @@ export const InsightsScreen: React.FC<{
     <div className="min-h-screen bg-[var(--ef-canvas)] text-[var(--ef-ink)] pb-nav">
       <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/92 backdrop-blur-md pt-safe border-b border-[var(--ef-border)]/40">
         <div className="max-w-md lg:max-w-4xl mx-auto px-5 h-[56px] flex items-center justify-between">
-          <h1 className="font-editorial text-[26px] font-semibold tracking-tight">Insights</h1>
+          <h1 className="font-editorial text-[26px] font-semibold tracking-tight">{t('stats.title')}</h1>
           <button
             type="button"
             onClick={onOpenSettings}
@@ -148,9 +163,10 @@ export const InsightsScreen: React.FC<{
       <main className="max-w-md lg:max-w-4xl mx-auto px-5 pt-3 space-y-5">
         <div className="flex gap-1 p-1 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] overflow-x-auto no-scrollbar">
           {([
-            ['stats', 'Habits'],
-            ['fitness', 'Fitness'],
-            ['wellness', 'Wellness'],
+            ['stats', t('stats.overview')],
+            ['wellness', t('stats.wellness')],
+            ['fitness', t('stats.fitness')],
+            ['achievements', t('stats.achievements')],
             ['recap', 'Recap'],
             ['journal', 'Journal'],
           ] as Array<[InsightsSubTab, string]>).map(([id, label]) => (
@@ -186,6 +202,22 @@ export const InsightsScreen: React.FC<{
 
         {subTab === 'recap' && <RecapView />}
         {subTab === 'journal' && <JournalView />}
+
+        {subTab === 'achievements' && (
+          <AchievementsGallery
+            inputs={{
+              activeHabitsCount: habits.filter((h) => h.status !== 'archived').length,
+              totalCompletions: entries.filter((e) => e.completionStatus === 'completed').length,
+              longestStreak: stats.longestDailyStreak,
+              completedWorkouts: sessions.filter((s) => s.status === 'completed').length,
+              totalFocusMinutes: calculateTotalFocusMinutes(focusSessions),
+              goalsCount: goals.length,
+              waterGoalDays: waterLogs.filter((l) => l.totalMl >= wellnessProfile.dailyWaterGoalMl).length,
+              stepGoalDays: stepLogs.filter((l) => l.steps >= wellnessProfile.dailyStepGoal).length,
+              sleepLoggedNights: sleepLogs.length,
+            }}
+          />
+        )}
 
         {subTab === 'wellness' && (
           <div className="space-y-4">
@@ -243,6 +275,21 @@ export const InsightsScreen: React.FC<{
                 </p>
               </BentoCard>
             </div>
+
+            <WellnessTrendCharts
+              todayKey={todayKey}
+              waterLogs={waterLogs}
+              stepLogs={stepLogs}
+              sleepLogs={sleepLogs}
+              waterGoalMl={wellnessProfile.dailyWaterGoalMl}
+              stepGoal={wellnessProfile.dailyStepGoal}
+              sleepGoalHours={Math.max(
+                4,
+                Math.round(
+                  (calculateSleepDurationMinutes(wellnessProfile.preferredBedtime, wellnessProfile.preferredWakeTime) / 60) * 10
+                ) / 10
+              )}
+            />
           </div>
         )}
 

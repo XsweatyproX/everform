@@ -175,8 +175,14 @@ export async function loadAIReviews(userId: string): Promise<AIReviewRecord[]> {
     );
     const snap = await getDocs(q);
     return snap.docs
-      .map((d) => d.data() as AIReviewRecord)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((d) => {
+        const raw = d.data() as AIReviewRecord;
+        return {
+          ...raw,
+          suggestedActions: Array.isArray(raw.suggestedActions) ? raw.suggestedActions : [],
+        };
+      })
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
       .slice(0, 20);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);

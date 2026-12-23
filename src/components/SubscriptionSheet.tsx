@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Check, Info, RefreshCw, X } from 'lucide-react';
 import { SUBSCRIPTION_PLANS, type SubscriptionPlanId } from '../core';
 import { useFeatures } from '../context/FeaturesContext';
-import { auth } from '../services/firebase';
+import { serverGetJson } from '../services/serverDataClient';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface SubscriptionSheetProps {
@@ -16,22 +16,19 @@ export const SubscriptionSheet: React.FC<SubscriptionSheetProps> = ({ open, onCl
   const [billingModeLabel, setBillingModeLabel] = useState<string>('web sandbox preview');
 
   useEffect(() => {
-    if (!open || !auth.currentUser || !navigator.onLine) return;
+    if (!open || !navigator.onLine) return;
     let cancelled = false;
     void (async () => {
       try {
-        const token = await auth.currentUser?.getIdToken();
-        if (!token) return;
-        const res = await fetch('/api/subscriptions/entitlement', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as { mode?: string };
+        const data = await serverGetJson<{ mode?: string }>(
+          '/api/subscriptions/entitlement',
+          'Unable to verify plan mode.'
+        );
         if (!cancelled && data.mode) {
           setBillingModeLabel(data.mode === 'sandbox_preview' ? 'web sandbox preview' : data.mode);
         }
       } catch {
-        // Keep honest sandbox indicator if offline
+        // Keep honest sandbox indicator if offline or unauthenticated
       }
     })();
     return () => {

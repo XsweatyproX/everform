@@ -1404,7 +1404,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const current = aiReviewsRef.current;
       const target = current.find((r) => r.id === reviewId);
       if (!target) return;
-      const nextActions = target.suggestedActions.map((a) => (a.id === actionId ? { ...a, status } : a));
+      const baseActions = Array.isArray(target.suggestedActions) ? target.suggestedActions : [];
+      const nextActions = baseActions.map((a) => (a.id === actionId ? { ...a, status } : a));
       const nextReviews = current.map((r) => (r.id === reviewId ? { ...r, suggestedActions: nextActions } : r));
       aiReviewsRef.current = nextReviews;
       setAIReviews(nextReviews);
@@ -1453,15 +1454,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           schedules: readJson(cacheKey(uid, 'wrk_schedules'), []),
         }
       : undefined;
+    const planningData = uid
+      ? {
+          goals: readJson(cacheKey(uid, 'goals'), []),
+          routines: readJson(cacheKey(uid, 'routines'), []),
+          focusSessions: readJson(cacheKey(uid, 'focus'), []),
+        }
+      : undefined;
+    const wellnessData = uid
+      ? {
+          profile: readJson(cacheKey(uid, 'wellness_profile'), null),
+          waterLogs: readJson(cacheKey(uid, 'water_logs'), []),
+          stepLogs: readJson(cacheKey(uid, 'step_logs'), []),
+          sleepLogs: readJson(cacheKey(uid, 'sleep_logs'), []),
+        }
+      : undefined;
+    const aiChats = uid ? readJson(cacheKey(uid, 'ai_chats'), []) : [];
     return JSON.stringify(
       {
         exportedAt: new Date().toISOString(),
         app: 'Habimora',
+        schemaVersion: 2,
+        privacyNote:
+          'Personal Journal entries, Spaces notes/photos, and end-to-end encrypted Health Vault medication records are intentionally excluded from this standard backup for your privacy.',
         profile,
         habits,
         entries,
         aiReviews,
+        aiChats,
         workouts: workoutData,
+        planning: planningData,
+        wellness: wellnessData,
       },
       null,
       2

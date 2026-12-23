@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { LEGAL_POLICY_VERSION, needsLegalReacceptance, type LegalDocId } from '../core';
 import { useApp } from '../context/AppContext';
 import { FeaturesProvider } from '../context/FeaturesContext';
@@ -20,6 +20,12 @@ import type { PlanSubTab } from '../screens/PlanScreen';
 import { ActiveWorkoutScreen, FinishedWorkoutModal } from './workout/ActiveWorkoutScreen';
 import { PersistentWorkoutBar } from './workout/PersistentWorkoutBar';
 
+const HabitsScreen = lazy(() =>
+  import('../screens/HabitsScreen').then((m) => ({ default: m.HabitsScreen }))
+);
+const PlanScreen = lazy(() =>
+  import('../screens/PlanScreen').then((m) => ({ default: m.PlanScreen }))
+);
 const ActivityScreen = lazy(() =>
   import('../screens/ActivityScreen').then((m) => ({ default: m.ActivityScreen }))
 );
@@ -46,7 +52,9 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
   const { workoutOverlayOpen, minimizeWorkoutOverlay } = useWorkouts();
   const [rawTab, setRawTab] = useUserDraft<string>(user?.uid, 'active_nav_tab', 'home', 'ui');
   const activeTab: NavTab = normalizeNavTab(rawTab);
-  const [requestedActivitySection, setRequestedActivitySection] = useState<ActivitySection | null>(null);
+
+  // Full-screen Hub overlay for AI Coach, Health, Gym Workouts, Groups & Community
+  const [hubSection, setHubSection] = useState<ActivitySection | null>(null);
   const [requestedPlanSubTab, setRequestedPlanSubTab] = useState<PlanSubTab | null>(null);
   const [requestedInsightsSubTab, setRequestedInsightsSubTab] = useState<InsightsSubTab | null>(null);
   const [navToken, setNavToken] = useState(0);
@@ -60,13 +68,14 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen((v) => !v);
-      } else if (e.key === 'Escape' && commandOpen) {
-        setCommandOpen(false);
+      } else if (e.key === 'Escape') {
+        if (commandOpen) setCommandOpen(false);
+        else if (hubSection) setHubSection(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [commandOpen]);
+  }, [commandOpen, hubSection]);
 
   // Automatically normalize any legacy stored tab value on mount
   useEffect(() => {
@@ -75,19 +84,20 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
     }
   }, [activeTab, rawTab, setRawTab]);
 
-  // Support PWA homescreen shortcuts (?tab=home|activity|insights|profile)
+  // Support PWA homescreen shortcuts (?tab=home|habits|plan|stats|profile|activity|insights)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const raw = new URLSearchParams(window.location.search).get('tab');
-    if (raw === 'home' || raw === 'activity' || raw === 'insights' || raw === 'profile') {
-      setRawTab(raw);
+    if (raw) {
+      const normalized = normalizeNavTab(raw);
+      setRawTab(normalized);
       const url = new URL(window.location.href);
       url.searchParams.delete('tab');
-      window.history.replaceState({ tab: raw }, '', url.pathname + url.search + url.hash);
+      window.history.replaceState({ tab: normalized }, '', url.pathname + url.search + url.hash);
     }
   }, [setRawTab]);
 
-  // Browser / Android hardware back navigation sync across tabs, modals & workout overlay
+  // Browser / Android hardware back navigation sync across tabs, overlays & modals
   useEffect(() => {
     const onPopState = (ev: PopStateEvent) => {
       if (remindersOpen) {
@@ -96,6 +106,10 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
       }
       if (workoutOverlayOpen) {
         minimizeWorkoutOverlay();
+        return;
+      }
+      if (hubSection) {
+        setHubSection(null);
         return;
       }
       const next = normalizeNavTab((ev.state as { tab?: string } | null)?.tab ?? 'home');
@@ -112,6 +126,10 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
         minimizeWorkoutOverlay();
         return true;
       }
+      if (hubSection) {
+        setHubSection(null);
+        return true;
+      }
       if (activeTab !== 'home') {
         setRawTab('home');
         return true;
@@ -123,10 +141,11 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
       window.removeEventListener('popstate', onPopState);
       unsubAndroidBack();
     };
-  }, [activeTab, minimizeWorkoutOverlay, remindersOpen, setRawTab, workoutOverlayOpen]);
+  }, [activeTab, hubSection, minimizeWorkoutOverlay, remindersOpen, setRawTab, workoutOverlayOpen]);
 
   const navigateTab = useCallback(
     (next: NavTab) => {
+      setHubSection(null);
       if (next !== activeTab) {
         try {
           window.history.pushState({ tab: next }, '', window.location.pathname + window.location.search);
@@ -139,21 +158,32 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
     [activeTab, setRawTab]
   );
 
-  const openActivitySection = useCallback(
-    (section: ActivitySection, planSubTab?: PlanSubTab) => {
-      setRequestedActivitySection(section);
-      setRequestedPlanSubTab(planSubTab ?? null);
+  const openPlanSubTab = useCallback(
+    (sub?: PlanSubTab) => {
+      setHubSection(null);
+      setRequestedPlanSubTab(sub ?? 'schedule');
       setNavToken((t) => t + 1);
-      navigateTab('activity');
+      navigateTab('plan');
     },
     [navigateTab]
   );
 
-  const openInsightsSection = useCallback(
+  const openHubSection = useCallback((section: ActivitySection) => {
+    setHubSection(section);
+    setNavToken((t) => t + 1);
+    try {
+      window.history.pushState({ hub: section }, '', window.location.pathname + window.location.search);
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const openStatsSection = useCallback(
     (subTab: InsightsSubTab = 'stats') => {
+      setHubSection(null);
       setRequestedInsightsSubTab(subTab);
       setNavToken((t) => t + 1);
-      navigateTab('insights');
+      navigateTab('stats');
     },
     [navigateTab]
   );
@@ -170,64 +200,106 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
   const requiresLegalReacceptance = needsLegalReacceptance(profile.acceptedTermsVersion);
 
   const commandItems: CommandItem[] = [
-    { id: 'home', title: 'Today', subtitle: 'Daily habits & progress', group: 'Navigate', onSelect: () => navigateTab('home') },
-    { id: 'coach', title: 'Habimora Coach', subtitle: 'Ask AI about habits & streaks', group: 'Navigate', onSelect: () => openActivitySection('coach') },
-    { id: 'workouts', title: 'Workouts', subtitle: 'Log sets, PRs & templates', group: 'Navigate', onSelect: () => openActivitySection('workouts') },
-    { id: 'wellness', title: 'Wellness & Steps', subtitle: 'Steps, water, sleep & guided moves', group: 'Navigate', onSelect: () => openActivitySection('health') },
-    { id: 'insights', title: 'Insights & Weekly Wrap', subtitle: 'Stats, muscle map & wrap', group: 'Navigate', onSelect: () => openInsightsSection('stats') },
+    { id: 'home', title: 'Home', subtitle: 'Daily check-ins & progress', group: 'Navigate', onSelect: () => navigateTab('home') },
+    { id: 'habits', title: 'Habits', subtitle: 'Manage, pause, or recover habits', group: 'Navigate', onSelect: () => navigateTab('habits') },
+    { id: 'plan', title: 'Plan & Schedule', subtitle: 'Today, tomorrow, routines & goals', group: 'Navigate', onSelect: () => openPlanSubTab('schedule') },
+    { id: 'coach', title: 'Habimora AI Coach', subtitle: 'Chat & saved history', group: 'Navigate', onSelect: () => openHubSection('coach') },
+    { id: 'workouts', title: 'Gym & Workouts', subtitle: 'Log sets, PRs & templates', group: 'Navigate', onSelect: () => openHubSection('workouts') },
+    { id: 'wellness', title: 'Health & Wellness', subtitle: 'Steps, water, sleep & meds vault', group: 'Navigate', onSelect: () => openHubSection('health') },
+    { id: 'groups', title: 'Groups & Community', subtitle: 'Accountability groups & peers', group: 'Navigate', onSelect: () => openHubSection('groups') },
+    { id: 'stats', title: 'Stats & Milestones', subtitle: 'Trends, wellness charts & badges', group: 'Navigate', onSelect: () => openStatsSection('stats') },
     { id: 'sleep_now', title: "I'm sleeping now", subtitle: 'Activate Sleep Lockdown timer', group: 'Action', onSelect: () => { if (user) startSleepLock(user.uid, false); } },
     { id: 'reminders', title: 'Reminders', subtitle: 'Schedule habit & wellness alerts', group: 'Action', onSelect: () => setRemindersOpen(true) },
-    { id: 'settings', title: 'Settings & Profile', subtitle: 'Account, theme, export & help', group: 'Navigate', onSelect: () => navigateTab('profile') },
+    { id: 'profile', title: 'Profile & Settings', subtitle: 'Account, language, export & help', group: 'Navigate', onSelect: () => navigateTab('profile') },
   ];
 
   return (
-    <div className="lg:pl-[88px] px-safe min-h-[100dvh] bg-[var(--ef-canvas)]">
+    <div className="lg:ps-[92px] px-safe min-h-[100dvh] bg-[var(--ef-canvas)]">
       <OfflineBanner isOnline={isOnline} />
-      <div key={activeTab} className="hm-screen-in">
-        {activeTab === 'home' && (
-          <TodayScreen
-            onOpenSettings={() => navigateTab('profile')}
-            onOpenCoach={() => openActivitySection('coach')}
-            onOpenHealth={() => openActivitySection('health')}
-            onOpenPlan={(sub) => openActivitySection('plan', sub)}
-            onOpenWorkouts={() => openActivitySection('workouts')}
-            onOpenGroups={() => openActivitySection('groups')}
-            onOpenInsights={(sub) => openInsightsSection(sub)}
-            onOpenReminders={() => setRemindersOpen(true)}
-          />
-        )}
 
-        <Suspense fallback={<ScreenFallback />}>
-          {activeTab === 'activity' && (
-            <ActivityScreen
-              requestedSection={requestedActivitySection}
-              requestedPlanSubTab={requestedPlanSubTab}
-              requestedToken={navToken}
-              onSelectDate={jumpToDate}
-              onOpenSettings={() => navigateTab('profile')}
-              onOpenInsights={(sub) => openInsightsSection(sub)}
-              onOpenReminders={() => setRemindersOpen(true)}
-            />
-          )}
-          {activeTab === 'insights' && (
-            <InsightsScreen
-              requestedSubTab={requestedInsightsSubTab}
-              requestedToken={navToken}
-              onOpenSettings={() => navigateTab('profile')}
-              onSelectDate={jumpToDate}
-              onOpenGoals={() => openActivitySection('plan', 'goals')}
-              onOpenFocus={() => openActivitySection('plan', 'focus')}
-            />
-          )}
-          {activeTab === 'profile' && (
-            <SettingsScreen
-              embedded
-              onClose={() => navigateTab('home')}
-              onOpenLegal={onOpenLegal}
-              onOpenCookiePrefs={onOpenCookiePrefs}
-            />
-          )}
-        </Suspense>
+      <div key={hubSection ? `hub_${hubSection}` : activeTab} className="hm-screen-in">
+        {hubSection ? (
+          <Suspense fallback={<ScreenFallback />}>
+            <div className="min-h-screen bg-[var(--ef-canvas)]">
+              <div className="sticky top-0 z-30 bg-[var(--ef-canvas)]/92 backdrop-blur-md pt-safe border-b border-[var(--ef-border)]/50">
+                <div className="max-w-md lg:max-w-4xl mx-auto px-5 h-[52px] flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setHubSection(null)}
+                    aria-label="Back"
+                    className="tap-press min-h-[40px] px-3 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-xs font-medium inline-flex items-center gap-1.5"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back</span>
+                  </button>
+                </div>
+              </div>
+              <ActivityScreen
+                requestedSection={hubSection}
+                requestedPlanSubTab={requestedPlanSubTab}
+                requestedToken={navToken}
+                onSelectDate={jumpToDate}
+                onOpenSettings={() => navigateTab('profile')}
+                onOpenInsights={(sub) => openStatsSection(sub)}
+                onOpenReminders={() => setRemindersOpen(true)}
+              />
+            </div>
+          </Suspense>
+        ) : (
+          <>
+            {activeTab === 'home' && (
+              <TodayScreen
+                onOpenSettings={() => navigateTab('profile')}
+                onOpenCoach={() => openHubSection('coach')}
+                onOpenHealth={() => openHubSection('health')}
+                onOpenPlan={(sub) => openPlanSubTab(sub)}
+                onOpenWorkouts={() => openHubSection('workouts')}
+                onOpenGroups={() => openHubSection('groups')}
+                onOpenInsights={(sub) => openStatsSection(sub)}
+                onOpenReminders={() => setRemindersOpen(true)}
+              />
+            )}
+
+            <Suspense fallback={<ScreenFallback />}>
+              {activeTab === 'habits' && (
+                <HabitsScreen
+                  onOpenSettings={() => navigateTab('profile')}
+                  onOpenCoach={() => openHubSection('coach')}
+                />
+              )}
+              {activeTab === 'plan' && (
+                <PlanScreen
+                  requestedSubTab={requestedPlanSubTab}
+                  requestedToken={navToken}
+                  onOpenSettings={() => navigateTab('profile')}
+                  onSelectDate={jumpToDate}
+                  onOpenHealth={() => openHubSection('health')}
+                  onOpenCoach={() => openHubSection('coach')}
+                  onOpenWorkouts={() => openHubSection('workouts')}
+                  onOpenGroups={() => openHubSection('groups')}
+                />
+              )}
+              {activeTab === 'stats' && (
+                <InsightsScreen
+                  requestedSubTab={requestedInsightsSubTab}
+                  requestedToken={navToken}
+                  onOpenSettings={() => navigateTab('profile')}
+                  onSelectDate={jumpToDate}
+                  onOpenGoals={() => openPlanSubTab('goals')}
+                  onOpenFocus={() => openPlanSubTab('focus')}
+                />
+              )}
+              {activeTab === 'profile' && (
+                <SettingsScreen
+                  embedded
+                  onClose={() => navigateTab('home')}
+                  onOpenLegal={onOpenLegal}
+                  onOpenCookiePrefs={onOpenCookiePrefs}
+                />
+              )}
+            </Suspense>
+          </>
+        )}
       </div>
 
       {!workoutOverlayOpen && (
@@ -248,45 +320,37 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
           className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="legal-update-title"
+          aria-label="Updated Terms and Privacy Policy"
         >
-          <div className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-5 pb-safe space-y-4">
-            <div className="flex items-start gap-2.5">
-              <ShieldCheck className="w-5 h-5 text-[var(--ef-coral)] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-6 pb-safe space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[var(--ef-elevated)] text-[var(--ef-coral)] flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
               <div className="space-y-1">
-                <h2 id="legal-update-title" className="font-editorial text-[21px] font-semibold">
-                  Updated Terms & Privacy Policy
-                </h2>
-                <p className="text-[13px] text-[var(--ef-ink-secondary)] leading-relaxed">
-                  We published version <span className="font-medium text-[var(--ef-ink)]">{LEGAL_POLICY_VERSION}</span> clarifying data handling, client-side Health Vault boundaries, workout log privacy, and cookie controls.
+                <h2 className="font-editorial text-[22px] font-semibold">Updated policies</h2>
+                <p className="text-xs text-[var(--ef-ink-secondary)] leading-relaxed">
+                  Please review and accept Habimora policy version {LEGAL_POLICY_VERSION} to continue syncing your
+                  account.
                 </p>
               </div>
             </div>
-
-            <div className="flex flex-wrap gap-2 text-[12px]">
-              <button
-                type="button"
-                onClick={() => onOpenLegal('terms')}
-                className="underline text-[var(--ef-ink)] min-h-[36px] px-1"
-              >
-                Terms of Service
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenLegal('privacy')}
-                className="underline text-[var(--ef-ink)] min-h-[36px] px-1"
-              >
-                Privacy Policy
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenLegal('cookies')}
-                className="underline text-[var(--ef-ink)] min-h-[36px] px-1"
-              >
-                Cookie Policy
-              </button>
+            <div className="flex flex-wrap gap-2">
+              {([
+                ['terms', 'Terms of Service'],
+                ['privacy', 'Privacy Policy'],
+                ['cookies', 'Cookie Policy'],
+              ] as Array<[LegalDocId, string]>).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onOpenLegal(id)}
+                  className="tap-press min-h-[40px] px-3.5 rounded-full border border-[var(--ef-border)] text-xs font-medium hover:border-[var(--ef-coral)]"
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-
             <button
               type="button"
               disabled={acceptingLegal}
@@ -298,9 +362,9 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
                   setAcceptingLegal(false);
                 }
               }}
-              className="tap-press w-full min-h-[48px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold disabled:opacity-60"
+              className="tap-press w-full min-h-[48px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-sm font-semibold disabled:opacity-50"
             >
-              {acceptingLegal ? 'Saving acknowledgement…' : 'Review & accept updated terms'}
+              {acceptingLegal ? 'Saving…' : 'I accept the updated policies'}
             </button>
           </div>
         </div>
@@ -309,14 +373,16 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
   );
 };
 
-export const AuthenticatedApp: React.FC<AuthenticatedAppProps> = (props) => (
-  <FeaturesProvider>
-    <HealthProvider>
-      <WellnessProvider>
-        <WorkoutProvider>
-          <AuthenticatedShell {...props} />
-        </WorkoutProvider>
-      </WellnessProvider>
-    </HealthProvider>
-  </FeaturesProvider>
-);
+export const AuthenticatedApp: React.FC<AuthenticatedAppProps> = (props) => {
+  return (
+    <FeaturesProvider>
+      <HealthProvider>
+        <WellnessProvider>
+          <WorkoutProvider>
+            <AuthenticatedShell {...props} />
+          </WorkoutProvider>
+        </WellnessProvider>
+      </HealthProvider>
+    </FeaturesProvider>
+  );
+};

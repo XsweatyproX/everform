@@ -81,6 +81,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
 
   const debounceTimerRef = useRef<number | null>(null);
   const checkSeqRef = useRef(0);
+  const retryImmediateRef = useRef(false);
   const triggerShake = () => setShakeTick((n) => n + 1);
 
   // Live debounced username check with stale-request cancellation
@@ -91,6 +92,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
     if (!trimmed) {
       setUsernameFeedback({ status: 'idle', message: '' });
       setCheckingUsername(false);
+      retryImmediateRef.current = false;
       return;
     }
 
@@ -98,15 +100,20 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
     if (!localVal.valid) {
       setUsernameFeedback({
         status: 'invalid',
-        message: localVal.message || 'Invalid username',
+        message: localVal.message ? `Username is invalid — ${localVal.message}` : 'Username is invalid',
       });
       setCheckingUsername(false);
+      retryImmediateRef.current = false;
       return;
     }
 
     const seq = ++checkSeqRef.current;
     const controller = new AbortController();
+    const isRetry = retryImmediateRef.current;
+    retryImmediateRef.current = false;
     setCheckingUsername(true);
+    setUsernameFeedback({ status: 'idle', message: 'Checking availability...' });
+
     debounceTimerRef.current = window.setTimeout(async () => {
       try {
         const res = await apiCheckUsername(trimmed, controller.signal);
@@ -114,14 +121,24 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
         if (res.networkError) {
           setUsernameFeedback({
             status: 'network_error',
-            message: res.message || 'Unable to verify username right now.',
+            message: res.message || 'Could not reach server to check username. Tap retry.',
           });
         } else if (res.available) {
-          setUsernameFeedback({ status: 'valid', message: 'Username available ✓' });
+          setUsernameFeedback({ status: 'valid', message: '✓ Username available' });
+        } else if (
+          res.error === 'too_short' ||
+          res.error === 'too_long' ||
+          res.error === 'invalid_characters' ||
+          res.error === 'reserved'
+        ) {
+          setUsernameFeedback({
+            status: 'invalid',
+            message: res.message ? `Username is invalid — ${res.message}` : 'Username is invalid',
+          });
         } else {
           setUsernameFeedback({
             status: 'taken',
-            message: res.message || 'Username already taken',
+            message: '✗ Username already taken',
           });
         }
       } catch (err) {
@@ -129,14 +146,14 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
         if (checkSeqRef.current !== seq) return;
         setUsernameFeedback({
           status: 'network_error',
-          message: 'Could not check availability right now.',
+          message: 'Could not reach server to check username. Tap retry.',
         });
       } finally {
         if (checkSeqRef.current === seq) {
           setCheckingUsername(false);
         }
       }
-    }, 280);
+    }, isRetry ? 0 : 320);
 
     return () => {
       controller.abort();
@@ -463,24 +480,34 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
                 </div>
 
                 {/* Live Feedback */}
-                {usernameFeedback.message && (
-                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                {(checkingUsername || usernameFeedback.message) && (
+                  <div className="mt-1.5 flex items-center justify-between gap-2 min-h-[24px]" aria-live="polite">
                     <p
-                      className={`text-[11px] font-medium ${
-                        usernameFeedback.status === 'valid'
+                      className={`text-[12px] font-medium flex items-center gap-1.5 ${
+                        checkingUsername
+                          ? 'text-[var(--ef-ink-secondary)]'
+                          : usernameFeedback.status === 'valid'
                           ? 'text-[var(--ef-sage)]'
                           : usernameFeedback.status === 'idle'
                           ? 'text-[var(--ef-ink-secondary)]'
                           : 'text-[var(--ef-coral)]'
                       }`}
                     >
-                      {usernameFeedback.message}
+                      {checkingUsername && (
+                        <RefreshCw className="w-3 h-3 text-[var(--ef-coral)] animate-spin shrink-0" />
+                      )}
+                      <span>{checkingUsername ? 'Checking availability...' : usernameFeedback.message}</span>
                     </p>
-                    {usernameFeedback.status === 'network_error' && (
+                    {!checkingUsername && usernameFeedback.status === 'network_error' && (
                       <button
                         type="button"
-                        onClick={() => setUsernameRetryTick((t) => t + 1)}
-                        className="tap-press shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--ef-coral)] hover:underline"
+                        onClick={() => {
+                          setLocalError(null);
+                          clearAuthError();
+                          retryImmediateRef.current = true;
+                          setUsernameRetryTick((t) => t + 1);
+                        }}
+                        className="tap-press shrink-0 inline-flex items-center gap-1 min-h-[30px] px-2.5 rounded-full border border-[var(--ef-coral)]/50 bg-[var(--ef-coral-soft)] text-[11px] font-semibold text-[var(--ef-coral)] hover:opacity-90"
                       >
                         <RefreshCw className="w-3 h-3" />
                         Retry

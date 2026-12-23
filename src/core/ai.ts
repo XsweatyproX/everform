@@ -97,24 +97,25 @@ export function applyAISuggestionToHabits(
   userId: string
 ): { updated?: Habit; created?: Habit } {
   const now = new Date().toISOString();
-  if (action.actionType === 'create_habit' && action.proposedChanges.name) {
+  const changes = action?.proposedChanges && typeof action.proposedChanges === 'object' ? action.proposedChanges : {};
+  if (action.actionType === 'create_habit' && typeof changes.name === 'string' && changes.name.trim()) {
     const newHabit: Habit = {
       id: `hab_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
       userId,
-      name: action.proposedChanges.name.toLowerCase(),
-      description: action.proposedChanges.description ?? '',
-      reason: action.reason,
-      categoryId: action.proposedChanges.categoryId ?? 'growth',
-      icon: action.proposedChanges.icon ?? 'target',
+      name: changes.name.trim().toLowerCase(),
+      description: changes.description ?? '',
+      reason: action.reason || '',
+      categoryId: changes.categoryId ?? 'growth',
+      icon: changes.icon ?? 'target',
       accent: 'ivory',
-      habitType: action.proposedChanges.targetValue && action.proposedChanges.targetValue > 1 ? 'quantity' : 'check',
-      targetValue: action.proposedChanges.targetValue ?? 1,
-      targetUnit: action.proposedChanges.targetUnit ?? 'session',
-      frequencyType: action.proposedChanges.frequencyType ?? 'daily',
+      habitType: changes.targetValue && changes.targetValue > 1 ? 'quantity' : 'check',
+      targetValue: changes.targetValue ?? 1,
+      targetUnit: changes.targetUnit ?? 'session',
+      frequencyType: changes.frequencyType ?? 'daily',
       scheduleConfig: {
-        daysOfWeek: action.proposedChanges.daysOfWeek as WeekdayNumber[] | undefined,
-        timesPerWeek: action.proposedChanges.timesPerWeek,
-        reminderTime: action.proposedChanges.reminderTime ?? null,
+        daysOfWeek: changes.daysOfWeek as WeekdayNumber[] | undefined,
+        timesPerWeek: changes.timesPerWeek,
+        reminderTime: changes.reminderTime ?? null,
       },
       startDate: todayKey,
       endDate: null,
@@ -122,8 +123,8 @@ export function applyAISuggestionToHabits(
       sortOrder: habits.length,
       isFavorite: false,
       pausedFrom: null,
-      reminderEnabled: Boolean(action.proposedChanges.reminderTime),
-      reminderTime: action.proposedChanges.reminderTime ?? null,
+      reminderEnabled: Boolean(changes.reminderTime),
+      reminderTime: changes.reminderTime ?? null,
       createdAt: now,
       updatedAt: now,
     };
@@ -136,25 +137,25 @@ export function applyAISuggestionToHabits(
 
   const updated: Habit = {
     ...existing,
-    targetValue: action.proposedChanges.targetValue ?? existing.targetValue,
-    targetUnit: action.proposedChanges.targetUnit ?? existing.targetUnit,
-    frequencyType: action.proposedChanges.frequencyType ?? existing.frequencyType,
+    targetValue: changes.targetValue ?? existing.targetValue,
+    targetUnit: changes.targetUnit ?? existing.targetUnit,
+    frequencyType: changes.frequencyType ?? existing.frequencyType,
     scheduleConfig: {
       ...existing.scheduleConfig,
-      ...(action.proposedChanges.daysOfWeek ? { daysOfWeek: action.proposedChanges.daysOfWeek } : {}),
-      ...(action.proposedChanges.timesPerWeek ? { timesPerWeek: action.proposedChanges.timesPerWeek } : {}),
+      ...(changes.daysOfWeek ? { daysOfWeek: changes.daysOfWeek } : {}),
+      ...(changes.timesPerWeek ? { timesPerWeek: changes.timesPerWeek } : {}),
     },
     reminderEnabled:
-      action.proposedChanges.reminderTime !== undefined
-        ? Boolean(action.proposedChanges.reminderTime)
+      changes.reminderTime !== undefined
+        ? Boolean(changes.reminderTime)
         : existing.reminderEnabled,
     reminderTime:
-      action.proposedChanges.reminderTime !== undefined
-        ? action.proposedChanges.reminderTime
+      changes.reminderTime !== undefined
+        ? changes.reminderTime
         : existing.reminderTime,
-    status: action.proposedChanges.status ?? existing.status,
+    status: changes.status ?? existing.status,
     pausedFrom:
-      action.proposedChanges.status === 'paused' ? todayKey : action.proposedChanges.status === 'active' ? null : existing.pausedFrom,
+      changes.status === 'paused' ? todayKey : changes.status === 'active' ? null : existing.pausedFrom,
     updatedAt: now,
   };
   return { updated };
