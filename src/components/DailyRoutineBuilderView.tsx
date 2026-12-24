@@ -4,44 +4,56 @@ import { addDays, inferHabitPeriod, isHabitScheduledOnDate, type DailyPeriod } f
 import { useApp } from '../context/AppContext';
 import { useCelebration } from '../context/CelebrationContext';
 import { useHealth } from '../context/HealthContext';
+import { useI18n } from '../context/I18nContext';
 import { useWorkouts } from '../context/WorkoutContext';
 import { HabitIcon } from './AppIcons';
-
-const PERIODS: Array<{
-  id: DailyPeriod;
-  title: string;
-  hint: string;
-  icon: React.FC<{ className?: string }>;
-}> = [
-  { id: 'morning', title: 'Morning', hint: 'Wake-up, hydration, hygiene & movement', icon: Sunrise },
-  { id: 'afternoon', title: 'Afternoon', hint: 'Hydration check-ins, exercise & focus', icon: Sun },
-  { id: 'evening', title: 'Evening', hint: 'Hygiene, wind-down & tomorrow’s plan', icon: Moon },
-];
 
 export const DailyRoutineBuilderView: React.FC<{
   onOpenEssentials: () => void;
   onOpenHealth?: () => void;
   onOpenWorkouts?: () => void;
 }> = ({ onOpenEssentials, onOpenHealth, onOpenWorkouts }) => {
-  const { habits, entries, todayKey, toggleHabitCompletion } = useApp();
+  const { habits, entries, todayKey, toggleHabitCompletion, showToast } = useApp();
+  const { tx, formatNumber } = useI18n();
   const { triggerCelebration } = useCelebration();
   const { todaySlots } = useHealth();
-  const {
-    getPlannedForDate,
-    startWorkout,
-    skipPlannedWorkout,
-    postponePlannedWorkout,
-    showToastFallback,
-  } = (() => {
-    const w = useWorkouts();
-    return {
-      ...w,
-      showToastFallback: () => {},
-    };
-  })();
-  const { showToast } = useApp();
-  void showToastFallback;
+  const { getPlannedForDate, startWorkout, skipPlannedWorkout, postponePlannedWorkout } = useWorkouts();
   const [rescheduleConfirm, setRescheduleConfirm] = useState(false);
+
+  const periods = useMemo<
+    Array<{
+      id: DailyPeriod;
+      title: string;
+      hint: string;
+      emptyText: string;
+      icon: React.FC<{ className?: string }>;
+    }>
+  >(
+    () => [
+      {
+        id: 'morning',
+        title: tx('flowUI.morning'),
+        hint: tx('flowUI.morningHint'),
+        emptyText: tx('flowUI.nothingMorning'),
+        icon: Sunrise,
+      },
+      {
+        id: 'afternoon',
+        title: tx('flowUI.afternoon'),
+        hint: tx('flowUI.afternoonHint'),
+        emptyText: tx('flowUI.nothingAfternoon'),
+        icon: Sun,
+      },
+      {
+        id: 'evening',
+        title: tx('flowUI.evening'),
+        hint: tx('flowUI.eveningHint'),
+        emptyText: tx('flowUI.nothingEvening'),
+        icon: Moon,
+      },
+    ],
+    [tx]
+  );
 
   const plannedWorkout = useMemo(() => getPlannedForDate(todayKey), [getPlannedForDate, todayKey]);
 
@@ -100,9 +112,9 @@ export const DailyRoutineBuilderView: React.FC<{
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="font-editorial text-[24px] font-semibold leading-tight">Daily flow</h2>
+          <h2 className="font-editorial text-[24px] font-semibold leading-tight">{tx('flowUI.dailyFlowTitle')}</h2>
           <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
-            Habits, scheduled workouts, and care blocks organized gently by time of day.
+            {tx('flowUI.dailyFlowSub')}
           </p>
         </div>
         <button
@@ -110,7 +122,7 @@ export const DailyRoutineBuilderView: React.FC<{
           onClick={onOpenEssentials}
           className="tap-press min-h-[36px] px-3 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[12px] font-medium shrink-0"
         >
-          Browse essentials
+          {tx('flowUI.browseEssentials')}
         </button>
       </div>
 
@@ -123,7 +135,7 @@ export const DailyRoutineBuilderView: React.FC<{
             </span>
             <div className="min-w-0">
               <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)] font-medium">
-                Planned Workout
+                {tx('flowUI.plannedWorkout')}
               </p>
               {hasPlannedWorkout ? (
                 <>
@@ -132,19 +144,19 @@ export const DailyRoutineBuilderView: React.FC<{
                   </h3>
                   <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
                     {workoutStatus === 'completed'
-                      ? 'Completed today'
+                      ? tx('flowUI.completedToday')
                       : workoutStatus === 'skipped'
-                        ? 'Skipped for today'
+                        ? tx('flowUI.skippedToday')
                         : workoutStatus === 'postponed'
-                          ? 'Moved to tomorrow'
-                          : `${plannedWorkout.routine?.estimatedMinutes ?? 30} min · Ready when you are`}
+                          ? tx('flowUI.movedTomorrow')
+                          : tx('flowUI.readyMin', { min: formatNumber(plannedWorkout.routine?.estimatedMinutes ?? 30) })}
                   </p>
                 </>
               ) : (
                 <>
-                  <h3 className="text-[15px] font-semibold mt-0.5">Rest or open training day</h3>
+                  <h3 className="text-[15px] font-semibold mt-0.5">{tx('flowUI.restDayTitle')}</h3>
                   <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
-                    No routine scheduled today. Open Workouts to plan or start a quick session.
+                    {tx('flowUI.restDaySub')}
                   </p>
                 </>
               )}
@@ -157,7 +169,7 @@ export const DailyRoutineBuilderView: React.FC<{
               onClick={onOpenWorkouts}
               className="tap-press min-h-[34px] px-3 rounded-full border border-[var(--ef-border)] text-[11px] font-medium text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)] shrink-0"
             >
-              Workouts
+              {tx('flowUI.workoutsBtn')}
             </button>
           )}
         </div>
@@ -169,13 +181,13 @@ export const DailyRoutineBuilderView: React.FC<{
               onClick={() => {
                 const res = startWorkout({ routine: plannedWorkout.routine, dateKey: todayKey });
                 if (res === 'conflict') {
-                  showToast('You already have an active workout running.');
+                  showToast(tx('flowUI.activeWorkoutConflict'));
                 }
               }}
               className="tap-press min-h-[38px] px-4 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold inline-flex items-center gap-1.5"
             >
               <Play className="w-3.5 h-3.5" />
-              Start workout
+              {tx('flowUI.startWorkout')}
             </button>
             <button
               type="button"
@@ -190,7 +202,7 @@ export const DailyRoutineBuilderView: React.FC<{
               className="tap-press min-h-[38px] px-3 rounded-full border border-[var(--ef-border)] text-[12px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1.5"
             >
               <CalendarArrowUp className="w-3.5 h-3.5" />
-              {rescheduleConfirm ? 'Confirm move to tomorrow' : 'Reschedule'}
+              {rescheduleConfirm ? tx('flowUI.confirmMove') : tx('flowUI.reschedule')}
             </button>
             <button
               type="button"
@@ -198,13 +210,13 @@ export const DailyRoutineBuilderView: React.FC<{
               className="tap-press min-h-[38px] px-3 rounded-full border border-[var(--ef-border)] text-[12px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1.5"
             >
               <SkipForward className="w-3.5 h-3.5" />
-              Skip
+              {tx('workoutUI.skipBtn')}
             </button>
           </div>
         )}
       </section>
 
-      {PERIODS.map(({ id, title, hint, icon: Icon }) => {
+      {periods.map(({ id, title, hint, emptyText, icon: Icon }) => {
         const list = grouped[id];
         const healthCount = healthCountsByPeriod[id];
         return (
@@ -221,13 +233,15 @@ export const DailyRoutineBuilderView: React.FC<{
                 </div>
               </div>
               <span className="text-[11px] text-[var(--ef-ink-muted)] tabular-nums shrink-0">
-                {list.length} {list.length === 1 ? 'habit' : 'habits'}
+                {list.length === 1
+                  ? tx('flowUI.habitCount', { count: formatNumber(list.length) })
+                  : tx('flowUI.habitsCount', { count: formatNumber(list.length) })}
               </span>
             </div>
 
             {list.length === 0 && healthCount === 0 ? (
               <div className="px-4 py-4 text-[12px] text-[var(--ef-ink-muted)]">
-                Nothing scheduled for {title.toLowerCase()} yet.
+                {emptyText}
               </div>
             ) : (
               <div className="divide-y divide-[var(--ef-border)]/50">
@@ -240,7 +254,7 @@ export const DailyRoutineBuilderView: React.FC<{
                       key={h.id}
                       type="button"
                       onClick={(e) => void handleHabitToggle(h.id, e.currentTarget)}
-                      className="tap-press w-full px-4 py-3 flex items-center gap-3 text-left"
+                      className="tap-press w-full px-4 py-3 flex items-center gap-3 text-start"
                     >
                       <span
                         className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 ${
@@ -268,13 +282,15 @@ export const DailyRoutineBuilderView: React.FC<{
                   <button
                     type="button"
                     onClick={() => onOpenHealth?.()}
-                    className="tap-press w-full px-4 py-3 flex items-center justify-between gap-2 text-left bg-[var(--ef-bg)]/50"
+                    className="tap-press w-full px-4 py-3 flex items-center justify-between gap-2 text-start bg-[var(--ef-bg)]/50"
                   >
                     <span className="inline-flex items-center gap-2 text-[13px] text-[var(--ef-ink-secondary)]">
                       <HeartPulse className="w-4 h-4 text-[var(--ef-ink)]" />
-                      {healthCount} private health {healthCount === 1 ? 'reminder' : 'reminders'} scheduled
+                      {healthCount === 1
+                        ? tx('flowUI.healthReminderOne', { count: formatNumber(healthCount) })
+                        : tx('flowUI.healthReminderMany', { count: formatNumber(healthCount) })}
                     </span>
-                    <span className="text-[11px] text-[var(--ef-ink)] font-medium">Open Health</span>
+                    <span className="text-[11px] text-[var(--ef-ink)] font-medium">{tx('flowUI.openHealth')}</span>
                   </button>
                 )}
               </div>

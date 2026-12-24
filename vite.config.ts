@@ -12,14 +12,14 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: ['favicon-16x16.png', 'favicon-32x32.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png', 'assets/aistudio/image_71d3a205.png'],
         manifest: {
           id: '/',
           name: 'Habimora — Habit & Fitness Tracker',
           short_name: 'Habimora',
           description: 'Build better, every day. Calm, offline-first personal growth, habits, wellness, and workout tracking.',
-          theme_color: '#11120F',
-          background_color: '#11120F',
+          theme_color: '#040A18',
+          background_color: '#040A18',
           display: 'standalone',
           display_override: ['standalone', 'minimal-ui'],
           orientation: 'portrait',

@@ -3,20 +3,14 @@ import { Ban, Check, Flag, RefreshCw, Shield, UserPlus, X } from 'lucide-react';
 import { computeConnectionMatches } from '../core';
 import { useApp } from '../context/AppContext';
 import { useFeatures } from '../context/FeaturesContext';
+import { useI18n } from '../context/I18nContext';
 import { useWellness } from '../context/WellnessContext';
 import { ErrorCard } from './ErrorCard';
 import { CommunitySkeleton } from './Skeleton';
 
-const REPORT_REASONS = [
-  'Harassment or unwanted contact',
-  'Inappropriate or unsafe content',
-  'Spam or impersonation',
-  'Underage safety concern',
-  'Other',
-];
-
 export const ConnectionsView: React.FC = () => {
   const { user, profile, habits } = useApp();
+  const { tx, formatNumber } = useI18n();
   const { wellnessProfile } = useWellness();
   const {
     featuresError,
@@ -36,6 +30,17 @@ export const ConnectionsView: React.FC = () => {
     isPending,
   } = useFeatures();
 
+  const reportReasons = useMemo(
+    () => [
+      { value: 'Harassment or unwanted contact', label: tx('conn.reportReasonHarassment') },
+      { value: 'Inappropriate or unsafe content', label: tx('conn.reportReasonSpam') },
+      { value: 'Spam or impersonation', label: tx('conn.reportReasonImpersonation') },
+      { value: 'Underage safety concern', label: tx('conn.reportReasonUnderage') },
+      { value: 'Other', label: tx('conn.reportReasonOther') },
+    ],
+    [tx]
+  );
+
   const activeHabitNames = useMemo(
     () => Array.from(new Set(habits.filter((h) => h.status !== 'archived').map((h) => h.name))),
     [habits]
@@ -54,7 +59,7 @@ export const ConnectionsView: React.FC = () => {
   );
 
   const [reportModal, setReportModal] = useState<{ userId: string; name: string } | null>(null);
-  const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
+  const [reportReason, setReportReason] = useState('Harassment or unwanted contact');
   const [reportDetails, setReportDetails] = useState('');
 
   useEffect(() => {
@@ -101,7 +106,7 @@ export const ConnectionsView: React.FC = () => {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     await saveMyPublicProfile({
-      displayName: displayName.trim() || profile?.displayName || 'Habimora Member',
+      displayName: displayName.trim() || profile?.displayName || tx('conn.defaultMemberName'),
       bio: bio.trim(),
       sharedHabits: selectedHabits,
       goals: (profile?.goals ?? []).slice(0, 8),
@@ -111,22 +116,32 @@ export const ConnectionsView: React.FC = () => {
     setEditingProfile(false);
   };
 
+  const formatAgeShort = (g: 'teen' | 'adult') =>
+    g === 'teen' ? tx('conn.ageTeenShort') : tx('conn.ageAdultShort');
+
+  const formatReqStatus = (status: string) => {
+    if (status === 'accepted') return tx('conn.connected');
+    if (status === 'pending') return tx('conn.requestStatus', { status: tx('conn.statusPending') });
+    if (status === 'declined') return tx('conn.requestStatus', { status: tx('conn.statusDeclined') });
+    return tx('conn.requestStatus', { status });
+  };
+
   return (
     <div className="space-y-4">
       <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="font-editorial text-[20px] font-semibold leading-tight">Habit Connections</h2>
+            <h2 className="font-editorial text-[20px] font-semibold leading-tight">{tx('conn.headline')}</h2>
             <p className="text-[12px] text-[var(--ef-ink-secondary)] flex items-center gap-1 mt-0.5">
               <Shield className="w-3.5 h-3.5 text-[var(--ef-coral)] shrink-0" />
-              Optional — never shares journals, spaces, or email.
+              {tx('conn.privacyLine')}
             </p>
           </div>
           <button
             type="button"
             disabled={isPending('social_refresh')}
             onClick={() => void refreshSocialData()}
-            aria-label="Refresh discovery"
+            aria-label={tx('conn.refreshAria')}
             className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center shrink-0"
           >
             <RefreshCw className={`w-4 h-4 ${isPending('social_refresh') ? 'animate-spin' : ''}`} />
@@ -137,16 +152,19 @@ export const ConnectionsView: React.FC = () => {
           <span className="text-[12px] text-[var(--ef-ink-secondary)]">
             {myPublicProfile
               ? myPublicProfile.discoverable
-                ? `Visible as "${myPublicProfile.displayName}" (${myPublicProfile.ageGroup})`
-                : 'Profile hidden from discovery'
-              : 'Not listed in discovery'}
+                ? tx('conn.visibleAs', {
+                    name: myPublicProfile.displayName,
+                    age: formatAgeShort(myPublicProfile.ageGroup),
+                  })
+                : tx('conn.hidden')
+              : tx('conn.notListed')}
           </span>
           <button
             type="button"
             onClick={() => setEditingProfile((v) => !v)}
             className="tap-press min-h-[36px] px-3.5 rounded-full bg-[var(--ef-elevated)] border border-[var(--ef-border)] text-[12px] font-medium"
           >
-            {myPublicProfile ? 'Edit profile' : 'Opt in'}
+            {myPublicProfile ? tx('conn.editProfile') : tx('conn.optIn')}
           </button>
         </div>
       </div>
@@ -158,7 +176,7 @@ export const ConnectionsView: React.FC = () => {
           className="rounded-[22px] border border-[var(--ef-coral)]/40 bg-[var(--ef-surface)] p-4 space-y-3.5"
         >
           <div className="flex items-center justify-between">
-            <h3 className="font-editorial text-[19px] font-semibold">Public discovery card</h3>
+            <h3 className="font-editorial text-[19px] font-semibold">{tx('conn.publicCardHeading')}</h3>
             <button
               type="button"
               onClick={() => setEditingProfile(false)}
@@ -174,7 +192,7 @@ export const ConnectionsView: React.FC = () => {
             maxLength={60}
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="First name or handle"
+            placeholder={tx('conn.displayNamePlaceholder')}
             className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] px-3 text-[13px]"
           />
 
@@ -183,7 +201,7 @@ export const ConnectionsView: React.FC = () => {
             maxLength={160}
             value={bio}
             onChange={(e) => setBio(e.target.value)}
-            placeholder="Short goal focus (avoid sharing personal info)"
+            placeholder={tx('conn.bioPlaceholder')}
             className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] px-3 text-[13px]"
           />
 
@@ -193,20 +211,20 @@ export const ConnectionsView: React.FC = () => {
                 key={g}
                 type="button"
                 onClick={() => setAgeGroup(g)}
-                className={`tap-press min-h-[38px] rounded-full border text-[12px] capitalize ${
+                className={`tap-press min-h-[38px] rounded-full border text-[12px] ${
                   ageGroup === g
                     ? 'bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] border-transparent font-medium'
                     : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
                 }`}
               >
-                {g === 'teen' ? 'Teen (13–17)' : 'Adult (18+)'}
+                {g === 'teen' ? tx('conn.teen') : tx('conn.adult')}
               </button>
             ))}
           </div>
 
           {activeHabitNames.length > 0 && (
             <div className="space-y-1.5">
-              <span className="text-[11px] text-[var(--ef-ink-muted)] block">Habit names to share (max 10)</span>
+              <span className="text-[11px] text-[var(--ef-ink-muted)] block">{tx('conn.habitsToShare')}</span>
               <div className="flex flex-wrap gap-1.5">
                 {activeHabitNames.map((hn) => {
                   const active = selectedHabits.includes(hn);
@@ -234,7 +252,7 @@ export const ConnectionsView: React.FC = () => {
           )}
 
           <label className="flex items-center justify-between text-[13px]">
-            <span>Show my card in discovery</span>
+            <span>{tx('conn.showDiscovery')}</span>
             <input
               type="checkbox"
               checked={discoverable}
@@ -249,7 +267,7 @@ export const ConnectionsView: React.FC = () => {
               disabled={isPending('public_profile_save')}
               className="tap-press flex-1 min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[13px] font-semibold disabled:opacity-50"
             >
-              {isPending('public_profile_save') ? 'Saving…' : 'Save public card'}
+              {isPending('public_profile_save') ? tx('ui.saving') : tx('conn.savePublicCard')}
             </button>
             {myPublicProfile && (
               <button
@@ -261,7 +279,7 @@ export const ConnectionsView: React.FC = () => {
                 }}
                 className="tap-press min-h-[44px] px-4 rounded-full border border-[#A64236]/40 text-[#B53D30] dark:text-[#EB8C80] text-[12px]"
               >
-                Remove
+                {tx('ui.remove')}
               </button>
             )}
           </div>
@@ -275,7 +293,7 @@ export const ConnectionsView: React.FC = () => {
       {/* Incoming Connection Requests */}
       {incomingPending.length > 0 && (
         <div className="space-y-2">
-          <p className="text-[11px] uppercase tracking-wider text-[var(--ef-coral)]">Incoming requests</p>
+          <p className="text-[11px] uppercase tracking-wider text-[var(--ef-coral)]">{tx('conn.incomingHeading')}</p>
           {incomingPending.map((r) => (
             <div
               key={r.id}
@@ -289,7 +307,7 @@ export const ConnectionsView: React.FC = () => {
                   onClick={() => void respondConnection(r.id, 'accepted')}
                   className="tap-press min-h-[36px] px-3 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold flex items-center gap-1"
                 >
-                  <Check className="w-3.5 h-3.5" /> Accept
+                  <Check className="w-3.5 h-3.5" /> {tx('conn.accept')}
                 </button>
                 <button
                   type="button"
@@ -297,7 +315,7 @@ export const ConnectionsView: React.FC = () => {
                   onClick={() => void respondConnection(r.id, 'declined')}
                   className="tap-press min-h-[36px] px-3 rounded-full border border-[var(--ef-border)] text-[12px]"
                 >
-                  Decline
+                  {tx('conn.decline')}
                 </button>
               </div>
             </div>
@@ -308,16 +326,15 @@ export const ConnectionsView: React.FC = () => {
       {/* Similar Habit Discovery List */}
       <div className="space-y-2.5">
         <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">
-          Similar habits ({matches.length})
+          {tx('conn.similarHabits', { count: formatNumber(matches.length) })}
         </p>
         {isPending('social_refresh') && matches.length === 0 ? (
           <CommunitySkeleton />
         ) : matches.length === 0 ? (
           <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-6 text-center space-y-1.5">
-            <p className="text-[14px] font-medium">No other public profiles discovered yet</p>
+            <p className="text-[14px] font-medium">{tx('conn.noMatchesTitle')}</p>
             <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-              Discovery is strictly opt-in. Opt in above so friends with similar habits can connect without ever seeing
-              your private logs, journal, or item locations.
+              {tx('conn.noMatchesSub')}
             </p>
           </div>
         ) : (
@@ -333,13 +350,15 @@ export const ConnectionsView: React.FC = () => {
                     <p className="font-editorial text-[19px] font-semibold leading-tight truncate">
                       {cand.displayName}
                     </p>
-                    <p className="text-[11px] text-[var(--ef-ink-muted)] capitalize">{cand.ageGroup} community</p>
+                    <p className="text-[11px] text-[var(--ef-ink-muted)]">
+                      {tx('conn.communityTag', { age: formatAgeShort(cand.ageGroup) })}
+                    </p>
                   </div>
                   <div className="flex gap-1.5 shrink-0">
                     <button
                       type="button"
                       onClick={() => setReportModal({ userId: cand.userId, name: cand.displayName })}
-                      aria-label={`Report ${cand.displayName}`}
+                      aria-label={tx('conn.reportUserAria', { name: cand.displayName })}
                       className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-ink-muted)]"
                     >
                       <Flag className="w-3.5 h-3.5" />
@@ -348,7 +367,7 @@ export const ConnectionsView: React.FC = () => {
                       type="button"
                       disabled={isPending(`block_${cand.userId}`)}
                       onClick={() => void blockAccount(cand.userId, cand.displayName)}
-                      aria-label={`Block ${cand.displayName}`}
+                      aria-label={tx('conn.blockUserAria', { name: cand.displayName })}
                       className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-ink-muted)]"
                     >
                       <Ban className="w-3.5 h-3.5" />
@@ -360,20 +379,20 @@ export const ConnectionsView: React.FC = () => {
 
                 {(sharedHabitMatches.length > 0 || sharedGoalMatches.length > 0) && (
                   <p className="text-[12px] text-[var(--ef-coral)]">
-                    Shared: {[...sharedHabitMatches, ...sharedGoalMatches].join(', ')}
+                    {tx('conn.shared', { items: [...sharedHabitMatches, ...sharedGoalMatches].join(', ') })}
                   </p>
                 )}
 
                 {cand.sharedHabits.length > 0 && (
                   <p className="text-[11px] text-[var(--ef-ink-muted)]">
-                    Habits: {cand.sharedHabits.join(' · ')}
+                    {tx('conn.habitsList', { items: cand.sharedHabits.join(' · ') })}
                   </p>
                 )}
 
                 {existingReq ? (
                   <div className="flex items-center justify-between pt-1">
-                    <span className="text-[12px] text-[var(--ef-coral)] capitalize">
-                      {existingReq.status === 'accepted' ? 'Connected' : `Request ${existingReq.status}`}
+                    <span className="text-[12px] text-[var(--ef-coral)]">
+                      {formatReqStatus(existingReq.status)}
                     </span>
                     <button
                       type="button"
@@ -381,7 +400,7 @@ export const ConnectionsView: React.FC = () => {
                       onClick={() => void cancelConnection(existingReq.id)}
                       className="text-[12px] text-[var(--ef-ink-muted)]"
                     >
-                      Remove
+                      {tx('ui.remove')}
                     </button>
                   </div>
                 ) : (
@@ -392,7 +411,7 @@ export const ConnectionsView: React.FC = () => {
                     className="tap-press w-full min-h-[40px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[13px] font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
-                    {isPending(`conn_send_${cand.userId}`) ? 'Sending…' : 'Connect'}
+                    {isPending(`conn_send_${cand.userId}`) ? tx('conn.sending') : tx('conn.connect')}
                   </button>
                 )}
               </div>
@@ -414,7 +433,9 @@ export const ConnectionsView: React.FC = () => {
             className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-5 pb-safe space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-editorial text-[20px] font-semibold">Report {reportModal.name}</h3>
+              <h3 className="font-editorial text-[20px] font-semibold">
+                {tx('conn.reportTitle', { name: reportModal.name })}
+              </h3>
               <button type="button" onClick={() => setReportModal(null)} className="p-1">
                 <X className="w-4 h-4" />
               </button>
@@ -424,15 +445,15 @@ export const ConnectionsView: React.FC = () => {
               onChange={(e) => setReportReason(e.target.value)}
               className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3 text-[13px]"
             >
-              {REPORT_REASONS.map((r) => (
-                <option key={r} value={r}>{r}</option>
+              {reportReasons.map((r) => (
+                <option key={r.value} value={r.value}>{r.label}</option>
               ))}
             </select>
             <textarea
               rows={3}
               value={reportDetails}
               onChange={(e) => setReportDetails(e.target.value)}
-              placeholder="Optional context for moderation review…"
+              placeholder={tx('conn.reportDetailsPlaceholder')}
               className="w-full rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3 text-[13px]"
             />
             <button
@@ -440,7 +461,7 @@ export const ConnectionsView: React.FC = () => {
               disabled={isPending(`report_user_${reportModal.userId}`)}
               className="tap-press w-full min-h-[46px] rounded-full bg-[#A64236] text-[#F5F2EA] text-[13px] font-semibold disabled:opacity-50"
             >
-              Submit report
+              {tx('conn.submitReport')}
             </button>
           </form>
         </div>

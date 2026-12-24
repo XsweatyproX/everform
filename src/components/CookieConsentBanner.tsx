@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Cookie, ShieldCheck, X } from 'lucide-react';
 import { hasConsentDecision, LEGAL_POLICY_VERSION, type CookieConsentState, type LegalDocId } from '../core';
+import { useI18n } from '../context/I18nContext';
 import { readCookieConsent, subscribeCookieConsent, writeCookieConsent } from '../services/consent';
 
 interface CookiePreferencesModalProps {
@@ -14,6 +15,7 @@ export const CookiePreferencesModal: React.FC<CookiePreferencesModalProps> = ({
   onClose,
   onOpenLegalDoc,
 }) => {
+  const { t, tx } = useI18n();
   const [consent, setConsent] = useState<CookieConsentState>(() => readCookieConsent());
   const [preferences, setPreferences] = useState(consent.preferences);
   const [analytics, setAnalytics] = useState(consent.analytics);
@@ -54,16 +56,16 @@ export const CookiePreferencesModal: React.FC<CookiePreferencesModalProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="cookie-prefs-title" className="font-editorial text-[22px] font-semibold">
-              Cookie & storage preferences
+              {t('cookies.title')}
             </h2>
             <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
-              Policy version {LEGAL_POLICY_VERSION}
+              {t('cookies.policyVersion')} {LEGAL_POLICY_VERSION}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close cookie preferences"
+            aria-label={t('action.close')}
             className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
@@ -71,34 +73,34 @@ export const CookiePreferencesModal: React.FC<CookiePreferencesModalProps> = ({
         </div>
 
         <p className="text-[12px] text-[var(--ef-ink-secondary)] leading-relaxed">
-          Essential session tokens and offline sync caches remain active so your account and saved habits work safely. Optional analytics stays disabled unless you explicitly enable it.
+          {t('cookies.intro')}
         </p>
 
         <div className="space-y-2.5">
           {/* Essential */}
           <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5 space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold">Essential cookies & offline storage</span>
-              <span className="text-[11px] font-medium text-[var(--ef-coral)]">Always active</span>
+              <span className="text-[13px] font-semibold">{t('cookies.essentialTitle')}</span>
+              <span className="text-[11px] font-medium text-[var(--ef-coral)]">{t('cookies.alwaysActive')}</span>
             </div>
             <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-              Authentication session tokens (Firebase, Google/Apple Sign-In), IndexedDB offline persistence, and local sync queues.
+              {t('cookies.essentialDesc')}
             </p>
           </div>
 
           {/* Preferences */}
           <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5 flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <span className="text-[13px] font-semibold block">Preference storage</span>
+              <span className="text-[13px] font-semibold block">{tx('cookiesx.prefTitle')}</span>
               <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-                Remembers theme, active navigation tabs, non-sensitive drafts, and filters on this device.
+                {tx('cookiesx.prefDesc')}
               </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={preferences}
-              aria-label="Toggle preference storage"
+              aria-label={tx('cookiesx.togglePrefAria')}
               onClick={() => setPreferences((v) => !v)}
               className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
                 preferences ? 'bg-[var(--ef-coral)]' : 'bg-[var(--ef-border)]'
@@ -106,7 +108,7 @@ export const CookiePreferencesModal: React.FC<CookiePreferencesModalProps> = ({
             >
               <span
                 className={`block w-5 h-5 rounded-full bg-[var(--ef-surface)] transition-transform ${
-                  preferences ? 'translate-x-5' : 'translate-x-0'
+                  preferences ? 'translate-x-5 rtl:-translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>
@@ -115,16 +117,16 @@ export const CookiePreferencesModal: React.FC<CookiePreferencesModalProps> = ({
           {/* Analytics */}
           <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5 flex items-start justify-between gap-3">
             <div className="space-y-1">
-              <span className="text-[13px] font-semibold block">Privacy-safe product analytics</span>
+              <span className="text-[13px] font-semibold block">{t('cookies.analyticsTitle')}</span>
               <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-                Optional pseudonymous usage counts and error telemetry to improve onboarding and feature discovery. Never collects journals or health data.
+                {tx('cookiesx.analyticsDesc')}
               </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={analytics}
-              aria-label="Toggle product analytics"
+              aria-label={tx('cookiesx.toggleAnalyticsAria')}
               onClick={() => setAnalytics((v) => !v)}
               className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 ${
                 analytics ? 'bg-[var(--ef-coral)]' : 'bg-[var(--ef-border)]'
@@ -132,7 +134,7 @@ export const CookiePreferencesModal: React.FC<CookiePreferencesModalProps> = ({
             >
               <span
                 className={`block w-5 h-5 rounded-full bg-[var(--ef-surface)] transition-transform ${
-                  analytics ? 'translate-x-5' : 'translate-x-0'
+                  analytics ? 'translate-x-5 rtl:-translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>
@@ -146,16 +148,16 @@ export const CookiePreferencesModal: React.FC<CookiePreferencesModalProps> = ({
               writeCookieConsent({ preferences: true, analytics: false });
               onClose();
             }}
-            className="tap-press flex-1 min-h-[42px] rounded-full border border-[var(--ef-border)] text-[12px] font-medium"
+            className="tap-press flex-1 min-h-[42px] px-3 rounded-full border border-[var(--ef-border)] text-[12px] font-medium"
           >
-            Reject optional
+            {tx('cookiesx.rejectOptional')}
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className="tap-press flex-1 min-h-[42px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold"
+            className="tap-press flex-1 min-h-[42px] px-3 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold"
           >
-            Save choices
+            {tx('cookiesx.saveChoices')}
           </button>
         </div>
 
@@ -168,7 +170,7 @@ export const CookiePreferencesModal: React.FC<CookiePreferencesModalProps> = ({
             }}
             className="w-full text-center text-[11px] text-[var(--ef-ink-secondary)] underline min-h-[36px]"
           >
-            Read full Cookie & Browser Storage Policy
+            {tx('cookiesx.readFullPolicy')}
           </button>
         )}
       </div>
@@ -185,6 +187,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
   onOpenLegalDoc,
   onOpenPreferences,
 }) => {
+  const { t, tx } = useI18n();
   const [consent, setConsent] = useState<CookieConsentState>(() => readCookieConsent());
 
   useEffect(() => {
@@ -195,47 +198,47 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
 
   return (
     <aside
-      aria-label="Cookie and privacy consent"
+      aria-label={tx('cookiesx.bannerAria')}
       className="fixed bottom-3 left-3 right-3 z-40 pointer-events-none flex justify-center pb-safe"
     >
       <div className="pointer-events-auto w-full max-w-md rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)]/98 backdrop-blur-md p-3.5 shadow-[0_12px_32px_rgba(0,0,0,0.28)] space-y-2.5">
         <div className="flex items-start gap-2.5">
           <Cookie className="w-4 h-4 text-[var(--ef-coral)] shrink-0 mt-0.5" aria-hidden="true" />
           <p className="text-[12px] text-[var(--ef-ink-secondary)] leading-relaxed">
-            Habimora uses essential auth and offline storage. Optional analytics runs only with your consent.{' '}
+            {tx('cookiesx.bannerBody')}{' '}
             <button
               type="button"
               onClick={() => onOpenLegalDoc('cookies')}
               className="underline text-[var(--ef-ink)] font-medium"
             >
-              Cookie Policy
+              {t('legal.cookies')}
             </button>
             .
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => writeCookieConsent({ preferences: true, analytics: false })}
-            className="tap-press flex-1 min-h-[36px] px-2.5 rounded-full border border-[var(--ef-border)] text-[11px] font-medium text-[var(--ef-ink)] whitespace-nowrap"
+            className="tap-press flex-1 min-h-[36px] px-2.5 rounded-full border border-[var(--ef-border)] text-[11px] font-medium text-[var(--ef-ink)]"
           >
-            Reject optional
+            {tx('cookiesx.rejectOptional')}
           </button>
           <button
             type="button"
             onClick={onOpenPreferences}
-            className="tap-press min-h-[36px] px-3 rounded-full border border-[var(--ef-border)] text-[11px] font-medium text-[var(--ef-ink-secondary)] whitespace-nowrap"
+            className="tap-press min-h-[36px] px-3 rounded-full border border-[var(--ef-border)] text-[11px] font-medium text-[var(--ef-ink-secondary)]"
           >
-            Customise
+            {tx('cookiesx.customise')}
           </button>
           <button
             type="button"
             onClick={() => writeCookieConsent({ preferences: true, analytics: true })}
-            className="tap-press flex-1 min-h-[36px] px-2.5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
+            className="tap-press flex-1 min-h-[36px] px-2.5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[11px] font-semibold inline-flex items-center justify-center gap-1"
           >
             <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-            Accept all
+            {tx('cookiesx.acceptAll')}
           </button>
         </div>
       </div>

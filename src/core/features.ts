@@ -11,6 +11,7 @@
  */
 
 import type { HabitCategoryId, HabitEntry, Habit, WeekdayNumber } from './types';
+import { getLangHtmlCode, getLocalizedAchievement, type AppLanguage } from './i18n';
 
 /* ---------- 1. My Spaces (Item Location Tracker) ---------- */
 
@@ -242,43 +243,38 @@ export interface SubscriptionPlanConfig {
 export const SUBSCRIPTION_PLANS: SubscriptionPlanConfig[] = [
   {
     id: 'free',
-    name: 'Habimora Free',
+    name: 'Habimora Free — Full Access',
     priceAmount: 0,
-    intervalLabel: 'Free forever',
-    description: 'Calm, dependable daily habit tracking.',
+    intervalLabel: 'Free for everyone',
+    description: 'Every currently implemented Habimora feature is unlocked at no cost.',
     features: [
-      'Up to 5 active habits',
-      'Daily & weekly streaks with protection',
-      'Offline logging & sync',
-      'My Spaces (up to 25 items)',
-      'Basic insights & local stats summary',
+      'Unlimited habits, streaks, routines, goals & focus sessions',
+      'AI Coach reviews & personalized habit check-ins',
+      'Private journaling, My Spaces & offline-first sync',
+      'Health tracking, medication vault, water, steps & sleep',
+      'Full gym workouts, exercise library & muscle maps',
+      'Accountability groups, insights, recaps & JSON exports',
     ],
   },
+];
+
+// Preserved catalog structure for future paid tiers (inactive for initial free release)
+export const FUTURE_PAID_PLANS: SubscriptionPlanConfig[] = [
   {
     id: 'pro_monthly',
     name: 'Habimora Pro Monthly',
     priceAmount: 3.99,
     intervalLabel: 'per month',
-    description: 'Full coaching, unlimited organization, and deep analytics.',
-    features: [
-      'Unlimited habits, routines & goals',
-      'Daily, weekly & monthly AI reviews',
-      'Unlimited My Spaces + AI item search',
-      'Yearly recap export & full insights',
-      'Expanded private accountability groups',
-    ],
+    description: 'Future optional paid tier — currently free for all users.',
+    features: [],
   },
   {
     id: 'pro_yearly',
     name: 'Habimora Pro Yearly',
     priceAmount: 24.99,
     intervalLabel: 'per year',
-    description: 'Best value — save 48% over monthly billing.',
-    features: [
-      'Everything in Habimora Pro Monthly',
-      'Equivalent to ~$2.08 per month',
-      'Priority access to new native iOS & Android features',
-    ],
+    description: 'Future optional paid tier — currently free for all users.',
+    features: [],
   },
 ];
 
@@ -290,7 +286,7 @@ export interface UserSubscription {
   currency: string;
   renewsAt: string | null; // ISO date
   cancelAtPeriodEnd: boolean;
-  provider: 'web_sandbox' | 'app_store' | 'google_play';
+  provider: 'free_release' | 'web_sandbox' | 'app_store' | 'google_play';
   updatedAt: string;
 }
 
@@ -420,7 +416,8 @@ export function calculateYearlyRecap(
   entries: HabitEntry[],
   goals: Goal[],
   focusSessions: FocusSession[],
-  longestStreak: number
+  longestStreak: number,
+  lang: AppLanguage = 'English'
 ): YearlyRecapSummary {
   const yearEntries = entries.filter(
     (e) => e.completionStatus === 'completed' && e.entryDate.startsWith(`${year}-`)
@@ -441,7 +438,7 @@ export function calculateYearlyRecap(
     if (count > bestMonthCount) {
       bestMonthCount = count;
       const monthIdx = Number(m.slice(5, 7)) - 1;
-      bestMonth = new Intl.DateTimeFormat('en-US', { month: 'long' }).format(new Date(2026, monthIdx, 15));
+      bestMonth = new Intl.DateTimeFormat(getLangHtmlCode(lang), { month: 'long' }).format(new Date(2026, monthIdx, 15));
     }
   }
 
@@ -459,13 +456,34 @@ export function calculateYearlyRecap(
   );
 
   const achievements: Array<{ id: string; title: string; subtitle: string }> = [];
-  if (habits.length >= 1) achievements.push({ id: 'first_habit', title: 'First step', subtitle: 'Created your first habit' });
-  if (yearEntries.length >= 1) achievements.push({ id: 'first_log', title: 'Showing up', subtitle: 'Logged your first completion' });
-  if (longestStreak >= 3) achievements.push({ id: 'streak_3', title: 'Three-day rhythm', subtitle: 'Reached a 3-day streak' });
-  if (longestStreak >= 7) achievements.push({ id: 'streak_7', title: 'Full week', subtitle: 'Reached a 7-day streak' });
-  if (longestStreak >= 30) achievements.push({ id: 'streak_30', title: 'Steady formation', subtitle: 'Reached a 30-day streak' });
-  if (activeDaySet.size >= 30) achievements.push({ id: 'active_30', title: 'Thirty active days', subtitle: 'Logged habits on 30 days' });
-  if (goalsAchieved >= 1) achievements.push({ id: 'goal_1', title: 'Goal achieved', subtitle: 'Completed a personal goal' });
+  if (habits.length >= 1) {
+    const a = getLocalizedAchievement(lang, 'first_step', 'First step', 'Created your first habit');
+    achievements.push({ id: 'first_habit', title: a.title, subtitle: a.description });
+  }
+  if (yearEntries.length >= 1) {
+    const a = getLocalizedAchievement(lang, 'checkins_10', 'Showing up', 'Logged your first completion');
+    achievements.push({ id: 'first_log', title: a.title, subtitle: a.description });
+  }
+  if (longestStreak >= 3) {
+    const a = getLocalizedAchievement(lang, 'streak_3', 'Three-day rhythm', 'Reached a 3-day streak');
+    achievements.push({ id: 'streak_3', title: a.title, subtitle: a.description });
+  }
+  if (longestStreak >= 7) {
+    const a = getLocalizedAchievement(lang, 'streak_7', 'Full week', 'Reached a 7-day streak');
+    achievements.push({ id: 'streak_7', title: a.title, subtitle: a.description });
+  }
+  if (longestStreak >= 30) {
+    const a = getLocalizedAchievement(lang, 'streak_30', 'Steady formation', 'Reached a 30-day streak');
+    achievements.push({ id: 'streak_30', title: a.title, subtitle: a.description });
+  }
+  if (activeDaySet.size >= 30) {
+    const a = getLocalizedAchievement(lang, 'checkins_50', 'Thirty active days', 'Logged habits consistently');
+    achievements.push({ id: 'active_30', title: a.title, subtitle: a.description });
+  }
+  if (goalsAchieved >= 1) {
+    const a = getLocalizedAchievement(lang, 'routine_5', 'Goal achieved', 'Completed a personal goal');
+    achievements.push({ id: 'goal_1', title: a.title, subtitle: a.description });
+  }
 
   return {
     year,

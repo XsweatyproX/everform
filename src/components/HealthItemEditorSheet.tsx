@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CalendarPlus, Link2, Plus, Trash2, X } from 'lucide-react';
 import {
+  getLocalizedWeekdayLetter,
   HEALTH_LIMITS,
   validateHealthItemInput,
   type HealthItem,
@@ -11,16 +12,9 @@ import {
 } from '../core';
 import { useApp } from '../context/AppContext';
 import { useHealth } from '../context/HealthContext';
+import { useI18n } from '../context/I18nContext';
 
-const WEEKDAY_LABELS: Array<{ day: WeekdayNumber; label: string }> = [
-  { day: 1, label: 'M' },
-  { day: 2, label: 'T' },
-  { day: 3, label: 'W' },
-  { day: 4, label: 'T' },
-  { day: 5, label: 'F' },
-  { day: 6, label: 'S' },
-  { day: 0, label: 'S' },
-];
+const WEEKDAY_ORDER: WeekdayNumber[] = [1, 2, 3, 4, 5, 6, 0];
 
 interface Props {
   initialItem?: HealthItem | null;
@@ -30,6 +24,7 @@ interface Props {
 
 export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKind, onClose }) => {
   const { habits, todayKey } = useApp();
+  const { language, tx } = useI18n();
   const { upsertHealthItem, exportItemCalendarIcs, vaultMeta, vaultUnlocked } = useHealth();
 
   const [kind, setKind] = useState<HealthItemKind>(initialItem?.kind ?? defaultKind);
@@ -71,7 +66,7 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving || lockedEncrypted) {
-      if (lockedEncrypted) setError('Unlock Health Vault before editing this encrypted item.');
+      if (lockedEncrypted) setError(tx('healthEd.unlockError'));
       return;
     }
     const payload = {
@@ -102,7 +97,7 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
     try {
       const res = await upsertHealthItem(payload, initialItem?.id);
       if (!res.ok) {
-        setError(res.error || 'Could not save this record.');
+        setError(res.error || tx('healthEd.saveError'));
         return;
       }
       onClose();
@@ -113,24 +108,32 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
 
   const encryptedNote = vaultMeta?.enabled && vaultUnlocked;
 
+  const heading = initialItem
+    ? kind === 'medication'
+      ? tx('healthEd.editMed')
+      : tx('healthEd.editSupp')
+    : kind === 'medication'
+      ? tx('healthEd.addMed')
+      : tx('healthEd.addSupp');
+
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-5 pb-safe space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="font-editorial text-[22px] font-semibold">
-              {initialItem ? `Edit ${kind}` : `Add ${kind}`}
+              {heading}
             </h2>
             <p className="text-[11px] text-[var(--ef-ink-secondary)]">
               {encryptedNote
-                ? 'Dosage, instructions & notes are AES-256 encrypted before sync.'
-                : 'Stored privately under your account only.'}
+                ? tx('healthEd.encryptedSub')
+                : tx('healthEd.privateSub')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close editor"
+            aria-label={tx('healthEd.closeAria')}
             className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
@@ -145,11 +148,11 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
                 key={k}
                 type="button"
                 onClick={() => setKind(k)}
-                className={`tap-press min-h-[38px] rounded-xl text-[13px] font-medium capitalize ${
+                className={`tap-press min-h-[38px] rounded-xl text-[13px] font-medium ${
                   kind === k ? 'bg-[var(--ef-elevated)] text-[var(--ef-ink)]' : 'text-[var(--ef-ink-secondary)]'
                 }`}
               >
-                {k}
+                {k === 'medication' ? tx('healthEd.kindMed') : tx('healthEd.kindSupp')}
               </button>
             ))}
           </div>
@@ -157,7 +160,7 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
           <div className="space-y-3">
             <label className="block space-y-1">
               <span className="text-[12px] text-[var(--ef-ink-secondary)]">
-                {kind === 'medication' ? 'Medication name' : 'Supplement name'}
+                {kind === 'medication' ? tx('healthEd.medNameLabel') : tx('healthEd.suppNameLabel')}
               </span>
               <input
                 type="text"
@@ -165,31 +168,31 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
                 maxLength={HEALTH_LIMITS.NAME_MAX}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={kind === 'medication' ? 'e.g. Morning prescription' : 'e.g. Vitamin D3'}
+                placeholder={kind === 'medication' ? tx('healthEd.medPlaceholder') : tx('healthEd.suppPlaceholder')}
                 className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-sm text-[var(--ef-ink)] focus:outline-none focus:border-[var(--ef-coral)]"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-[12px] text-[var(--ef-ink-secondary)]">Dosage (as prescribed or labeled)</span>
+              <span className="text-[12px] text-[var(--ef-ink-secondary)]">{tx('healthEd.dosagePrescribedLabel')}</span>
               <input
                 type="text"
                 maxLength={HEALTH_LIMITS.DOSAGE_PLAIN_MAX}
                 value={dosage}
                 onChange={(e) => setDosage(e.target.value)}
-                placeholder="e.g. 1 tablet · follow your prescriber or label"
+                placeholder={tx('healthEd.dosagePrescribedPh')}
                 className="w-full min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-sm text-[var(--ef-ink)] focus:outline-none focus:border-[var(--ef-coral)]"
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-[12px] text-[var(--ef-ink-secondary)]">Instructions (optional)</span>
+              <span className="text-[12px] text-[var(--ef-ink-secondary)]">{tx('healthEd.instructions')}</span>
               <textarea
                 rows={2}
                 maxLength={HEALTH_LIMITS.INSTRUCTIONS_PLAIN_MAX}
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
-                placeholder="e.g. Take with food (copied from your official label)"
+                placeholder={tx('healthEd.instructionsLabelPh')}
                 className="w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 py-2.5 text-sm text-[var(--ef-ink)] focus:outline-none focus:border-[var(--ef-coral)] resize-none"
               />
             </label>
@@ -197,13 +200,13 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
 
           {/* Schedule */}
           <div className="rounded-[20px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-3">
-            <span className="text-[12px] font-medium text-[var(--ef-ink)] block">Schedule</span>
+            <span className="text-[12px] font-medium text-[var(--ef-ink)] block">{tx('healthEd.scheduleType')}</span>
             <div className="grid grid-cols-2 gap-1.5">
               {([
-                ['daily', 'Daily'],
-                ['specific_days', 'Specific days'],
-                ['interval', 'Every N days'],
-                ['as_needed', 'As needed'],
+                ['daily', tx('healthEd.schedDaily')],
+                ['specific_days', tx('healthEd.schedDays')],
+                ['interval', tx('healthEd.schedInterval')],
+                ['as_needed', tx('healthEd.schedAsNeeded')],
               ] as Array<[HealthScheduleType, string]>).map(([val, label]) => (
                 <button
                   key={val}
@@ -222,8 +225,9 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
 
             {scheduleType === 'specific_days' && (
               <div className="grid grid-cols-7 gap-1 pt-1">
-                {WEEKDAY_LABELS.map(({ day, label }) => {
+                {WEEKDAY_ORDER.map((day) => {
                   const selected = daysOfWeek.includes(day);
+                  const label = getLocalizedWeekdayLetter(language, day);
                   return (
                     <button
                       key={day}
@@ -244,7 +248,7 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
 
             {scheduleType === 'interval' && (
               <label className="flex items-center justify-between gap-3 pt-1">
-                <span className="text-xs text-[var(--ef-ink-secondary)]">Repeat every</span>
+                <span className="text-xs text-[var(--ef-ink-secondary)]">{tx('healthEd.everyDaysPrefix')}</span>
                 <div className="flex items-center gap-2">
                   <input
                     type="number"
@@ -254,7 +258,7 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
                     onChange={(e) => setIntervalDays(Math.max(1, Math.min(365, Number(e.target.value) || 1)))}
                     className="w-16 rounded-xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] px-2.5 py-1.5 text-sm text-center tabular-nums"
                   />
-                  <span className="text-xs text-[var(--ef-ink-secondary)]">days</span>
+                  <span className="text-xs text-[var(--ef-ink-secondary)]">{tx('healthEd.daysUnit')}</span>
                 </div>
               </label>
             )}
@@ -262,7 +266,7 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
             {scheduleType !== 'as_needed' && (
               <div className="space-y-2.5 pt-2 border-t border-[var(--ef-border)]/60">
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <span className="text-xs text-[var(--ef-ink)]">Reminders enabled</span>
+                  <span className="text-xs text-[var(--ef-ink)]">{tx('healthEd.remindersToggle')}</span>
                   <input
                     type="checkbox"
                     checked={remindersEnabled}
@@ -275,13 +279,13 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
                   {reminderTimes.map((t) => (
                     <span
                       key={t}
-                      className="inline-flex items-center gap-1 rounded-full border border-[var(--ef-border)] bg-[var(--ef-canvas)] pl-3 pr-1.5 py-1 text-xs tabular-nums"
+                      className="inline-flex items-center gap-1 rounded-full border border-[var(--ef-border)] bg-[var(--ef-canvas)] ps-3 pe-1.5 py-1 text-xs tabular-nums"
                     >
                       {t}
                       <button
                         type="button"
                         onClick={() => removeTime(t)}
-                        aria-label={`Remove ${t}`}
+                        aria-label={`${tx('healthEd.removeTimeAria')} ${t}`}
                         className="w-5 h-5 rounded-full hover:bg-[var(--ef-elevated)] flex items-center justify-center"
                       >
                         <Trash2 className="w-3 h-3 text-[var(--ef-ink-muted)]" />
@@ -303,7 +307,7 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
                       onClick={addTime}
                       className="tap-press min-h-[36px] px-3 rounded-full border border-[var(--ef-border)] text-xs font-medium inline-flex items-center gap-1"
                     >
-                      <Plus className="w-3.5 h-3.5" /> Add time
+                      <Plus className="w-3.5 h-3.5" /> {tx('healthEd.addTime')}
                     </button>
                   </div>
                 )}
@@ -314,7 +318,7 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
           {/* Dates & Status */}
           <div className="grid grid-cols-2 gap-2.5">
             <label className="block space-y-1">
-              <span className="text-[12px] text-[var(--ef-ink-secondary)]">Start date</span>
+              <span className="text-[12px] text-[var(--ef-ink-secondary)]">{tx('healthEd.startDate')}</span>
               <input
                 type="date"
                 value={startDate}
@@ -323,7 +327,7 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-[12px] text-[var(--ef-ink-secondary)]">End date (optional)</span>
+              <span className="text-[12px] text-[var(--ef-ink-secondary)]">{tx('healthEd.endDate')}</span>
               <input
                 type="date"
                 value={endDate}
@@ -335,15 +339,15 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
 
           {initialItem && (
             <label className="block space-y-1">
-              <span className="text-[12px] text-[var(--ef-ink-secondary)]">Status</span>
+              <span className="text-[12px] text-[var(--ef-ink-secondary)]">{tx('healthEd.status')}</span>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as HealthItemStatus)}
                 className="w-full min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-sm text-[var(--ef-ink)]"
               >
-                <option value="active">Active / ongoing</option>
-                <option value="completed">Completed course</option>
-                <option value="discontinued">Discontinued</option>
+                <option value="active">{tx('healthEd.statusActive')}</option>
+                <option value="completed">{tx('healthEd.statusCompleted')}</option>
+                <option value="discontinued">{tx('healthEd.statusDiscontinued')}</option>
               </select>
             </label>
           )}
@@ -353,14 +357,14 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
             <label className="block space-y-1">
               <span className="text-[12px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1.5">
                 <Link2 className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
-                Link to existing habit (optional)
+                {tx('healthEd.linkExistingLabel')}
               </span>
               <select
                 value={linkedHabitId}
                 onChange={(e) => setLinkedHabitId(e.target.value)}
                 className="w-full min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-sm text-[var(--ef-ink)]"
               >
-                <option value="">Not linked</option>
+                <option value="">{tx('healthEd.noLink')}</option>
                 {activeHabits.map((h) => (
                   <option key={h.id} value={h.id}>
                     {h.name}
@@ -371,24 +375,24 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
           )}
 
           <label className="block space-y-1">
-            <span className="text-[12px] text-[var(--ef-ink-secondary)]">Private notes (optional)</span>
+            <span className="text-[12px] text-[var(--ef-ink-secondary)]">{tx('healthEd.privateNotesOpt')}</span>
             <textarea
               rows={2}
               maxLength={HEALTH_LIMITS.NOTES_PLAIN_MAX}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Refill reminder, pharmacy note, or personal observation…"
+              placeholder={tx('healthEd.privateNotesPh')}
               className="w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 py-2.5 text-sm text-[var(--ef-ink)] focus:outline-none focus:border-[var(--ef-coral)] resize-none"
             />
           </label>
 
           <p className="text-[11px] text-[var(--ef-ink-muted)] leading-relaxed">
-            Habimora never recommends dosages or tells you to start, stop, or change medication. Always follow your healthcare professional or official product instructions.
+            {tx('healthEd.safetyNotice')}
           </p>
 
           {lockedEncrypted && (
             <div className="rounded-xl border border-[#A64236]/40 bg-[#A64236]/15 px-3 py-2 text-xs text-[var(--ef-ink)]">
-              Health Vault is locked. Unlock your vault before editing or saving this item.
+              {tx('healthEd.vaultLockedNotice')}
             </div>
           )}
 
@@ -414,7 +418,13 @@ export const HealthItemEditorSheet: React.FC<Props> = ({ initialItem, defaultKin
               disabled={saving || lockedEncrypted}
               className="tap-press flex-1 min-h-[46px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-sm font-semibold disabled:opacity-50"
             >
-              {saving ? 'Saving…' : initialItem ? 'Save changes' : `Save ${kind}`}
+              {saving
+                ? tx('guidedUI.savingBtn')
+                : initialItem
+                  ? tx('healthEd.saveChanges')
+                  : kind === 'medication'
+                    ? tx('healthEd.saveMed')
+                    : tx('healthEd.saveSupp')}
             </button>
           </div>
         </form>

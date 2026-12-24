@@ -136,7 +136,57 @@ export interface WeeklyWrapSummary extends WeeklyWrapInput {
   shareText: string;
 }
 
-export function computeWeeklyWrapSummary(input: WeeklyWrapInput): WeeklyWrapSummary {
+import { formatLocaleNumber, type AppLanguage } from './i18n_types';
+
+const WRAP_HEADLINES: Record<AppLanguage, Record<WeeklyWrapSummary['grade'], string>> = {
+  English: {
+    S: 'Unstoppable consistency',
+    A: 'Strong, balanced momentum',
+    B: 'Solid week of showing up',
+    C: 'Building back into rhythm',
+    D: 'A fresh week starts now',
+  },
+  Español: {
+    S: 'Constancia imparable',
+    A: 'Impulso fuerte y equilibrado',
+    B: 'Buena semana cumpliendo',
+    C: 'Retomando el ritmo',
+    D: 'Comienza una nueva semana',
+  },
+  Français: {
+    S: 'Régularité imparable',
+    A: 'Élan fort et équilibré',
+    B: 'Belle semaine de présence',
+    C: 'Reprise du rythme',
+    D: 'Une nouvelle semaine commence',
+  },
+  Deutsch: {
+    S: 'Unaufhaltsame Konstanz',
+    A: 'Starker, ausgewogener Schwung',
+    B: 'Solide Woche des Dranbleibens',
+    C: 'Zurück in den Rhythmus',
+    D: 'Eine frische Woche startet jetzt',
+  },
+  Hausa: {
+    S: 'Dagewa marar gushewa',
+    A: 'Ƙarfi da daidaito mai kyau',
+    B: 'Mako mai kyau na himma',
+    C: 'Komawa cikin tsari',
+    D: 'Sabon mako ya fara yanzu',
+  },
+  العربية: {
+    S: 'استمرارية لا تتوقف',
+    A: 'زخم قوي ومتوازن',
+    B: 'أسبوع متين من الحضور',
+    C: 'العودة التدريجية للإيقاع',
+    D: 'أسبوع جديد يبدأ الآن',
+  },
+};
+
+export function computeWeeklyWrapSummary(
+  input: WeeklyWrapInput,
+  lang: AppLanguage = 'English'
+): WeeklyWrapSummary {
   let score = 0;
   if (input.workoutsCompleted >= 4) score += 30;
   else if (input.workoutsCompleted >= 2) score += 20;
@@ -155,30 +205,80 @@ export function computeWeeklyWrapSummary(input: WeeklyWrapInput): WeeklyWrapSumm
   const grade: WeeklyWrapSummary['grade'] =
     score >= 88 ? 'S' : score >= 72 ? 'A' : score >= 52 ? 'B' : score >= 30 ? 'C' : 'D';
 
-  const headline =
-    grade === 'S'
-      ? 'Unstoppable consistency'
-      : grade === 'A'
-      ? 'Strong, balanced momentum'
-      : grade === 'B'
-      ? 'Solid week of showing up'
-      : grade === 'C'
-      ? 'Building back into rhythm'
-      : 'A fresh week starts now';
+  const headline = WRAP_HEADLINES[lang]?.[grade] ?? WRAP_HEADLINES.English[grade];
+
+  const notLoggedMap: Record<AppLanguage, string> = {
+    English: 'not logged',
+    Español: 'sin registro',
+    Français: 'non enregistré',
+    Deutsch: 'nicht erfasst',
+    Hausa: 'ba a yi rajista ba',
+    العربية: 'غير مسجّل',
+  };
 
   const sleepStr =
     input.avgSleepMinutes !== null
       ? `${Math.floor(input.avgSleepMinutes / 60)}h ${input.avgSleepMinutes % 60}m`
-      : 'not logged';
+      : notLoggedMap[lang] ?? 'not logged';
 
-  const shareText = [
-    `My Habimora Weekly Wrap — Grade ${grade}`,
-    `${headline}`,
-    `• Workouts: ${input.workoutsCompleted} (${Math.round(input.totalVolumeKg).toLocaleString()} kg volume, ${input.prsUnlocked} PRs)`,
-    `• Habits: ${input.habitsCompleted} done (${input.habitsRatePct}% consistency, ${input.currentStreak}-day streak)`,
-    `• Steps: ${input.totalSteps.toLocaleString()} total (${input.avgStepsPerDay.toLocaleString()}/day)`,
-    `• Sleep avg: ${sleepStr}`,
-  ].join('\n');
+  const volStr = formatLocaleNumber(lang, Math.round(input.totalVolumeKg));
+  const stepsTotalStr = formatLocaleNumber(lang, input.totalSteps);
+  const stepsAvgStr = formatLocaleNumber(lang, input.avgStepsPerDay);
+
+  const shareText =
+    lang === 'English'
+      ? [
+          `My Habimora Weekly Wrap — Grade ${grade}`,
+          `${headline}`,
+          `• Workouts: ${input.workoutsCompleted} (${volStr} kg volume, ${input.prsUnlocked} PRs)`,
+          `• Habits: ${input.habitsCompleted} done (${input.habitsRatePct}% consistency, ${input.currentStreak}-day streak)`,
+          `• Steps: ${stepsTotalStr} total (${stepsAvgStr}/day)`,
+          `• Sleep avg: ${sleepStr}`,
+        ].join('\n')
+      : lang === 'Español'
+      ? [
+          `Mi Resumen Semanal Habimora — Nota ${grade}`,
+          `${headline}`,
+          `• Entrenos: ${input.workoutsCompleted} (${volStr} kg volumen, ${input.prsUnlocked} récords)`,
+          `• Hábitos: ${input.habitsCompleted} completados (${input.habitsRatePct}% constancia, racha de ${input.currentStreak}d)`,
+          `• Pasos: ${stepsTotalStr} total (${stepsAvgStr}/día)`,
+          `• Sueño prom.: ${sleepStr}`,
+        ].join('\n')
+      : lang === 'Français'
+      ? [
+          `Mon Bilan Hebdo Habimora — Note ${grade}`,
+          `${headline}`,
+          `• Séances : ${input.workoutsCompleted} (${volStr} kg, ${input.prsUnlocked} records)`,
+          `• Habitudes : ${input.habitsCompleted} validées (${input.habitsRatePct}% régularité, série ${input.currentStreak}j)`,
+          `• Pas : ${stepsTotalStr} au total (${stepsAvgStr}/jour)`,
+          `• Sommeil moy. : ${sleepStr}`,
+        ].join('\n')
+      : lang === 'Deutsch'
+      ? [
+          `Mein Habimora Wochen-Wrap — Note ${grade}`,
+          `${headline}`,
+          `• Workouts: ${input.workoutsCompleted} (${volStr} kg Volumen, ${input.prsUnlocked} PRs)`,
+          `• Gewohnheiten: ${input.habitsCompleted} erledigt (${input.habitsRatePct}% Quote, ${input.currentStreak}T Serie)`,
+          `• Schritte: ${stepsTotalStr} gesamt (${stepsAvgStr}/Tag)`,
+          `• Schlaf Ø: ${sleepStr}`,
+        ].join('\n')
+      : lang === 'Hausa'
+      ? [
+          `Taƙaitaccen Makona na Habimora — Maki ${grade}`,
+          `${headline}`,
+          `• Motsa jiki: ${input.workoutsCompleted} (${volStr} kg, sabon tarihi ${input.prsUnlocked})`,
+          `• Halaye: an cika ${input.habitsCompleted} (${input.habitsRatePct}%, jeri kwanaki ${input.currentStreak})`,
+          `• Taku: ${stepsTotalStr} duka (${stepsAvgStr}/rana)`,
+          `• Barci: ${sleepStr}`,
+        ].join('\n')
+      : [
+          `ملخصي الأسبوعي من هابيمورا — التقدير ${grade}`,
+          `${headline}`,
+          `• التمارين: ${input.workoutsCompleted} (${volStr} كجم، ${input.prsUnlocked} أرقام قياسية)`,
+          `• العادات: ${input.habitsCompleted} مكتملة (الالتزام ${input.habitsRatePct}%، سلسلة ${input.currentStreak} يوماً)`,
+          `• الخطوات: ${stepsTotalStr} إجمالاً (${stepsAvgStr}/يوم)`,
+          `• متوسط النوم: ${sleepStr}`,
+        ].join('\n');
 
   return {
     ...input,

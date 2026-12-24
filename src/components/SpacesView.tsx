@@ -3,6 +3,7 @@ import { Camera, MapPin, Pencil, Plus, Search, Shield, Sparkles, Trash2, X } fro
 import { filterSpaceItems, SPACE_CATEGORIES, SPACE_ROOMS, type SpaceItem } from '../core';
 import { useApp } from '../context/AppContext';
 import { useFeatures } from '../context/FeaturesContext';
+import { useI18n } from '../context/I18nContext';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { trackEvent } from '../services/analytics';
 import { requestSpacesAISearch } from '../services/aiClient';
@@ -91,6 +92,7 @@ async function compressImageToDataUrl(file: File): Promise<string> {
 
 export const SpacesView: React.FC = () => {
   const { user } = useApp();
+  const { t, tx } = useI18n();
   const {
     loadingFeatures,
     featuresError,
@@ -162,7 +164,7 @@ export const SpacesView: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !location.trim()) {
-      setFormError('Item name and exact location are required.');
+      setFormError(tx('c.spaceReqErr'));
       return;
     }
     setFormError(null);
@@ -226,7 +228,7 @@ export const SpacesView: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-editorial text-[24px] font-semibold leading-tight">My Spaces</h2>
+          <h2 className="font-editorial text-[24px] font-semibold leading-tight">{t('spaces.title')}</h2>
           <p className="text-[12px] text-[var(--ef-ink-secondary)] flex items-center gap-1 mt-0.5">
             <Shield className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
             Private item locations — only you can see these.
@@ -238,7 +240,7 @@ export const SpacesView: React.FC = () => {
           className="tap-press min-h-[40px] px-3.5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[13px] font-semibold flex items-center gap-1.5 shrink-0"
         >
           <Plus className="w-4 h-4" />
-          Add item
+          {t('spaces.addItem')}
         </button>
       </div>
 
@@ -246,7 +248,7 @@ export const SpacesView: React.FC = () => {
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[var(--ef-ink-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[var(--ef-ink-muted)] absolute start-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
@@ -257,19 +259,19 @@ export const SpacesView: React.FC = () => {
                   setAiAnswer(null);
                 }
               }}
-              placeholder="Search items, rooms, or ask where something is…"
-              className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] pl-10 pr-3 text-[13px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)]"
+              placeholder={t('spaces.searchPlaceholder')}
+              className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] ps-10 pe-3 text-[13px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)]"
             />
           </div>
           <button
             type="button"
             disabled={aiSearching || !query.trim() || spaces.length === 0}
             onClick={() => void handleAISearch()}
-            title="AI natural-language item search"
+            title={t('spaces.aiSearch')}
             className="tap-press min-h-[44px] px-3 rounded-2xl border border-[var(--ef-coral)]/50 bg-[var(--ef-surface)] text-[var(--ef-coral)] text-[12px] font-medium flex items-center gap-1 disabled:opacity-40 shrink-0"
           >
             <Sparkles className="w-4 h-4" />
-            {aiSearching ? '…' : 'Ask'}
+            {aiSearching ? '…' : t('spaces.aiSearch')}
           </button>
         </div>
 
@@ -304,7 +306,7 @@ export const SpacesView: React.FC = () => {
                 setAiAnswer(null);
                 setAiMatchedIds(null);
               }}
-              aria-label="Clear AI search"
+              aria-label={tx('screens.clearAiSearch')}
               className="text-[var(--ef-ink-muted)] p-1"
             >
               <X className="w-3.5 h-3.5" />
@@ -323,14 +325,14 @@ export const SpacesView: React.FC = () => {
       {/* Recently added strip */}
       {!query && roomFilter === 'all' && recentlyAdded.length > 0 && (
         <div className="space-y-2">
-          <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Recently added</p>
+          <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">{tx('screens.recentlyAdded')}</p>
           <div className="grid grid-cols-3 gap-2">
             {recentlyAdded.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => openEdit(item)}
-                className="tap-press rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-2.5 text-left"
+                className="tap-press rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-2.5 text-start"
               >
                 <p className="text-[13px] font-medium truncate">{item.name}</p>
                 <p className="text-[11px] text-[var(--ef-coral)] truncate mt-0.5">{item.room}</p>
@@ -437,8 +439,8 @@ export const SpacesView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setImageUrl(null)}
-                    aria-label="Remove photo"
-                    className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-[var(--ef-surface)] border border-[var(--ef-border)] flex items-center justify-center"
+                    aria-label={tx('f.spaceRemovePhotoAria')}
+                    className="absolute -top-1.5 -end-1.5 w-6 h-6 rounded-full bg-[var(--ef-surface)] border border-[var(--ef-border)] flex items-center justify-center"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -461,13 +463,13 @@ export const SpacesView: React.FC = () => {
                 onChange={(e) => void handlePhoto(e)}
               />
               <div className="flex-1">
-                <label className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">Item name</label>
+                <label className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">{tx('screens.itemName')}</label>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Passport"
+                  placeholder={tx('f.spaceItemPlaceholder')}
                   className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3 text-[14px]"
                 />
               </div>
@@ -475,7 +477,7 @@ export const SpacesView: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-2.5">
               <label className="block">
-                <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">Room</span>
+                <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">{tx('c.spaceRoom')}</span>
                 <select
                   value={room}
                   onChange={(e) => setRoom(e.target.value)}
@@ -487,7 +489,7 @@ export const SpacesView: React.FC = () => {
                 </select>
               </label>
               <label className="block">
-                <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">Category</span>
+                <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">{tx('c.category')}</span>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
@@ -501,24 +503,24 @@ export const SpacesView: React.FC = () => {
             </div>
 
             <label className="block">
-              <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">Exact location</span>
+              <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">{tx('f.spaceExactLocation')}</span>
               <input
                 type="text"
                 required
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Top desk drawer, inside blue folder"
+                placeholder={tx('f.spaceLocPlaceholder')}
                 className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3 text-[14px]"
               />
             </label>
 
             <label className="block">
-              <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">Notes (optional)</span>
+              <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">{tx('f.spaceNotesOpt')}</span>
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Renewal date, spare key details, etc."
+                placeholder={tx('f.spaceNotesPlaceholder')}
                 className="w-full rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3 py-2 text-[13px]"
               />
             </label>
@@ -536,9 +538,9 @@ export const SpacesView: React.FC = () => {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Remove item?"
+        title={tx('f.spaceRemoveTitle')}
         description={deleteTarget ? `Delete "${deleteTarget.name}" from My Spaces?` : ''}
-        confirmLabel="Delete"
+        confirmLabel={tx('c.delete')}
         destructive
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => {

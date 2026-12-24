@@ -7,9 +7,10 @@ import { DashboardSkeleton } from './components/Skeleton';
 import { Toast } from './components/Toast';
 import { AppProvider, useApp } from './context/AppContext';
 import { CelebrationProvider } from './context/CelebrationContext';
+import { useI18n } from './context/I18nContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { OnboardingScreen } from './screens/OnboardingScreen';
-import { trackEvent } from './services/analytics';
+import { getActiveAnalyticsScreen, trackEvent } from './services/analytics';
 import { readSessionHint } from './services/consent';
 import { setupMobileViewportGuards } from './services/nativeBridge';
 
@@ -26,13 +27,60 @@ function parseLegalParam(): LegalDocId | null {
 
 function HabimoraShell() {
   const { authReady, user, profile, toast, dismissToast } = useApp();
+  const { syncAccountLanguage } = useI18n();
   const [legalDoc, setLegalDoc] = useState<LegalDocId | null>(() => parseLegalParam());
   const [cookiePrefsOpen, setCookiePrefsOpen] = useState(false);
+
+  useEffect(() => {
+    syncAccountLanguage(user?.uid);
+  }, [user?.uid, syncAccountLanguage]);
 
   // Measure anonymous / consent-gated initial page load performance once
   useEffect(() => {
     const cleanupViewport = setupMobileViewportGuards();
-    if (typeof window === 'undefined' || !('performance' in window)) return cleanupViewport;
+    let totalVisibleSec = 0;
+    let lastTickMs = Date.now();
+    let pendingDeltaSec = 0;
+
+    const flushHeartbeat = () => {
+      if (document.visibilityState === 'visible') {
+        const nowMs = Date.now();
+        const inc = Math.max(0, Math.min(60, Math.round((nowMs - lastTickMs) / 1000)));
+        totalVisibleSec += inc;
+        pendingDeltaSec += inc;
+        lastTickMs = nowMs;
+      }
+      if (pendingDeltaSec >= 5) {
+        const delta = pendingDeltaSec;
+        pendingDeltaSec = 0;
+        void trackEvent('session_heartbeat', {
+          durationSec: totalVisibleSec,
+          deltaSec: delta,
+          screen: getActiveAnalyticsScreen(),
+        });
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushHeartbeat();
+      } else {
+        lastTickMs = Date.now();
+      }
+    };
+
+    const heartbeatTimer = window.setInterval(flushHeartbeat, 30_000);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', flushHeartbeat);
+
+    if (typeof window === 'undefined' || !('performance' in window)) {
+      return () => {
+        cleanupViewport();
+        window.clearInterval(heartbeatTimer);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        window.removeEventListener('pagehide', flushHeartbeat);
+      };
+    }
     const id = window.setTimeout(() => {
       const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
       const loadMs = nav && nav.loadEventEnd > 0
@@ -45,6 +93,9 @@ function HabimoraShell() {
     return () => {
       cleanupViewport();
       window.clearTimeout(id);
+      window.clearInterval(heartbeatTimer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', flushHeartbeat);
     };
   }, []);
 

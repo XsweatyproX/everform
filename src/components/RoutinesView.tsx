@@ -4,6 +4,7 @@ import { generateSafeId, getRoutineTotalMinutes, type Routine, type RoutineStep,
 import { useApp } from '../context/AppContext';
 import { useCelebration } from '../context/CelebrationContext';
 import { useFeatures } from '../context/FeaturesContext';
+import { useI18n } from '../context/I18nContext';
 import { trackEvent } from '../services/analytics';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -11,6 +12,7 @@ const ALL_DAYS: WeekdayNumber[] = [1, 2, 3, 4, 5, 6, 0];
 
 export const RoutinesView: React.FC = () => {
   const { habits, toggleHabitCompletion, todayKey } = useApp();
+  const { t, tx, formatNumber } = useI18n();
   const { triggerCelebration } = useCelebration();
   const { routines, upsertRoutine, completeRoutineRun, removeRoutine, isPending } = useFeatures();
 
@@ -134,9 +136,9 @@ export const RoutinesView: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-editorial text-[24px] font-semibold leading-tight">Routines</h2>
+          <h2 className="font-editorial text-[24px] font-semibold leading-tight">{tx('c.rtnTitle')}</h2>
           <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
-            Group habits into calm, guided sequences.
+            {tx('c.rtnSub')}
           </p>
         </div>
         <button
@@ -145,15 +147,15 @@ export const RoutinesView: React.FC = () => {
           className="tap-press min-h-[40px] px-3.5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[13px] font-semibold flex items-center gap-1.5 shrink-0"
         >
           <Plus className="w-4 h-4" />
-          New
+          {tx('views.newBtn')}
         </button>
       </div>
 
       {routines.length === 0 ? (
         <div className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-6 text-center space-y-2">
-          <p className="text-[14px] font-medium">No routines yet</p>
+          <p className="text-[14px] font-medium">{tx('routinesUI.emptyTitle')}</p>
           <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-            Build a morning startup or evening wind-down and step through it with a calm timer.
+            {tx('routinesUI.emptyDesc')}
           </p>
         </div>
       ) : (
@@ -166,14 +168,27 @@ export const RoutinesView: React.FC = () => {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="font-editorial text-[20px] font-semibold leading-tight">{r.name}</h3>
-                  <p className="text-[12px] text-[var(--ef-ink-secondary)] capitalize mt-0.5">
-                    {r.timeOfDay} · {r.steps.length} steps · ~{getRoutineTotalMinutes(r)} min · {r.totalCompletions} runs
+                  <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
+                    {tx('routinesUI.meta', {
+                      tod: tx(
+                        r.timeOfDay === 'morning'
+                          ? 'views.morning'
+                          : r.timeOfDay === 'afternoon'
+                            ? 'views.afternoon'
+                            : r.timeOfDay === 'evening'
+                              ? 'views.evening'
+                              : 'views.anytime'
+                      ),
+                      steps: formatNumber(r.steps.length),
+                      min: formatNumber(getRoutineTotalMinutes(r)),
+                      runs: formatNumber(r.totalCompletions),
+                    })}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(r)}
-                  aria-label={`Delete ${r.name}`}
+                  aria-label={`${t('action.delete')} ${r.name}`}
                   className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-ink-secondary)]"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -183,13 +198,15 @@ export const RoutinesView: React.FC = () => {
                 {r.steps.slice(0, 4).map((s, idx) => (
                   <div key={s.id} className="flex items-center justify-between text-[12px] text-[var(--ef-ink-secondary)]">
                     <span className="truncate">{idx + 1}. {s.title}</span>
-                    <span className="tabular-nums text-[var(--ef-ink-muted)] shrink-0 ml-2">
-                      {Math.round(s.durationSec / 60)}m
+                    <span className="tabular-nums text-[var(--ef-ink-muted)] shrink-0 ms-2">
+                      {formatNumber(Math.round(s.durationSec / 60))}m
                     </span>
                   </div>
                 ))}
                 {r.steps.length > 4 && (
-                  <p className="text-[11px] text-[var(--ef-ink-muted)]">+{r.steps.length - 4} more steps</p>
+                  <p className="text-[11px] text-[var(--ef-ink-muted)]">
+                    {tx('routinesUI.moreSteps', { count: formatNumber(r.steps.length - 4) })}
+                  </p>
                 )}
               </div>
               <button
@@ -199,7 +216,7 @@ export const RoutinesView: React.FC = () => {
                 className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[13px] font-semibold flex items-center justify-center gap-1.5"
               >
                 <Play className="w-4 h-4" />
-                Start guided mode
+                {t('routines.startRoutine')}
               </button>
             </div>
           ))}
@@ -214,7 +231,7 @@ export const RoutinesView: React.FC = () => {
             className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-5 pb-safe space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-editorial text-[22px] font-semibold">New routine</h3>
+              <h3 className="font-editorial text-[22px] font-semibold">{t('routines.newRoutine')}</h3>
               <button
                 type="button"
                 onClick={() => setShowBuilder(false)}
@@ -229,29 +246,39 @@ export const RoutinesView: React.FC = () => {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Routine name (e.g. Morning reset)"
+              placeholder={tx('routinesUI.namePlaceholder')}
               className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-[14px]"
             />
 
             <div className="grid grid-cols-4 gap-1.5">
-              {(['morning', 'afternoon', 'evening', 'anytime'] as const).map((t) => (
+              {(['morning', 'afternoon', 'evening', 'anytime'] as const).map((tod) => (
                 <button
-                  key={t}
+                  key={tod}
                   type="button"
-                  onClick={() => setTimeOfDay(t)}
-                  className={`tap-press min-h-[36px] rounded-full text-[12px] capitalize border ${
-                    timeOfDay === t
+                  onClick={() => setTimeOfDay(tod)}
+                  className={`tap-press min-h-[36px] rounded-full text-[12px] border ${
+                    timeOfDay === tod
                       ? 'bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] border-transparent font-medium'
                       : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
                   }`}
                 >
-                  {t}
+                  {tx(
+                    tod === 'morning'
+                      ? 'views.morning'
+                      : tod === 'afternoon'
+                        ? 'views.afternoon'
+                        : tod === 'evening'
+                          ? 'views.evening'
+                          : 'views.anytime'
+                  )}
                 </button>
               ))}
             </div>
 
             <div className="space-y-2">
-              <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Steps ({steps.length}/20)</p>
+              <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">
+                {tx('routinesUI.stepsCount', { count: formatNumber(steps.length) })}
+              </p>
               {steps.map((s, idx) => (
                 <div key={s.id} className="rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-2.5 space-y-2">
                   <div className="flex items-center gap-2">
@@ -265,11 +292,12 @@ export const RoutinesView: React.FC = () => {
                       className="flex-1 bg-transparent text-[13px] outline-none"
                     />
                     <span className="text-[11px] text-[var(--ef-coral)] tabular-nums">
-                      {Math.round(s.durationSec / 60)}m
+                      {formatNumber(Math.round(s.durationSec / 60))}m
                     </span>
                     <button
                       type="button"
                       onClick={() => setSteps((prev) => prev.filter((x) => x.id !== s.id))}
+                      aria-label={t('action.delete')}
                       className="text-[var(--ef-ink-muted)] p-1"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -285,9 +313,9 @@ export const RoutinesView: React.FC = () => {
                       }
                       className="w-full rounded-lg border border-[var(--ef-border)] bg-[var(--ef-canvas)] px-2 py-1 text-[11px] text-[var(--ef-ink-secondary)]"
                     >
-                      <option value="">No linked habit</option>
+                      <option value="">{tx('focusUI.noLinkedHabit')}</option>
                       {habits.filter((h) => h.status !== 'archived').map((h) => (
-                        <option key={h.id} value={h.id}>Link habit: {h.name}</option>
+                        <option key={h.id} value={h.id}>{tx('routinesUI.linkHabit', { name: h.name })}</option>
                       ))}
                     </select>
                   )}
@@ -299,7 +327,7 @@ export const RoutinesView: React.FC = () => {
                   type="text"
                   value={newStepTitle}
                   onChange={(e) => setNewStepTitle(e.target.value)}
-                  placeholder="Add step…"
+                  placeholder={tx('routinesUI.addStepPlaceholder')}
                   className="flex-1 min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3 text-[13px]"
                 />
                 <input
@@ -338,7 +366,7 @@ export const RoutinesView: React.FC = () => {
             <div>
               <p className="text-[11px] uppercase tracking-wider text-[var(--ef-coral)]">{activeRoutine.name}</p>
               <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-                Step {stepIndex + 1} of {activeRoutine.steps.length}
+                {tx('c.rtnStepOf', { current: stepIndex + 1, total: activeRoutine.steps.length })}
               </p>
             </div>
             <button
@@ -347,7 +375,7 @@ export const RoutinesView: React.FC = () => {
                 setActiveRoutine(null);
                 setDeadlineMs(null);
               }}
-              aria-label="Exit guided routine"
+              aria-label={tx('f.routineExitAria')}
               className="tap-press w-10 h-10 rounded-full border border-[var(--ef-border)] flex items-center justify-center"
             >
               <X className="w-5 h-5" />
@@ -391,7 +419,7 @@ export const RoutinesView: React.FC = () => {
               type="button"
               onClick={() => void advanceStep(false)}
               className="tap-press w-14 h-14 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center"
-              aria-label="Skip step"
+              aria-label={tx('f.routineSkipStepAria')}
             >
               <SkipForward className="w-5 h-5" />
             </button>
@@ -401,9 +429,9 @@ export const RoutinesView: React.FC = () => {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Delete routine?"
+        title={tx('f.routineDeleteTitle')}
         description={deleteTarget ? `Remove "${deleteTarget.name}" permanently?` : ''}
-        confirmLabel="Delete"
+        confirmLabel={tx('c.delete')}
         destructive
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => {

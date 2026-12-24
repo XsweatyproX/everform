@@ -1,27 +1,44 @@
 import React from 'react';
+import {
+  detectDeviceLanguage,
+  isSupportedLanguage,
+  LANG_STORAGE_KEY,
+  translate,
+  type AppLanguage,
+} from '../core/i18n';
 import { HabimoraMark } from './HabimoraLogo';
 
 interface State {
   hasError: boolean;
-  message: string;
+  kind: 'generic' | 'permission' | 'unexpected';
+}
+
+function resolveBoundaryLanguage(): AppLanguage {
+  if (typeof window === 'undefined') return 'English';
+  try {
+    const raw = window.localStorage.getItem(LANG_STORAGE_KEY);
+    if (isSupportedLanguage(raw)) return raw;
+  } catch {
+    // Ignore storage error
+  }
+  return detectDeviceLanguage();
 }
 
 export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State> {
-  state: State = { hasError: false, message: '' };
+  state: State = { hasError: false, kind: 'generic' };
 
   static getDerivedStateFromError(error: Error): State {
-    let cleanMsg = 'Something went wrong while loading Habimora. Please try again.';
     try {
       const parsed = JSON.parse(error.message);
       if (parsed && typeof parsed.error === 'string' && parsed.error.includes('permission')) {
-        cleanMsg = 'We could not access your private data. Please sign in again.';
+        return { hasError: true, kind: 'permission' };
       }
     } catch {
       if (error?.message) {
-        cleanMsg = 'An unexpected error occurred. Your local habit progress is still saved.';
+        return { hasError: true, kind: 'unexpected' };
       }
     }
-    return { hasError: true, message: cleanMsg };
+    return { hasError: true, kind: 'generic' };
   }
 
   componentDidCatch(error: Error) {
@@ -30,19 +47,26 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
 
   render() {
     if (this.state.hasError) {
+      const lang = resolveBoundaryLanguage();
+      const bodyKey =
+        this.state.kind === 'permission'
+          ? 'error.boundaryPermission'
+          : this.state.kind === 'unexpected'
+            ? 'error.boundaryUnexpected'
+            : 'error.boundaryBody';
       return (
         <div className="min-h-screen flex items-center justify-center p-6 bg-[var(--ef-canvas)] text-[var(--ef-ink)]">
           <div className="max-w-sm w-full text-center space-y-4">
             <div className="flex justify-center">
               <HabimoraMark size={38} className="text-[var(--ef-ink)]" />
             </div>
-            <h1 className="font-editorial text-2xl font-semibold">Habimora ran into an issue</h1>
-            <p className="text-sm text-[var(--ef-ink-secondary)] leading-relaxed">{this.state.message}</p>
+            <h1 className="font-editorial text-2xl font-semibold">{translate(lang, 'error.boundaryTitle')}</h1>
+            <p className="text-sm text-[var(--ef-ink-secondary)] leading-relaxed">{translate(lang, bodyKey)}</p>
             <button
               onClick={() => window.location.reload()}
               className="tap-press inline-flex items-center justify-center px-6 py-3 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-sm font-medium min-h-[44px]"
             >
-              Reload Habimora
+              {translate(lang, 'error.reloadApp')}
             </button>
           </div>
         </div>

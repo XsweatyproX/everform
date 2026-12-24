@@ -335,7 +335,7 @@ service cloud.firestore {
         && data.currency == 'USD'
         && (!('renewsAt' in data) || data.renewsAt == null || isValidIso(data.renewsAt))
         && data.cancelAtPeriodEnd is bool
-        && data.provider == 'web_sandbox'
+        && data.provider in ['free_release', 'web_sandbox']
         && (
           (data.planId == 'free' && data.priceAmount == 0 && (!('renewsAt' in data) || data.renewsAt == null))
           || (data.planId == 'pro_monthly' && data.priceAmount == 3.99 && ('renewsAt' in data) && isValidIso(data.renewsAt))

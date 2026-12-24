@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Pause, Play, ShieldAlert, SkipForward, X } from 'lucide-react';
 import {
+  getLocalizedGuidedActivity,
+  getLocalizedWorkoutMeta,
   resolveGuidedActivitySteps,
   type GuidedActivity,
 } from '../core';
+import { useI18n } from '../context/I18nContext';
 import { ExerciseIllustration } from './ExerciseIllustration';
 
 interface GuidedActivityPlayerProps {
@@ -17,6 +20,7 @@ export const GuidedActivityPlayer: React.FC<GuidedActivityPlayerProps> = ({
   onClose,
   onComplete,
 }) => {
+  const { language, tx, formatNumber } = useI18n();
   const steps = useMemo(() => (activity ? resolveGuidedActivitySteps(activity) : []), [activity]);
   const [stepIdx, setStepIdx] = useState(0);
   const [remainingSec, setRemainingSec] = useState(60);
@@ -45,6 +49,10 @@ export const GuidedActivityPlayer: React.FC<GuidedActivityPlayerProps> = ({
   const current = steps[stepIdx] ?? steps[0];
   const isLast = stepIdx >= steps.length - 1;
   const progressPct = Math.round(((stepIdx + 1) / steps.length) * 100);
+  const locAct = getLocalizedGuidedActivity(language, activity.id, {
+    title: activity.title,
+    subtitle: activity.subtitle,
+  });
 
   const formatClock = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -86,14 +94,18 @@ export const GuidedActivityPlayer: React.FC<GuidedActivityPlayerProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] uppercase tracking-wider text-[var(--ef-coral)]">
-              Step {stepIdx + 1} of {steps.length} · {current.difficulty}
+              {tx('guidedUI.stepOfDiff', {
+                current: formatNumber(stepIdx + 1),
+                total: formatNumber(steps.length),
+                difficulty: getLocalizedWorkoutMeta(language, current.difficulty),
+              })}
             </p>
-            <h2 className="font-editorial text-[24px] font-semibold leading-tight truncate">{activity.title}</h2>
+            <h2 className="font-editorial text-[24px] font-semibold leading-tight truncate">{locAct.title}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close guided activity"
+            aria-label={tx('guidedUI.closeAria')}
             className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
@@ -140,7 +152,7 @@ export const GuidedActivityPlayer: React.FC<GuidedActivityPlayerProps> = ({
             className="tap-press min-h-[48px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[14px] font-medium flex items-center justify-center gap-2"
           >
             {paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-            {paused ? 'Resume' : 'Pause'}
+            {paused ? tx('guidedUI.resume') : tx('guidedUI.pause')}
           </button>
           <button
             type="button"
@@ -148,8 +160,8 @@ export const GuidedActivityPlayer: React.FC<GuidedActivityPlayerProps> = ({
             onClick={() => void handleNext()}
             className="tap-press min-h-[48px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
           >
-            {isLast ? <Check className="w-4 h-4" /> : <SkipForward className="w-4 h-4" />}
-            {isLast ? (finishing ? 'Saving…' : 'Complete') : 'Next step'}
+            {isLast ? <Check className="w-4 h-4" /> : <SkipForward className="w-4 h-4 hm-rtl-flip" />}
+            {isLast ? (finishing ? tx('guidedUI.savingBtn') : tx('guidedUI.completeShort')) : tx('guidedUI.nextStep')}
           </button>
         </div>
       </div>

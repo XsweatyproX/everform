@@ -1,5 +1,12 @@
 import React from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
+import {
+  detectDeviceLanguage,
+  isSupportedLanguage,
+  LANG_STORAGE_KEY,
+  translate,
+  type AppLanguage,
+} from '../core/i18n';
 
 interface Props {
   sectionName?: string;
@@ -9,6 +16,17 @@ interface Props {
 interface State {
   hasError: boolean;
   isChunkError: boolean;
+}
+
+function resolveSectionLanguage(): AppLanguage {
+  if (typeof window === 'undefined') return 'English';
+  try {
+    const raw = window.localStorage.getItem(LANG_STORAGE_KEY);
+    if (isSupportedLanguage(raw)) return raw;
+  } catch {
+    // Ignore storage error
+  }
+  return detectDeviceLanguage();
 }
 
 export class SectionErrorBoundary extends React.Component<Props, State> {
@@ -38,7 +56,8 @@ export class SectionErrorBoundary extends React.Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
-      const label = this.props.sectionName || 'this section';
+      const lang = resolveSectionLanguage();
+      const label = this.props.sectionName || 'Habimora';
       return (
         <div
           role="alert"
@@ -49,12 +68,10 @@ export class SectionErrorBoundary extends React.Component<Props, State> {
           </div>
           <div className="space-y-1">
             <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
-              Could not load {label}
+              {translate(lang, 'error.sectionLoadTitle', { section: label })}
             </h2>
             <p className="text-sm text-[var(--ef-ink-secondary)] leading-relaxed">
-              {this.state.isChunkError
-                ? 'A newer version of Habimora may be available. Reload to continue — your saved habits are safe.'
-                : 'Something went wrong while opening this screen. Your habit data is safe.'}
+              {translate(lang, this.state.isChunkError ? 'error.sectionChunkBody' : 'error.sectionGenericBody')}
             </p>
           </div>
           <div className="flex items-center justify-center gap-2 pt-1">
@@ -64,7 +81,7 @@ export class SectionErrorBoundary extends React.Component<Props, State> {
               className="tap-press min-h-[42px] px-5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-sm font-semibold inline-flex items-center gap-1.5"
             >
               <RefreshCw className="w-4 h-4" aria-hidden="true" />
-              {this.state.isChunkError ? 'Reload Habimora' : 'Try again'}
+              {translate(lang, this.state.isChunkError ? 'error.reloadApp' : 'error.tryAgain')}
             </button>
           </div>
         </div>

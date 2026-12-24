@@ -5,16 +5,21 @@ import {
   BarChart3,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   Eye,
   EyeOff,
   Lock,
   LogOut,
+  MessageSquare,
   RefreshCw,
   ShieldCheck,
+  Star,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
 import {
+  deleteAdminReview,
   fetchAdminAuthStatus,
   fetchAdminOverview,
   hasAdminSessionToken,
@@ -23,6 +28,7 @@ import {
   setupAdminAccount,
   type AdminOverviewResponse,
 } from '../services/analytics';
+import { useI18n } from '../context/I18nContext';
 
 interface AdminDashboardSheetProps {
   open: boolean;
@@ -47,16 +53,33 @@ function formatRelative(iso: string): string {
   return `${Math.round(hrs / 24)}d ago`;
 }
 
+function formatDuration(totalSec: number): string {
+  const sec = Math.max(0, Math.round(totalSec || 0));
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  const remSec = sec % 60;
+  if (min < 60) return remSec > 0 ? `${min}m ${remSec}s` : `${min}m`;
+  const hrs = Math.floor(min / 60);
+  const remMin = min % 60;
+  return remMin > 0 ? `${hrs}h ${remMin}m` : `${hrs}h`;
+}
+
+function formatCategoryLabel(category: string): string {
+  return category.replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
+}
+
 export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
   open,
   onClose,
   onOpenLaunchReadiness,
   onAuthChange,
 }) => {
+  const { t, tx, formatDate, formatNumber } = useI18n();
   const [data, setData] = useState<AdminOverviewResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'features' | 'users'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'interactions' | 'users' | 'reviews'>('overview');
+  const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
 
   // Admin auth gate state (when not already signed in via verified admin Gmail)
   const [needsAuth, setNeedsAuth] = useState(false);
@@ -93,7 +116,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
       setNeedsSetup(false);
       onAuthChange?.(true);
     } catch {
-      setError('Could not load admin telemetry right now.');
+      setError(tx('c.admLoadErr'));
     } finally {
       setLoading(false);
     }
@@ -102,11 +125,24 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
   useEffect(() => {
     if (!open) return;
     void load();
+  }, [open, load]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open || needsAuth) return;
     const timer = window.setInterval(() => {
-      if (!needsAuth) void load();
+      void load();
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [open, load, needsAuth]);
+  }, [open, needsAuth, load]);
 
   const handleAdminAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -165,6 +201,20 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
     setNeedsSetup(!status.configured);
   };
 
+  const handleDeleteReview = async (id: string) => {
+    setDeletingReviewId(id);
+    try {
+      const ok = await deleteAdminReview(id);
+      if (ok) {
+        await load();
+      } else {
+        setError(tx('c.admDeleteRevErr'));
+      }
+    } finally {
+      setDeletingReviewId(null);
+    }
+  };
+
   const chartMaxEvents = useMemo(() => {
     if (!data?.dailySeries.length) return 10;
     return Math.max(10, ...data.dailySeries.map((d) => d.events));
@@ -175,12 +225,20 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
     return Math.max(5, ...data.dailySeries.map((d) => d.activeUsers));
   }, [data]);
 
+  const chartMaxDuration = useMemo(() => {
+    if (!data?.dailySeries.length) return 60;
+    return Math.max(60, ...data.dailySeries.map((d) => d.avgSessionSec || 0));
+  }, [data]);
+
   if (!open) return null;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-xs p-0 sm:p-4"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('admin.title')}
     >
       <div
         className="w-full sm:max-w-2xl max-h-[92dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] hm-squircle border border-[var(--ef-border)] bg-[var(--ef-canvas)] text-[var(--ef-ink)] shadow-2xl overflow-hidden hm-sheet-in"
@@ -196,7 +254,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                 <ShieldCheck className="w-4 h-4 text-[var(--ef-sage)] shrink-0" />
               )}
               <h2 className="font-editorial text-lg font-semibold truncate">
-                {needsAuth ? (needsSetup ? 'Set Up Admin Login' : 'Admin Sign In') : 'Admin Console'}
+                {needsAuth ? (needsSetup ? t('admin.setupTitle') : t('admin.loginTitle')) : t('admin.title')}
               </h2>
             </div>
             <p className="text-[11px] text-[var(--ef-ink-secondary)] truncate">
@@ -212,7 +270,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
               <button
                 type="button"
                 onClick={() => void handleAdminSignOut()}
-                aria-label="Sign out of admin console"
+                aria-label={tx('screens.adminSignOutAria')}
                 className="tap-press px-3 h-10 rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-xs font-medium inline-flex items-center gap-1.5"
               >
                 <LogOut className="w-3.5 h-3.5" />
@@ -223,7 +281,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
               <button
                 type="button"
                 onClick={() => void load()}
-                aria-label="Refresh analytics"
+                aria-label={tx('screens.adminRefreshAria')}
                 className="tap-press w-10 h-10 rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] flex items-center justify-center"
               >
                 <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-[var(--ef-coral)]' : ''}`} />
@@ -232,7 +290,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close admin console"
+              aria-label={tx('f.admCloseAria')}
               className="tap-press w-10 h-10 rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] flex items-center justify-center"
             >
               <X className="w-4 h-4" />
@@ -257,8 +315,8 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
               >
                 <p className="text-xs text-[var(--ef-ink-secondary)] leading-relaxed">
                   {needsSetup
-                    ? 'No admin password is saved on this server yet. Claim your owner admin username and password now — it is hashed securely with scrypt and locked after setup.'
-                    : 'Sign in with your admin username and password (or sign in with your verified owner Gmail) to access live users, analytics graphs, and Launch Readiness.'}
+                    ? tx('c.admSetupIntro')
+                    : tx('c.admSignInIntro')}
                 </p>
 
                 {authError && (
@@ -275,7 +333,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                     type="text"
                     value={admUsername}
                     onChange={(e) => setAdmUsername(e.target.value)}
-                    placeholder="Enter admin username"
+                    placeholder={tx('f.admUserPlaceholder')}
                     autoCapitalize="none"
                     autoCorrect="off"
                     autoComplete="username"
@@ -296,13 +354,13 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                       placeholder="••••••••"
                       autoComplete={needsSetup ? 'new-password' : 'current-password'}
                       enterKeyHint={needsSetup ? 'next' : 'go'}
-                      className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 pr-10 text-sm text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                      className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] ps-3.5 pe-10 text-sm text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPwd((v) => !v)}
                       aria-label={showPwd ? 'Hide password' : 'Show password'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                      className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
                     >
                       {showPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -318,7 +376,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                       type={showPwd ? 'text' : 'password'}
                       value={admConfirmPassword}
                       onChange={(e) => setAdmConfirmPassword(e.target.value)}
-                      placeholder="Re-enter password"
+                      placeholder={tx('f.authReenterPass')}
                       autoComplete="new-password"
                       enterKeyHint="go"
                       className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-sm text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
@@ -345,18 +403,19 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
         ) : (
           <>
             {/* Tabs */}
-            <div className="px-5 py-2.5 border-b border-[var(--ef-border)] bg-[var(--ef-surface)] shrink-0 flex items-center justify-between gap-3">
-              <div className="inline-flex p-1 rounded-xl bg-[var(--ef-elevated)] border border-[var(--ef-border)]/70">
+            <div className="px-5 py-2.5 border-b border-[var(--ef-border)] bg-[var(--ef-surface)] shrink-0 flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex p-1 rounded-xl bg-[var(--ef-elevated)] border border-[var(--ef-border)]/70 overflow-x-auto no-scrollbar max-w-full">
                 {([
-                  { id: 'overview', label: 'Overview' },
-                  { id: 'features', label: 'Features' },
-                  { id: 'users', label: 'Users' },
+                  { id: 'overview', label: t('admin.overview') },
+                  { id: 'interactions', label: t('admin.interactions') },
+                  { id: 'users', label: t('admin.users') },
+                  { id: 'reviews', label: t('admin.reviews') },
                 ] as const).map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`px-3.5 min-h-[34px] rounded-lg text-xs font-medium transition-colors ${
+                    className={`px-3 min-h-[34px] rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
                       activeTab === tab.id
                         ? 'bg-[var(--ef-surface)] text-[var(--ef-ink)] font-semibold shadow-xs'
                         : 'text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]'
@@ -369,10 +428,10 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
               <button
                 type="button"
                 onClick={onOpenLaunchReadiness}
-                className="tap-press inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-[11px] font-semibold text-[var(--ef-ink)]"
+                className="tap-press inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-[11px] font-semibold text-[var(--ef-ink)] shrink-0"
               >
                 <ClipboardCheck className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
-                Launch Readiness
+                {tx('c.admLaunchReadiness')}
               </button>
             </div>
 
@@ -386,7 +445,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                     onClick={() => void load()}
                     className="underline font-semibold shrink-0"
                   >
-                    Retry
+                    {tx('c.retry')}
                   </button>
                 </div>
               )}
@@ -412,7 +471,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                     Live (15m)
                   </div>
                   <div className="mt-1 text-2xl font-semibold tabular-nums">{data.liveNowCount}</div>
-                  <div className="text-[10px] text-[var(--ef-ink-muted)]">active sessions</div>
+                  <div className="text-[10px] text-[var(--ef-ink-muted)]">{tx('c.admActiveSessions')}</div>
                 </div>
                 <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5">
                   <div className="text-[11px] text-[var(--ef-ink-secondary)] font-medium">DAU / WAU</div>
@@ -422,19 +481,30 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                   <div className="text-[10px] text-[var(--ef-ink-muted)]">MAU {data.mau}</div>
                 </div>
                 <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5">
-                  <div className="text-[11px] text-[var(--ef-ink-secondary)] font-medium">Events (30d)</div>
-                  <div className="mt-1 text-2xl font-semibold tabular-nums">{data.totalEvents}</div>
-                  <div className="text-[10px] text-[var(--ef-ink-muted)]">
-                    Avg load {data.avgLoadMs !== null ? `${data.avgLoadMs}ms` : '—'}
+                  <div className="flex items-center gap-1 text-[11px] text-[var(--ef-ink-secondary)] font-medium">
+                    <Clock className="w-3.5 h-3.5 text-[var(--ef-sage)]" />
+                    Avg Time Spent
+                  </div>
+                  <div className="mt-1 text-2xl font-semibold tabular-nums">
+                    {formatDuration(data.engagement.avgSessionSec)}
+                  </div>
+                  <div className="text-[10px] text-[var(--ef-ink-muted)] tabular-nums">
+                    {data.engagement.totalMinutesSpent}m total · {data.engagement.totalTrackedSessions} sess
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5">
-                  <div className="text-[11px] text-[var(--ef-ink-secondary)] font-medium">Accounts</div>
-                  <div className="mt-1 text-2xl font-semibold tabular-nums">
-                    {data.accounts.totalPasswordAccounts}
+                  <div className="flex items-center gap-1 text-[11px] text-[var(--ef-ink-secondary)] font-medium">
+                    <Star className="w-3.5 h-3.5 text-[var(--ef-amber)] fill-[var(--ef-amber)]" />
+                    {tx('c.admAvgRating')}
                   </div>
-                  <div className="text-[10px] text-[var(--ef-ink-muted)]">
-                    {data.accounts.activeSessionCount} active sessions
+                  <div className="mt-1 text-2xl font-semibold tabular-nums">
+                    {data.reviews.averageRating !== null ? data.reviews.averageRating.toFixed(1) : '—'}
+                    {data.reviews.averageRating !== null && (
+                      <span className="text-sm text-[var(--ef-amber)] ms-0.5">★</span>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-[var(--ef-ink-muted)] tabular-nums">
+                    {data.reviews.totalCount} review{data.reviews.totalCount === 1 ? '' : 's'}
                   </div>
                 </div>
               </div>
@@ -452,7 +522,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                 </div>
 
                 <div className="overflow-x-auto no-scrollbar">
-                  <svg viewBox="0 0 560 156" className="w-full min-w-[360px] h-[156px]" role="img" aria-label="14-day events and active users chart">
+                  <svg viewBox="0 0 560 156" className="w-full min-w-[360px] h-[156px]" role="img" aria-label={tx('c.admChartEventsAria')}>
                     {[0.25, 0.5, 0.75, 1].map((t) => (
                       <line
                         key={t}
@@ -521,30 +591,132 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                 </div>
               </section>
 
+              {/* 14-day Avg Time Spent Bar Chart */}
+              <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-[var(--ef-sage)]" />
+                    <h3 className="text-sm font-semibold">14-Day Avg Time Spent</h3>
+                  </div>
+                  <span className="text-[10px] text-[var(--ef-ink-muted)] tabular-nums">
+                    {tx('c.admLongestSession', { duration: formatDuration(data.engagement.maxSessionSec) })}
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto no-scrollbar">
+                  <svg viewBox="0 0 560 156" className="w-full min-w-[360px] h-[156px]" role="img" aria-label={tx('c.admChartDurationAria')}>
+                    {[0.25, 0.5, 0.75, 1].map((t) => (
+                      <line
+                        key={t}
+                        x1="0"
+                        x2="560"
+                        y1={124 - t * 100}
+                        y2={124 - t * 100}
+                        stroke="var(--ef-border)"
+                        strokeDasharray="3 3"
+                        strokeWidth="1"
+                      />
+                    ))}
+                    {data.dailySeries.map((pt, i) => {
+                      const x = i * 40 + 8;
+                      const sec = pt.avgSessionSec || 0;
+                      const barH = Math.max(sec > 0 ? 4 : 0, (sec / chartMaxDuration) * 96);
+                      return (
+                        <g key={`dur-${pt.dateKey}`}>
+                          <rect
+                            x={x}
+                            y={124 - barH}
+                            width="24"
+                            height={barH}
+                            rx="5"
+                            fill="var(--ef-sage)"
+                            fillOpacity={sec > 0 ? 0.85 : 0.15}
+                          />
+                          {i % 2 === 0 && (
+                            <text
+                              x={x + 12}
+                              y="144"
+                              textAnchor="middle"
+                              fontSize="9"
+                              fill="var(--ef-ink-muted)"
+                            >
+                              {pt.label}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] text-[var(--ef-ink-secondary)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-[var(--ef-sage)]" /> Avg session duration
+                  </span>
+                  <span className="tabular-nums text-[var(--ef-ink-muted)]">
+                    {data.totalEvents} events (30d) · Load {data.avgLoadMs !== null ? `${data.avgLoadMs}ms` : '—'}
+                  </span>
+                </div>
+              </section>
+
               {/* Onboarding Funnel + System Health */}
               <div className="grid sm:grid-cols-2 gap-3">
-                <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-2.5">
-                  <h3 className="text-sm font-semibold">Onboarding Funnel</h3>
-                  <div className="text-xs text-[var(--ef-ink-secondary)] space-y-1.5">
-                    <div className="flex justify-between">
-                      <span>Started</span>
-                      <span className="font-semibold text-[var(--ef-ink)] tabular-nums">{data.onboarding.started}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Completed</span>
-                      <span className="font-semibold text-[var(--ef-sage)] tabular-nums">
-                        {data.onboarding.completed} ({data.onboarding.completionRate}%)
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Abandoned</span>
-                      <span className="font-semibold text-[var(--ef-coral)] tabular-nums">{data.onboarding.abandoned}</span>
-                    </div>
+                <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-3">
+                  <h3 className="text-sm font-semibold">{tx('f.admOnboardingFunnel')}</h3>
+                  <div className="text-xs text-[var(--ef-ink-secondary)] space-y-2.5">
+                    {[
+                      {
+                        label: 'Started',
+                        value: data.onboarding.started,
+                        pct: data.onboarding.started > 0 ? 100 : 0,
+                        barClass: 'bg-[var(--ef-ink-muted)]',
+                        textClass: 'text-[var(--ef-ink)]',
+                        suffix: '',
+                      },
+                      {
+                        label: 'Completed',
+                        value: data.onboarding.completed,
+                        pct:
+                          data.onboarding.started > 0
+                            ? Math.round((data.onboarding.completed / data.onboarding.started) * 100)
+                            : 0,
+                        barClass: 'bg-[var(--ef-sage)]',
+                        textClass: 'text-[var(--ef-sage)]',
+                        suffix: ` (${data.onboarding.completionRate}%)`,
+                      },
+                      {
+                        label: 'Abandoned',
+                        value: data.onboarding.abandoned,
+                        pct:
+                          data.onboarding.started > 0
+                            ? Math.round((data.onboarding.abandoned / data.onboarding.started) * 100)
+                            : 0,
+                        barClass: 'bg-[var(--ef-coral)]',
+                        textClass: 'text-[var(--ef-coral)]',
+                        suffix: '',
+                      },
+                    ].map((row) => (
+                      <div key={row.label} className="space-y-1">
+                        <div className="flex justify-between">
+                          <span>{row.label}</span>
+                          <span className={`font-semibold tabular-nums ${row.textClass}`}>
+                            {row.value}
+                            {row.suffix}
+                          </span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-[var(--ef-bar-track)] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${row.barClass}`}
+                            style={{ width: `${row.value > 0 ? Math.max(4, row.pct) : 0}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </section>
 
                 <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-2.5">
-                  <h3 className="text-sm font-semibold">Platform Status</h3>
+                  <h3 className="text-sm font-semibold">{tx('f.admPlatformStatus')}</h3>
                   <div className="text-xs space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[var(--ef-ink-secondary)]">Habimora AI Coach</span>
@@ -560,7 +732,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-[var(--ef-ink-secondary)]">Last refresh</span>
+                      <span className="text-[var(--ef-ink-secondary)]">{tx('f.admLastRefresh')}</span>
                       <span className="text-[var(--ef-ink-muted)] tabular-nums">
                         {formatRelative(data.generatedAt)}
                       </span>
@@ -574,7 +746,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                 <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-2.5">
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-[var(--ef-amber)]" />
-                    <h3 className="text-sm font-semibold">Top Error Codes</h3>
+                    <h3 className="text-sm font-semibold">{tx('f.admTopErrors')}</h3>
                   </div>
                   <div className="space-y-1.5">
                     {data.commonErrors.map((err) => (
@@ -589,43 +761,82 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
             </>
           )}
 
-          {data && activeTab === 'features' && (
-            <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Activity className="w-4 h-4 text-[var(--ef-coral)]" />
-                  <h3 className="text-sm font-semibold">Feature Usage Breakdown</h3>
+          {data && activeTab === 'interactions' && (
+            <div className="space-y-4">
+              <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-[var(--ef-coral)]" />
+                    <h3 className="text-sm font-semibold">{tx('f.admFeatureUsage')}</h3>
+                  </div>
+                  <span className="text-[11px] text-[var(--ef-ink-muted)] tabular-nums">
+                    {data.totalEvents} total events
+                  </span>
                 </div>
-                <span className="text-[11px] text-[var(--ef-ink-muted)] tabular-nums">
-                  {data.totalEvents} total events
-                </span>
-              </div>
 
-              {data.featureBreakdown.length === 0 ? (
-                <p className="text-xs text-[var(--ef-ink-secondary)] py-6 text-center">
-                  No feature events recorded yet in this server session.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {data.featureBreakdown.map((item) => (
-                    <div key={item.event} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-[var(--ef-ink)]">{formatEventLabel(item.event)}</span>
-                        <span className="text-[var(--ef-ink-secondary)] tabular-nums">
-                          {item.count} · {item.sharePct}%
-                        </span>
+                {data.featureBreakdown.length === 0 ? (
+                  <p className="text-xs text-[var(--ef-ink-secondary)] py-6 text-center">
+                    {tx('c.admNoFeatureEvents')}
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {data.featureBreakdown.map((item) => (
+                      <div key={item.event} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-[var(--ef-ink)]">{formatEventLabel(item.event)}</span>
+                          <span className="text-[var(--ef-ink-secondary)] tabular-nums">
+                            {item.count} · {item.sharePct}%
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-[var(--ef-bar-track)] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--ef-coral)] transition-all duration-300"
+                            style={{ width: `${Math.max(3, item.sharePct)}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-2 rounded-full bg-[var(--ef-bar-track)] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[var(--ef-coral)] transition-all duration-300"
-                          style={{ width: `${Math.max(3, item.sharePct)}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-[var(--ef-sage)]" />
+                    <h3 className="text-sm font-semibold">{tx('f.admTimeSpent')}</h3>
+                  </div>
+                  <span className="text-[11px] text-[var(--ef-ink-muted)] tabular-nums">
+                    {data.engagement.totalMinutesSpent}m total
+                  </span>
                 </div>
-              )}
-            </section>
+
+                {data.engagement.timeByFeature.length === 0 ? (
+                  <p className="text-xs text-[var(--ef-ink-secondary)] py-6 text-center">
+                    {tx('c.admTimeSpentEmpty')}
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {data.engagement.timeByFeature.map((item) => (
+                      <div key={item.feature} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-[var(--ef-ink)]">{item.feature}</span>
+                          <span className="text-[var(--ef-ink-secondary)] tabular-nums">
+                            {formatDuration(item.totalSec)} · {item.sharePct}%
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-[var(--ef-bar-track)] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--ef-sage)] transition-all duration-300"
+                            style={{ width: `${Math.max(3, item.sharePct)}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
           )}
 
           {data && activeTab === 'users' && (
@@ -634,11 +845,11 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
               <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-3">
                 <div className="flex items-center gap-2">
                   <Users className="w-4 h-4 text-[var(--ef-sage)]" />
-                  <h3 className="text-sm font-semibold">Active & Recent Sessions (24h)</h3>
+                  <h3 className="text-sm font-semibold">{tx('f.admActiveSessions')}</h3>
                 </div>
                 {data.liveSessions.length === 0 ? (
                   <p className="text-xs text-[var(--ef-ink-secondary)] py-4 text-center">
-                    No active sessions recorded yet.
+                    {tx('c.admNoActiveSess')}
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -660,12 +871,14 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                             </span>
                           </div>
                           <div className="text-[11px] text-[var(--ef-ink-secondary)] truncate mt-0.5">
-                            Last: {formatEventLabel(sess.lastEvent)}
+                            {tx('c.admLastEvent', { event: formatEventLabel(sess.lastEvent) })}
                             {sess.featureTag ? ` (${sess.featureTag})` : ''}
                           </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <div className="text-[11px] font-medium tabular-nums">{sess.eventsInSession} ev</div>
+                        <div className="text-end shrink-0">
+                          <div className="text-[11px] font-medium tabular-nums">
+                            {formatDuration(sess.durationSec)} · {sess.eventsInSession} ev
+                          </div>
                           <div className="text-[10px] text-[var(--ef-ink-muted)]">{formatRelative(sess.lastSeenAt)}</div>
                         </div>
                       </div>
@@ -677,14 +890,14 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
               {/* Password Accounts Directory (no hashes/secrets) */}
               <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold">Registered Username Accounts</h3>
+                  <h3 className="text-sm font-semibold">{tx('f.admRegisteredAccounts')}</h3>
                   <span className="text-[11px] text-[var(--ef-ink-muted)] tabular-nums">
                     {data.accounts.totalPasswordAccounts} total
                   </span>
                 </div>
                 {data.accounts.recentAccounts.length === 0 ? (
                   <p className="text-xs text-[var(--ef-ink-secondary)] py-4 text-center">
-                    No username/password accounts created yet.
+                    {tx('screens.noPasswordAccounts')}
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -696,11 +909,11 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
                         <div className="min-w-0">
                           <div className="font-semibold text-[var(--ef-ink)] truncate">@{acc.username}</div>
                           <div className="text-[10px] text-[var(--ef-ink-muted)]">
-                            Joined {new Date(acc.createdAt).toLocaleDateString()}
+                            {formatDate(acc.createdAt)}
                           </div>
                         </div>
-                        <div className="text-[11px] text-[var(--ef-ink-secondary)] tabular-nums text-right shrink-0">
-                          {acc.habitsCount} habits · {acc.entriesCount} logs · {acc.workoutsCount} workouts
+                        <div className="text-[11px] text-[var(--ef-ink-secondary)] tabular-nums text-end shrink-0">
+                          {formatNumber(acc.habitsCount)} {t('nav.habits').toLowerCase()} · {formatNumber(acc.entriesCount)} · {formatNumber(acc.workoutsCount)} {t('hub.gym').toLowerCase()}
                         </div>
                       </div>
                     ))}
@@ -711,6 +924,122 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
               <p className="text-[11px] text-[var(--ef-ink-muted)] leading-relaxed">
                 Password hashes and recovery keys are never transmitted or displayed. To also list all Firebase Auth Google/Apple accounts, configure <code>FIREBASE_SERVICE_ACCOUNT_JSON</code> on the server.
               </p>
+            </div>
+          )}
+
+          {data && activeTab === 'reviews' && (
+            <div className="space-y-4">
+              {/* Rating Summary + 5★ -> 1★ Distribution Bar Chart */}
+              <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className="text-3xl font-semibold tabular-nums text-[var(--ef-ink)]">
+                      {data.reviews.averageRating !== null ? data.reviews.averageRating.toFixed(1) : '—'}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            className={`w-4 h-4 ${
+                              data.reviews.averageRating !== null && star <= Math.round(data.reviews.averageRating)
+                                ? 'text-[var(--ef-amber)] fill-[var(--ef-amber)]'
+                                : 'text-[var(--ef-ink-muted)]/40'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <div className="text-[11px] text-[var(--ef-ink-secondary)] mt-0.5 tabular-nums">
+                        Based on {data.reviews.totalCount} review{data.reviews.totalCount === 1 ? '' : 's'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  {[...data.reviews.distribution]
+                    .sort((a, b) => b.stars - a.stars)
+                    .map((row) => (
+                      <div key={row.stars} className="flex items-center gap-2.5 text-xs">
+                        <span className="w-8 inline-flex items-center gap-0.5 font-medium tabular-nums shrink-0">
+                          {row.stars}
+                          <Star className="w-3 h-3 text-[var(--ef-amber)] fill-[var(--ef-amber)]" />
+                        </span>
+                        <div className="flex-1 h-2 rounded-full bg-[var(--ef-bar-track)] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--ef-amber)] transition-all duration-300"
+                            style={{ width: `${row.count > 0 ? Math.max(4, row.pct) : 0}%` }}
+                          />
+                        </div>
+                        <span className="w-16 text-end text-[11px] text-[var(--ef-ink-secondary)] tabular-nums shrink-0">
+                          {row.count} ({row.pct}%)
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              </section>
+
+              {/* Recent User Reviews */}
+              <section className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-[var(--ef-coral)]" />
+                  <h3 className="text-sm font-semibold">{tx('f.admRecentReviews')}</h3>
+                </div>
+
+                {data.reviews.recent.length === 0 ? (
+                  <p className="text-xs text-[var(--ef-ink-secondary)] py-6 text-center">
+                    {tx('c.admNoReviews')}
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {data.reviews.recent.map((rev) => (
+                      <div
+                        key={rev.id}
+                        className="rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] p-3 space-y-1.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="inline-flex items-center gap-0.5">
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                  <Star
+                                    key={star}
+                                    className={`w-3.5 h-3.5 ${
+                                      star <= rev.rating
+                                        ? 'text-[var(--ef-amber)] fill-[var(--ef-amber)]'
+                                        : 'text-[var(--ef-ink-muted)]/35'
+                                    }`}
+                                  />
+                                ))}
+                              </span>
+                              <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--ef-sage)]">
+                                {formatCategoryLabel(rev.category)}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[var(--ef-ink-muted)] truncate">
+                              {rev.displayLabel} · {rev.authProvider} · {formatRelative(rev.createdAt)}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteReview(rev.id)}
+                            disabled={deletingReviewId === rev.id}
+                            aria-label={tx('f.admDeleteReviewAria')}
+                            className="tap-press w-8 h-8 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center text-[var(--ef-ink-muted)] hover:text-[#E07A6B] hover:border-[#C93B32]/40 disabled:opacity-40 shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        {rev.comment && (
+                          <p className="text-xs text-[var(--ef-ink)] leading-relaxed whitespace-pre-wrap break-words">
+                            {rev.comment}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
           )}
             </div>

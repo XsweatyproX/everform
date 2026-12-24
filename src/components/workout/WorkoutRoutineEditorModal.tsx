@@ -3,6 +3,8 @@ import { ArrowDown, ArrowUp, Link2, Plus, Trash2 } from 'lucide-react';
 import {
   ROUTINE_COLLECTION_LABELS,
   generateSafeId,
+  getLocalizedRoutineCollectionLabel,
+  getLocalizedWeekdayShort,
   type ExerciseDefinition,
   type RoutineCollection,
   type WeekdayNumber,
@@ -10,20 +12,13 @@ import {
   type WorkoutRoutineExercise,
   type WorkoutSetTarget,
 } from '../../core';
+import { useI18n } from '../../context/I18nContext';
 import { useWorkouts } from '../../context/WorkoutContext';
 import { BottomSheet } from '../ui/BottomSheet';
 import { OnyxIcon } from '../ui/Icon';
 import { ExerciseLibrarySheet } from './ExerciseLibrarySheet';
 
-const WEEKDAYS: Array<{ id: WeekdayNumber; short: string }> = [
-  { id: 1, short: 'Mon' },
-  { id: 2, short: 'Tue' },
-  { id: 3, short: 'Wed' },
-  { id: 4, short: 'Thu' },
-  { id: 5, short: 'Fri' },
-  { id: 6, short: 'Sat' },
-  { id: 0, short: 'Sun' },
-];
+const WEEKDAY_ORDER: WeekdayNumber[] = [1, 2, 3, 4, 5, 6, 0];
 
 interface WorkoutRoutineEditorModalProps {
   open: boolean;
@@ -36,6 +31,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
   editingRoutine,
   onClose,
 }) => {
+  const { language, tx, formatNumber } = useI18n();
   const { createRoutine, saveRoutine, clonePremadeToCustom } = useWorkouts();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -205,17 +201,17 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
         title={
           editingRoutine
             ? editingRoutine.isPremade
-              ? `Customize "${editingRoutine.name}"`
-              : 'Edit Routine'
-            : 'Create Workout Routine'
+              ? tx('workoutUI.customizeTitle', { name: editingRoutine.name })
+              : tx('workoutUI.editRoutineTitle')
+            : tx('workoutUI.createRoutineTitle')
         }
-        subtitle="Configure collection, weekly schedule, sets, rest periods, and supersets"
+        subtitle={tx('workoutUI.routineSub')}
         maxWidthClass="max-w-xl"
       >
         <form onSubmit={handleSave} className="space-y-4 pb-6">
           <div className="space-y-1.5">
             <label htmlFor="wr-name" className="text-[12px] text-[var(--ef-ink-secondary)]">
-              Routine Name
+              {tx('workoutUI.routineNameLabel')}
             </label>
             <input
               id="wr-name"
@@ -224,7 +220,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
               maxLength={80}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Upper Body Strength"
+              placeholder={tx('workoutUI.routineNamePlaceholder')}
               className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-[14px]"
             />
           </div>
@@ -232,7 +228,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label htmlFor="wr-col" className="text-[12px] text-[var(--ef-ink-secondary)]">
-                Collection
+                {tx('workoutUI.collection')}
               </label>
               <select
                 id="wr-col"
@@ -240,16 +236,16 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
                 onChange={(e) => setCollection(e.target.value as RoutineCollection)}
                 className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3 text-[13px]"
               >
-                {Object.entries(ROUTINE_COLLECTION_LABELS).map(([k, lbl]) => (
+                {Object.keys(ROUTINE_COLLECTION_LABELS).map((k) => (
                   <option key={k} value={k}>
-                    {lbl}
+                    {getLocalizedRoutineCollectionLabel(language, k)}
                   </option>
                 ))}
               </select>
             </div>
             <div className="space-y-1.5">
               <label htmlFor="wr-min" className="text-[12px] text-[var(--ef-ink-secondary)]">
-                Est. Minutes
+                {tx('workoutUI.estMinLabel')}
               </label>
               <input
                 id="wr-min"
@@ -265,7 +261,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
 
           <div className="space-y-1.5">
             <label htmlFor="wr-desc" className="text-[12px] text-[var(--ef-ink-secondary)]">
-              Description
+              {tx('workoutUI.descLabel')}
             </label>
             <input
               id="wr-desc"
@@ -273,7 +269,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
               maxLength={240}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Focus, tempo, or session intention"
+              placeholder={tx('workoutUI.descPlaceholder')}
               className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-[13px]"
             />
           </div>
@@ -281,16 +277,16 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
           {/* Weekly Schedule Days */}
           <div className="space-y-1.5">
             <span className="text-[12px] text-[var(--ef-ink-secondary)] block">
-              Weekly Routine Schedule
+              {tx('workoutUI.scheduleDays')}
             </span>
             <div className="grid grid-cols-7 gap-1.5">
-              {WEEKDAYS.map((d) => {
-                const active = weekdays.includes(d.id);
+              {WEEKDAY_ORDER.map((dayId) => {
+                const active = weekdays.includes(dayId);
                 return (
                   <button
-                    key={d.id}
+                    key={dayId}
                     type="button"
-                    onClick={() => toggleWeekday(d.id)}
+                    onClick={() => toggleWeekday(dayId)}
                     aria-pressed={active}
                     className={`tap-press min-h-[38px] rounded-xl text-[12px] font-medium ${
                       active
@@ -298,7 +294,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
                         : 'border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[var(--ef-ink-secondary)]'
                     }`}
                   >
-                    {d.short}
+                    {getLocalizedWeekdayShort(language, dayId)}
                   </button>
                 );
               })}
@@ -309,7 +305,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[12px] uppercase tracking-[0.12em] text-[var(--ef-ink-muted)] font-semibold">
-                Exercises ({exercises.length})
+                {tx('workoutUI.exercisesCount', { count: formatNumber(exercises.length) })}
               </span>
               <button
                 type="button"
@@ -317,21 +313,21 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
                 className="tap-press min-h-[36px] px-3 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[12px] font-medium inline-flex items-center gap-1.5"
               >
                 <OnyxIcon icon={Plus} size={14} />
-                <span>Add exercise</span>
+                <span>{tx('workoutUI.addExerciseBtn')}</span>
               </button>
             </div>
 
             {exercises.length === 0 ? (
               <div className="rounded-[18px] border border-dashed border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 text-center space-y-2">
                 <p className="text-[13px] text-[var(--ef-ink-secondary)]">
-                  No exercises added yet.
+                  {tx('workoutUI.noExAdded')}
                 </p>
                 <button
                   type="button"
                   onClick={() => setPickerOpen(true)}
                   className="text-[13px] font-semibold underline"
                 >
-                  Browse Exercise Library
+                  {tx('workoutUI.browseExLib')}
                 </button>
               </div>
             ) : (
@@ -354,7 +350,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
                             </span>
                             {ex.supersetGroupId && (
                               <span className="text-[10px] px-2 py-0.5 rounded-full bg-[var(--hm-blue)]/20 text-[var(--hm-blue)] font-semibold">
-                                Superset
+                                {tx('workoutUI.superset')}
                               </span>
                             )}
                           </div>
@@ -365,7 +361,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
                             type="button"
                             disabled={idx === 0}
                             onClick={() => moveExercise(idx, -1)}
-                            aria-label="Move exercise up"
+                            aria-label={tx('workoutUI.moveExUpAria')}
                             className="tap-press p-1.5 rounded-lg text-[var(--ef-ink-muted)] disabled:opacity-30"
                           >
                             <OnyxIcon icon={ArrowUp} size={14} />
@@ -374,7 +370,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
                             type="button"
                             disabled={idx === exercises.length - 1}
                             onClick={() => moveExercise(idx, 1)}
-                            aria-label="Move exercise down"
+                            aria-label={tx('workoutUI.moveExDownAria')}
                             className="tap-press p-1.5 rounded-lg text-[var(--ef-ink-muted)] disabled:opacity-30"
                           >
                             <OnyxIcon icon={ArrowDown} size={14} />
@@ -384,7 +380,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
                             onClick={() =>
                               setExercises((prev) => prev.filter((item) => item.id !== ex.id))
                             }
-                            aria-label={`Remove ${ex.exerciseNameSnapshot}`}
+                            aria-label={tx('workoutUI.removeExAria', { name: ex.exerciseNameSnapshot })}
                             className="tap-press p-1.5 rounded-lg text-[var(--ef-ink-muted)] hover:text-[var(--hm-red)]"
                           >
                             <OnyxIcon icon={Trash2} size={14} />
@@ -394,18 +390,18 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
 
                       <div className="grid grid-cols-3 gap-2 text-[12px]">
                         <label className="flex items-center justify-between rounded-xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] px-2.5 py-1.5">
-                          <span className="text-[var(--ef-ink-muted)]">Sets</span>
+                          <span className="text-[var(--ef-ink-muted)]">{tx('workoutUI.setsLabel')}</span>
                           <input
                             type="number"
                             min={1}
                             max={12}
                             value={ex.targets.length}
                             onChange={(e) => updateSetsCount(idx, Number(e.target.value) || 1)}
-                            className="w-10 text-right bg-transparent tabular-nums font-medium"
+                            className="w-10 text-end bg-transparent tabular-nums font-medium"
                           />
                         </label>
                         <label className="flex items-center justify-between rounded-xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] px-2.5 py-1.5">
-                          <span className="text-[var(--ef-ink-muted)]">Rest (s)</span>
+                          <span className="text-[var(--ef-ink-muted)]">{tx('workoutUI.restSecLabel')}</span>
                           <input
                             type="number"
                             min={10}
@@ -419,7 +415,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
                                 )
                               )
                             }
-                            className="w-12 text-right bg-transparent tabular-nums font-medium"
+                            className="w-12 text-end bg-transparent tabular-nums font-medium"
                           />
                         </label>
                         {idx < exercises.length - 1 ? (
@@ -433,7 +429,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
                             }`}
                           >
                             <OnyxIcon icon={Link2} size={13} />
-                            <span>{nextPaired ? 'Paired' : 'Superset'}</span>
+                            <span>{nextPaired ? tx('workoutUI.paired') : tx('workoutUI.superset')}</span>
                           </button>
                         ) : (
                           <div />
@@ -451,7 +447,11 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
             disabled={saving || !name.trim()}
             className="tap-press w-full min-h-[48px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold disabled:opacity-50"
           >
-            {saving ? 'Saving Routine…' : editingRoutine?.isPremade ? 'Save Custom Copy' : 'Save Routine'}
+            {saving
+              ? tx('workoutUI.savingRoutineBtn')
+              : editingRoutine?.isPremade
+                ? tx('workoutUI.saveCustomCopy')
+                : tx('workoutUI.saveRoutine')}
           </button>
         </form>
       </BottomSheet>
@@ -460,7 +460,7 @@ export const WorkoutRoutineEditorModal: React.FC<WorkoutRoutineEditorModalProps>
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
         onSelectExercise={handleAddExercise}
-        selectActionLabel="Add"
+        selectActionLabel={tx('workoutUI.addBtn')}
       />
     </>
   );

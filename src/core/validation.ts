@@ -3,6 +3,8 @@
  * Used by both frontend form hooks and backend sanitization.
  */
 
+import { getCurrentStoredLanguage, translate, type AppLanguage } from './i18n';
+
 export const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 export const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -39,31 +41,34 @@ export function isValidEntityId(id: string): boolean {
   return typeof id === 'string' && id.length > 0 && id.length <= 128 && ID_PATTERN.test(id);
 }
 
-export function validateHabitInput(data: {
-  name: string;
-  targetValue: number;
-  targetUnit: string;
-  description?: string;
-  reason?: string;
-  reminderTime?: string | null;
-}): string | null {
+export function validateHabitInput(
+  data: {
+    name: string;
+    targetValue: number;
+    targetUnit: string;
+    description?: string;
+    reason?: string;
+    reminderTime?: string | null;
+  },
+  lang: AppLanguage = getCurrentStoredLanguage()
+): string | null {
   const name = data.name.trim();
-  if (name.length < LIMITS.HABIT_NAME_MIN) return 'Please enter a habit name.';
-  if (name.length > LIMITS.HABIT_NAME_MAX) return `Habit name must be under ${LIMITS.HABIT_NAME_MAX} characters.`;
+  if (name.length < LIMITS.HABIT_NAME_MIN) return translate(lang, 'errx.enterHabitName');
+  if (name.length > LIMITS.HABIT_NAME_MAX) return translate(lang, 'errx.habitNameTooLong', { max: LIMITS.HABIT_NAME_MAX });
   if (!Number.isFinite(data.targetValue) || data.targetValue < LIMITS.TARGET_VALUE_MIN || data.targetValue > LIMITS.TARGET_VALUE_MAX) {
-    return `Target must be between ${LIMITS.TARGET_VALUE_MIN} and ${LIMITS.TARGET_VALUE_MAX}.`;
+    return translate(lang, 'errx.targetRange', { min: LIMITS.TARGET_VALUE_MIN, max: LIMITS.TARGET_VALUE_MAX });
   }
   if (data.targetUnit.trim().length > LIMITS.TARGET_UNIT_MAX) {
-    return `Unit must be under ${LIMITS.TARGET_UNIT_MAX} characters.`;
+    return translate(lang, 'errx.unitTooLong', { max: LIMITS.TARGET_UNIT_MAX });
   }
   if ((data.description ?? '').trim().length > LIMITS.HABIT_DESC_MAX) {
-    return `Description must be under ${LIMITS.HABIT_DESC_MAX} characters.`;
+    return translate(lang, 'errx.descTooLong', { max: LIMITS.HABIT_DESC_MAX });
   }
   if ((data.reason ?? '').trim().length > LIMITS.HABIT_REASON_MAX) {
-    return `Personal reason must be under ${LIMITS.HABIT_REASON_MAX} characters.`;
+    return translate(lang, 'errx.reasonTooLong', { max: LIMITS.HABIT_REASON_MAX });
   }
   if (data.reminderTime && !TIME_PATTERN.test(data.reminderTime)) {
-    return 'Please choose a valid reminder time (HH:MM).';
+    return translate(lang, 'errx.invalidTime');
   }
   return null;
 }

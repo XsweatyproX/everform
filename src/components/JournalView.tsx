@@ -3,13 +3,20 @@ import { BookOpen, Pencil, Plus, Search, Shield, Trash2, X } from 'lucide-react'
 import { JOURNAL_PROMPTS, type JournalEntry } from '../core';
 import { useApp } from '../context/AppContext';
 import { useFeatures } from '../context/FeaturesContext';
+import { useI18n } from '../context/I18nContext';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { trackEvent } from '../services/analytics';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ErrorCard } from './ErrorCard';
 import { JournalSkeleton } from './Skeleton';
 
-const MOOD_LABELS = ['Heavy', 'Low', 'Steady', 'Good', 'Bright'] as const;
+const MOOD_LABEL_KEYS = [
+  'journal.moodHeavy',
+  'journal.moodLow',
+  'journal.moodSteady',
+  'journal.moodGood',
+  'journal.moodBright',
+] as const;
 
 interface NewJournalDraft {
   draftActive: boolean;
@@ -29,6 +36,8 @@ const DEFAULT_JOURNAL_DRAFT: NewJournalDraft = {
 
 export const JournalView: React.FC = () => {
   const { user, todayKey } = useApp();
+  const { t, tx, formatDate, formatNumber } = useI18n();
+  const MOOD_LABELS = MOOD_LABEL_KEYS.map((k) => t(k));
   const {
     loadingFeatures,
     featuresError,
@@ -169,7 +178,7 @@ export const JournalView: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-editorial text-[24px] font-semibold leading-tight">Journal</h2>
+          <h2 className="font-editorial text-[24px] font-semibold leading-tight">{tx('c.jrnTitle')}</h2>
           <p className="text-[12px] text-[var(--ef-ink-secondary)] flex items-center gap-1 mt-0.5">
             <Shield className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
             Strictly private — never shared publicly.
@@ -191,13 +200,13 @@ export const JournalView: React.FC = () => {
 
       {journalEntries.length > 0 && (
         <div className="relative">
-          <Search className="w-4 h-4 text-[var(--ef-ink-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[var(--ef-ink-muted)] absolute start-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search entries or prompts…"
-            className="w-full min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] pl-10 pr-3 text-[13px]"
+            placeholder={tx('journalUI.searchPlaceholder')}
+            className="w-full min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] ps-10 pe-3 text-[13px]"
           />
         </div>
       )}
@@ -208,10 +217,10 @@ export const JournalView: React.FC = () => {
         <div className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-6 text-center space-y-2">
           <BookOpen className="w-6 h-6 text-[var(--ef-ink-muted)] mx-auto" />
           <p className="text-[14px] font-medium">
-            {journalEntries.length === 0 ? 'Your private journal is empty' : 'No matching entries'}
+            {journalEntries.length === 0 ? tx('journalUI.emptyTitle') : tx('journalUI.noMatches')}
           </p>
           <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-            Reflect on your day, mood, and energy. Drafts stay saved locally per account until submitted.
+            {tx('journalUI.emptyDesc')}
           </p>
         </div>
       ) : (
@@ -223,16 +232,16 @@ export const JournalView: React.FC = () => {
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-[12px] tabular-nums text-[var(--ef-coral)]">{entry.entryDate}</p>
+                  <p className="text-[12px] tabular-nums text-[var(--ef-coral)]">{formatDate(entry.entryDate)}</p>
                   <p className="text-[11px] text-[var(--ef-ink-muted)]">
-                    Mood: {MOOD_LABELS[entry.mood - 1]} ({entry.mood}/5) · Energy: {entry.energy}/5
+                    {tx('journalUI.moodLabel')}: {MOOD_LABELS[entry.mood - 1]} ({formatNumber(entry.mood)}/5) · {tx('journalUI.energyLabel')}: {formatNumber(entry.energy)}/5
                   </p>
                 </div>
                 <div className="flex gap-1.5">
                   <button
                     type="button"
                     onClick={() => openEdit(entry)}
-                    aria-label="Edit entry"
+                    aria-label={tx('journalUI.editEntryAria')}
                     className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-ink-secondary)]"
                   >
                     <Pencil className="w-3.5 h-3.5" />
@@ -240,7 +249,7 @@ export const JournalView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(entry)}
-                    aria-label="Delete entry"
+                    aria-label={tx('journalUI.deleteEntryAria')}
                     className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-ink-secondary)]"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -264,12 +273,12 @@ export const JournalView: React.FC = () => {
           >
             <div className="flex items-center justify-between">
               <h3 className="font-editorial text-[22px] font-semibold">
-                {editing ? 'Edit reflection' : 'Daily reflection'}
+                {editing ? tx('journalUI.editReflection') : tx('journalUI.dailyReflection')}
               </h3>
               <button
                 type="button"
                 onClick={closeEditor}
-                aria-label="Close journal editor"
+                aria-label={tx('journalUI.closeEditorAria')}
                 className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
@@ -282,7 +291,7 @@ export const JournalView: React.FC = () => {
 
             <div className="space-y-1.5">
               <span className="text-[11px] text-[var(--ef-ink-muted)] block">
-                Mood ({MOOD_LABELS[activeMood - 1]})
+                {tx('journalUI.moodLabel')} ({MOOD_LABELS[activeMood - 1]})
               </span>
               <div className="grid grid-cols-5 gap-1.5">
                 {([1, 2, 3, 4, 5] as const).map((v) => (
@@ -296,14 +305,14 @@ export const JournalView: React.FC = () => {
                         : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
                     }`}
                   >
-                    {v}
+                    {formatNumber(v)}
                   </button>
                 ))}
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <span className="text-[11px] text-[var(--ef-ink-muted)] block">Energy level</span>
+              <span className="text-[11px] text-[var(--ef-ink-muted)] block">{tx('journalUI.energyLevel')}</span>
               <div className="grid grid-cols-5 gap-1.5">
                 {([1, 2, 3, 4, 5] as const).map((v) => (
                   <button
@@ -323,7 +332,7 @@ export const JournalView: React.FC = () => {
             </div>
 
             <label className="block">
-              <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">Prompt</span>
+              <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">{tx('c.jrnPrompt')}</span>
               <select
                 value={activePrompt}
                 onChange={(e) => setActivePrompt(e.target.value)}
@@ -340,7 +349,7 @@ export const JournalView: React.FC = () => {
               required
               value={activeContent}
               onChange={(e) => setActiveContent(e.target.value)}
-              placeholder="Write honestly. Only you can read this…"
+              placeholder={tx('f.journalWritePlaceholder')}
               className="w-full rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3 text-[14px] leading-relaxed"
             />
 
@@ -357,9 +366,9 @@ export const JournalView: React.FC = () => {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Delete journal entry?"
-        description="This private entry will be permanently deleted."
-        confirmLabel="Delete"
+        title={tx('f.journalDeleteTitle')}
+        description={tx('c.jrnDeleteDesc')}
+        confirmLabel={tx('c.delete')}
         destructive
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => {

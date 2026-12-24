@@ -72,24 +72,32 @@ export function getWeekDates(dateKey: string, weekStartsOn: 0 | 1 = 1): string[]
   return Array.from({ length: 7 }, (_, i) => addDays(start, i));
 }
 
-export function getWeekdayLetter(dateKey: string): string {
-  const letters = ['s', 'm', 't', 'w', 't', 'f', 's'];
-  return letters[getWeekday(dateKey)];
+import {
+  getLangHtmlCode,
+  getLocalizedWeekdayLetter,
+  type AppLanguage,
+} from './i18n';
+
+export function getWeekdayLetter(dateKey: string, lang: AppLanguage = 'English'): string {
+  return getLocalizedWeekdayLetter(lang, getWeekday(dateKey));
 }
 
-export function getWeekdayName(dateKey: string): string {
-  return new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(parseDateKey(dateKey)).toLowerCase();
+export function getWeekdayName(dateKey: string, lang: AppLanguage = 'English'): string {
+  return new Intl.DateTimeFormat(getLangHtmlCode(lang), { weekday: 'long' })
+    .format(parseDateKey(dateKey))
+    .toLowerCase();
 }
 
-export function getMonthDayLabel(dateKey: string): string {
+export function getMonthDayLabel(dateKey: string, lang: AppLanguage = 'English'): string {
   const dt = parseDateKey(dateKey);
-  const month = new Intl.DateTimeFormat('en-US', { month: 'long' }).format(dt).toLowerCase();
-  return `${month} ${dt.getDate()}`;
+  return new Intl.DateTimeFormat(getLangHtmlCode(lang), { month: 'long', day: 'numeric' })
+    .format(dt)
+    .toLowerCase();
 }
 
-export function getShortDateLabel(dateKey: string): string {
+export function getShortDateLabel(dateKey: string, lang: AppLanguage = 'English'): string {
   const dt = parseDateKey(dateKey);
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(dt);
+  return new Intl.DateTimeFormat(getLangHtmlCode(lang), { month: 'short', day: 'numeric' }).format(dt);
 }
 
 export function getDateRange(startDateKey: string, endDateKey: string): string[] {

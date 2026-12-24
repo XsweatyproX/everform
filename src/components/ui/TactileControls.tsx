@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronRight, Copy, Loader2, Search, WifiOff, X } from 'lucide-react';
+import { useI18n } from '../../context/I18nContext';
 
 /** Smooth rolling numeric transition for counters, weights, timers, and steps. */
 export const RollingNumber: React.FC<{
@@ -37,7 +38,7 @@ export const BouncyToggle: React.FC<{
   >
     <span
       className={`hm-toggle-knob inline-block h-[24px] w-[24px] rounded-full bg-white shadow-sm ${
-        checked ? 'translate-x-[22px]' : 'translate-x-0'
+        checked ? 'translate-x-[22px] rtl:-translate-x-[22px]' : 'translate-x-0'
       }`}
     />
   </button>
@@ -49,8 +50,11 @@ export const CopyFeedbackButton: React.FC<{
   label?: string;
   copiedLabel?: string;
   className?: string;
-}> = ({ text, label = 'Copy', copiedLabel = 'Copied', className = '' }) => {
+}> = ({ text, label, copiedLabel, className = '' }) => {
+  const { tx } = useI18n();
   const [copied, setCopied] = useState(false);
+  const resolvedLabel = label ?? tx('ui.copy');
+  const resolvedCopiedLabel = copiedLabel ?? tx('ui.copied');
 
   const handleCopy = async () => {
     try {
@@ -81,7 +85,7 @@ export const CopyFeedbackButton: React.FC<{
       } ${className}`}
     >
       {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-      <span>{copied ? copiedLabel : label}</span>
+      <span>{copied ? resolvedCopiedLabel : resolvedLabel}</span>
     </button>
   );
 };
@@ -99,26 +103,33 @@ export const SpinnerCheckButton: React.FC<{
   state,
   onClick,
   idleLabel,
-  loadingLabel = 'Saving…',
-  doneLabel = 'Done',
+  loadingLabel,
+  doneLabel,
   className = '',
   disabled = false,
-}) => (
-  <button
-    type="button"
-    disabled={disabled || state === 'loading'}
-    onClick={onClick}
-    className={`tap-press inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-full text-sm font-semibold transition-all disabled:opacity-50 ${
-      state === 'done'
-        ? 'bg-[var(--ef-sage)] text-white'
-        : 'bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)]'
-    } ${className}`}
-  >
-    {state === 'loading' && <Loader2 className="w-4 h-4 animate-spin" />}
-    {state === 'done' && <Check className="w-4 h-4" />}
-    <span>{state === 'loading' ? loadingLabel : state === 'done' ? doneLabel : idleLabel}</span>
-  </button>
-);
+}) => {
+  const { t, tx } = useI18n();
+  const resolvedLoading = loadingLabel ?? tx('ui.saving');
+  const resolvedDone = doneLabel ?? t('action.done');
+  return (
+    <button
+      type="button"
+      disabled={disabled || state === 'loading'}
+      onClick={onClick}
+      className={`tap-press inline-flex items-center justify-center gap-2 min-h-[46px] px-5 rounded-full text-sm font-semibold transition-all disabled:opacity-50 ${
+        state === 'done'
+          ? 'bg-[var(--ef-sage)] text-white'
+          : 'bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)]'
+      } ${className}`}
+    >
+      {state === 'loading' && <Loader2 className="w-4 h-4 animate-spin" />}
+      {state === 'done' && <Check className="w-4 h-4" />}
+      <span>{state === 'loading' ? resolvedLoading : state === 'done' ? resolvedDone : idleLabel}</span>
+    </button>
+  );
+};
+
+
 
 /** Slide-to-Confirm thumb slider for deliberate actions (e.g., Woken Up from Sleep Lockdown). */
 export const SlideToConfirm: React.FC<{
@@ -127,6 +138,7 @@ export const SlideToConfirm: React.FC<{
   disabled?: boolean;
   darkSurface?: boolean;
 }> = ({ label, onConfirm, disabled = false, darkSurface = false }) => {
+  const { isRtl, tx } = useI18n();
   const trackRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
   const startXRef = useRef(0);
@@ -145,13 +157,13 @@ export const SlideToConfirm: React.FC<{
     if (disabled || confirmed) return;
     updateMaxTravel();
     draggingRef.current = true;
-    startXRef.current = e.clientX - offset;
+    startXRef.current = isRtl ? e.clientX + offset : e.clientX - offset;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current || disabled || confirmed) return;
-    const raw = e.clientX - startXRef.current;
+    const raw = isRtl ? startXRef.current - e.clientX : e.clientX - startXRef.current;
     const clamped = Math.max(0, Math.min(maxTravelRef.current, raw));
     setOffset(clamped);
   };
@@ -185,7 +197,7 @@ export const SlideToConfirm: React.FC<{
       }`}
     >
       <div
-        className="absolute inset-y-0 left-0 rounded-full transition-opacity"
+        className="absolute inset-y-0 start-0 rounded-full transition-opacity"
         style={{
           width: `${Math.min(100, progress * 100)}%`,
           background: darkSurface
@@ -199,7 +211,7 @@ export const SlideToConfirm: React.FC<{
         }`}
         style={{ opacity: Math.max(0.15, 1 - progress * 1.35) }}
       >
-        {confirmed ? 'Confirmed' : label}
+        {confirmed ? tx('ui.confirmed') : label}
       </div>
       <div
         role="slider"
@@ -218,12 +230,12 @@ export const SlideToConfirm: React.FC<{
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        style={{ transform: `translateX(${offset}px)` }}
+        style={{ transform: `translateX(${isRtl ? -offset : offset}px)` }}
         className={`relative z-10 h-[54px] w-[54px] rounded-full flex items-center justify-center cursor-grab active:cursor-grabbing shadow-lg transition-transform ${
           draggingRef.current ? 'duration-0' : 'duration-250 ease-out'
         } ${confirmed ? 'bg-[#7EC496] text-[#11120F]' : darkSurface ? 'bg-white text-[#11120F]' : 'bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)]'}`}
       >
-        {confirmed ? <Check className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
+        {confirmed ? <Check className="w-5 h-5" /> : <ChevronRight className="w-5 h-5 hm-rtl-flip" />}
       </div>
     </div>
   );
@@ -236,6 +248,7 @@ export const HoldToConfirmButton: React.FC<{
   durationMs?: number;
   className?: string;
 }> = ({ label, onConfirm, durationMs = 1100, className = '' }) => {
+  const { tx } = useI18n();
   const [holding, setHolding] = useState(false);
   const timerRef = useRef<number | null>(null);
 
@@ -270,19 +283,20 @@ export const HoldToConfirmButton: React.FC<{
     >
       <span
         aria-hidden="true"
-        className="absolute inset-y-0 left-0 bg-[#C93B32]/30"
+        className="absolute inset-y-0 start-0 bg-[#C93B32]/30"
         style={{
           width: holding ? '100%' : '0%',
           transition: holding ? `width ${durationMs}ms linear` : 'width 180ms ease-out',
         }}
       />
-      <span className="relative z-10">{holding ? 'Keep holding…' : label}</span>
+      <span className="relative z-10">{holding ? tx('ui.keepHolding') : label}</span>
     </button>
   );
 };
 
 /** Global Offline Banner shown gracefully whenever connectivity drops. */
 export const OfflineBanner: React.FC<{ isOnline: boolean }> = ({ isOnline }) => {
+  const { tx } = useI18n();
   if (isOnline) return null;
   return (
     <div
@@ -291,7 +305,7 @@ export const OfflineBanner: React.FC<{ isOnline: boolean }> = ({ isOnline }) => 
       className="fixed top-0 inset-x-0 z-50 flex items-center justify-center gap-2 bg-[#1A1B17]/95 text-[#F1EFE6] border-b border-white/10 px-4 py-1.5 text-[11px] font-medium backdrop-blur-md pt-safe"
     >
       <WifiOff className="w-3.5 h-3.5 text-[#D9B675] shrink-0" />
-      <span>Offline mode — changes save locally and sync automatically when online.</span>
+      <span>{tx('ui.offlineBanner')}</span>
     </div>
   );
 };
@@ -312,6 +326,7 @@ export const CommandMenu: React.FC<{
   onClose: () => void;
   items: CommandItem[];
 }> = ({ open, onClose, items }) => {
+  const { tx } = useI18n();
   const [query, setQuery] = useState('');
   const [recentIds, setRecentIds] = useState<string[]>(() => {
     try {
@@ -378,13 +393,13 @@ export const CommandMenu: React.FC<{
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to a screen, tool, or habit…"
+            placeholder={tx('ui.cmdPlaceholder')}
             className="flex-1 bg-transparent text-sm text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden"
           />
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close quick jump"
+            aria-label={tx('ui.cmdCloseAria')}
             className="tap-press w-8 h-8 rounded-full hover:bg-[var(--ef-elevated)] flex items-center justify-center"
           >
             <X className="w-4 h-4 text-[var(--ef-ink-secondary)]" />
@@ -394,14 +409,14 @@ export const CommandMenu: React.FC<{
           {filtered.recentItems.length > 0 && (
             <div>
               <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--ef-ink-muted)]">
-                Recent
+                {tx('ui.cmdRecent')}
               </div>
               {filtered.recentItems.map((item) => (
                 <button
                   key={`rec_${item.id}`}
                   type="button"
                   onClick={() => selectItem(item)}
-                  className="w-full text-left px-3 py-2.5 min-h-[44px] rounded-xl hover:bg-[var(--ef-elevated)] flex items-center justify-between gap-2"
+                  className="w-full text-start px-3 py-2.5 min-h-[44px] rounded-xl hover:bg-[var(--ef-elevated)] flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-[var(--ef-ink)] truncate">{item.title}</div>
@@ -417,7 +432,7 @@ export const CommandMenu: React.FC<{
           <div>
             {filtered.rest.length === 0 ? (
               <div className="px-3 py-8 text-center text-xs text-[var(--ef-ink-muted)]">
-                No matches for &ldquo;{query}&rdquo;.
+                {tx('ui.cmdNoMatches', { query })}
               </div>
             ) : (
               filtered.rest.map((item) => (
@@ -425,7 +440,7 @@ export const CommandMenu: React.FC<{
                   key={item.id}
                   type="button"
                   onClick={() => selectItem(item)}
-                  className="w-full text-left px-3 py-2.5 min-h-[44px] rounded-xl hover:bg-[var(--ef-elevated)] flex items-center justify-between gap-2"
+                  className="w-full text-start px-3 py-2.5 min-h-[44px] rounded-xl hover:bg-[var(--ef-elevated)] flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-[var(--ef-ink)] truncate">{item.title}</div>
@@ -440,8 +455,8 @@ export const CommandMenu: React.FC<{
           </div>
         </div>
         <div className="px-4 py-2 border-t border-[var(--ef-border)] text-[10px] text-[var(--ef-ink-muted)] flex items-center justify-between">
-          <span>Quick navigation</span>
-          <span className="font-mono">Esc to close · ⌘K</span>
+          <span>{tx('ui.cmdQuickNav')}</span>
+          <span className="font-mono" dir="ltr">{tx('ui.cmdEscHint')}</span>
         </div>
       </div>
     </div>

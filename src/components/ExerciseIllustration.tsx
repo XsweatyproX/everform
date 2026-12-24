@@ -1,5 +1,6 @@
 import React from 'react';
 import type { PoseIllustrationKey } from '../core';
+import { useI18n } from '../context/I18nContext';
 
 /**
  * Clean, offline-safe editorial line-art illustrations for Habimora guided exercises.
@@ -9,12 +10,13 @@ export const ExerciseIllustration: React.FC<{ pose: PoseIllustrationKey; classNa
   pose,
   className = 'w-full h-36',
 }) => {
+  const { tx } = useI18n();
   const stroke = 'var(--ef-ink)';
   const accent = 'var(--ef-coral)';
 
   return (
     <div className={`rounded-[20px] border border-[var(--ef-border)]/70 bg-[var(--ef-bg)] flex items-center justify-center overflow-hidden ${className}`}>
-      <svg viewBox="0 0 220 130" className="w-full h-full max-w-[220px]" fill="none" role="img" aria-label={`Movement guide: ${pose.replace(/_/g, ' ')}`}>
+      <svg viewBox="0 0 220 130" className="w-full h-full max-w-[220px]" fill="none" role="img" aria-label={tx('workout.movementGuideAria', { pose: pose.replace(/_/g, ' ') })}>
         {/* Subtle ground line */}
         <line x1="28" y1="108" x2="192" y2="108" stroke="var(--ef-border)" strokeWidth="1.2" strokeLinecap="round" />
 

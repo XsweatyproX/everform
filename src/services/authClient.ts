@@ -1,4 +1,11 @@
-import type { DataRepository, Habit, HabitEntry, UserProfile } from '../core';
+import {
+  getCurrentStoredLanguage,
+  tr,
+  type DataRepository,
+  type Habit,
+  type HabitEntry,
+  type UserProfile,
+} from '../core';
 import { apiUrl, safeParseJson } from './apiBase';
 import { auth } from './firebase';
 
@@ -56,7 +63,7 @@ export interface AuthSessionResponse {
     uid: string;
     username?: string | null;
     displayName: string;
-    authProvider: 'password' | 'google' | 'apple';
+    authProvider: 'password' | 'google';
   };
   token?: string;
   recoveryKey?: string;
@@ -105,7 +112,7 @@ export async function apiCheckUsername(
       return {
         available: false,
         networkError: true,
-        message: serverMsg || 'Could not reach server to check username. Tap retry.',
+        message: serverMsg || tr(getCurrentStoredLanguage(), 'authClient.checkUserReachFail'),
       };
     }
     return {
@@ -123,13 +130,13 @@ export async function apiCheckUsername(
       return {
         available: false,
         networkError: true,
-        message: 'Username check timed out. Tap retry.',
+        message: tr(getCurrentStoredLanguage(), 'authClient.checkUserTimeout'),
       };
     }
     return {
       available: false,
       networkError: true,
-      message: 'Could not reach server to check username. Tap retry.',
+      message: tr(getCurrentStoredLanguage(), 'authClient.checkUserReachFail'),
     };
   } finally {
     globalThis.clearTimeout(timeoutId);
@@ -148,7 +155,7 @@ export async function apiRegister(username: string, password: string): Promise<A
   });
   const data = await safeParseJson<AuthSessionResponse>(res);
   if (!res.ok || !data) {
-    throw new Error(data?.error || 'Could not reach server to create account. Please try again.');
+    throw new Error(data?.error || tr(getCurrentStoredLanguage(), 'authClient.createReachFail'));
   }
   if (data.token) {
     setLocalSessionToken(data.token);
@@ -165,7 +172,7 @@ export async function apiLogin(username: string, password: string): Promise<Auth
   });
   const data = await safeParseJson<AuthSessionResponse>(res);
   if (!res.ok || !data) {
-    throw new Error(data?.error || 'Invalid username or password.');
+    throw new Error(data?.error || tr(getCurrentStoredLanguage(), 'ctx.authInvalidCreds'));
   }
   if (data.token) {
     setLocalSessionToken(data.token);
@@ -209,7 +216,7 @@ export async function apiChangeUsername(newUsername: string, currentPassword: st
   });
   const data = await safeParseJson<{ ok?: boolean; username?: string; error?: string }>(res);
   if (!res.ok || !data) {
-    throw new Error(data?.error || 'Unable to change username.');
+    throw new Error(data?.error || tr(getCurrentStoredLanguage(), 'authClient.changeUsernameFail'));
   }
   return { username: data.username || newUsername.trim() };
 }
@@ -223,7 +230,7 @@ export async function apiChangePassword(currentPassword: string, newPassword: st
   });
   const data = await safeParseJson<{ ok?: boolean; error?: string }>(res);
   if (!res.ok || !data) {
-    throw new Error(data?.error || 'Unable to update password.');
+    throw new Error(data?.error || tr(getCurrentStoredLanguage(), 'authClient.changePasswordFail'));
   }
 }
 
@@ -244,7 +251,7 @@ export async function apiLinkUsername(
   });
   const data = await safeParseJson<{ ok?: boolean; username?: string; recoveryKey?: string; error?: string }>(res);
   if (!res.ok || !data) {
-    throw new Error(data?.error || 'Unable to link username and password.');
+    throw new Error(data?.error || tr(getCurrentStoredLanguage(), 'authClient.linkUsernameFail'));
   }
   return { username: data.username || username.trim(), recoveryKey: data.recoveryKey || '' };
 }
@@ -262,7 +269,7 @@ export async function apiResetPassword(
   });
   const data = await safeParseJson<AuthSessionResponse>(res);
   if (!res.ok || !data) {
-    throw new Error(data?.error || 'Invalid recovery credentials.');
+    throw new Error(data?.error || tr(getCurrentStoredLanguage(), 'ctx.authInvalidRecovery'));
   }
   if (data.token) {
     setLocalSessionToken(data.token);
@@ -294,7 +301,7 @@ export const serverDataRepository: DataRepository = {
       body: JSON.stringify(profile),
     });
     if (!res.ok) {
-      throw new Error('Failed to save profile to server.');
+      throw new Error(tr(getCurrentStoredLanguage(), 'authClient.saveProfileFail'));
     }
   },
 
@@ -322,7 +329,7 @@ export const serverDataRepository: DataRepository = {
       body: JSON.stringify(habit),
     });
     if (!res.ok) {
-      throw new Error('Failed to save habit to server.');
+      throw new Error(tr(getCurrentStoredLanguage(), 'authClient.saveHabitFail'));
     }
   },
 
@@ -333,7 +340,7 @@ export const serverDataRepository: DataRepository = {
       credentials: 'include',
     });
     if (!res.ok) {
-      throw new Error('Failed to delete habit from server.');
+      throw new Error(tr(getCurrentStoredLanguage(), 'authClient.deleteHabitFail'));
     }
   },
 
@@ -359,7 +366,7 @@ export const serverDataRepository: DataRepository = {
       body: JSON.stringify(entry),
     });
     if (!res.ok) {
-      throw new Error('Failed to save entry to server.');
+      throw new Error(tr(getCurrentStoredLanguage(), 'authClient.saveEntryFail'));
     }
   },
 
@@ -370,7 +377,7 @@ export const serverDataRepository: DataRepository = {
       credentials: 'include',
     });
     if (!res.ok) {
-      throw new Error('Failed to delete entry from server.');
+      throw new Error(tr(getCurrentStoredLanguage(), 'authClient.deleteEntryFail'));
     }
   },
 
@@ -385,18 +392,22 @@ export const serverDataRepository: DataRepository = {
       body: JSON.stringify({ updates }),
     });
     if (!res.ok) {
-      throw new Error('Failed to reorder habits on server.');
+      throw new Error(tr(getCurrentStoredLanguage(), 'authClient.reorderFail'));
     }
   },
 
-  async deleteAllUserData(_userId: string): Promise<void> {
+  async deleteAllUserData(
+    _userId: string,
+    options?: { phase?: 'complete' | 'firebase_failed'; error?: string }
+  ): Promise<void> {
     const res = await fetch(apiUrl('/api/data/account'), {
       method: 'DELETE',
       headers: await getAuthHeaders(),
       credentials: 'include',
+      body: options ? JSON.stringify(options) : undefined,
     });
     if (!res.ok) {
-      throw new Error('Failed to delete account from server.');
+      throw new Error(tr(getCurrentStoredLanguage(), 'authClient.deleteAccountFail'));
     }
   },
 };

@@ -3,15 +3,19 @@ import { ChevronRight, Plus, Search, Star, Trash2 } from 'lucide-react';
 import {
   ALL_MUSCLE_GROUPS,
   EQUIPMENT_LABELS,
-  MUSCLE_GROUP_LABELS,
   TRACKING_TYPE_LABELS,
+  getLocalizedEquipmentLabel,
+  getLocalizedMuscleGroupLabel,
+  getLocalizedTrackingTypeLabel,
+  getLocalizedWorkoutMeta,
   type EquipmentType,
-  type WorkoutExerciseCategory,
   type ExerciseDefinition,
   type ExerciseDifficulty,
   type MuscleGroup,
   type TrackingType,
+  type WorkoutExerciseCategory,
 } from '../../core';
+import { useI18n } from '../../context/I18nContext';
 import { useWorkouts } from '../../context/WorkoutContext';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { BottomSheet } from '../ui/BottomSheet';
@@ -29,8 +33,9 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
   open,
   onClose,
   onSelectExercise,
-  selectActionLabel = 'Select',
+  selectActionLabel,
 }) => {
+  const { language, tx, formatNumber } = useI18n();
   const {
     allExercises,
     favoriteExerciseIds,
@@ -59,6 +64,8 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
   const [newNotes, setNewNotes] = useState('');
   const [savingCustom, setSavingCustom] = useState(false);
 
+  const resolvedSelectLabel = selectActionLabel ?? tx('workoutUI.selectBtn');
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return allExercises.filter((ex) => {
@@ -75,7 +82,7 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
       if (equipmentFilter !== 'all' && ex.equipment !== equipmentFilter) return false;
       if (categoryFilter !== 'all' && ex.category !== categoryFilter) return false;
       if (q) {
-        const hay = `${ex.name} ${EQUIPMENT_LABELS[ex.equipment]} ${ex.primaryMuscles.map((m) => MUSCLE_GROUP_LABELS[m]).join(' ')}`.toLowerCase();
+        const hay = `${ex.name} ${EQUIPMENT_LABELS[ex.equipment]} ${getLocalizedEquipmentLabel(language, ex.equipment)} ${ex.primaryMuscles.map((m) => getLocalizedMuscleGroupLabel(language, m)).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -85,6 +92,7 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
     categoryFilter,
     equipmentFilter,
     favoriteExerciseIds,
+    language,
     muscleFilter,
     query,
     recentExerciseIds,
@@ -126,26 +134,26 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
       <BottomSheet
         open={open}
         onClose={onClose}
-        title={onSelectExercise ? 'Choose Exercise' : 'Exercise Library'}
-        subtitle={`${allExercises.length} exercises · Search, filter, or create your own`}
+        title={onSelectExercise ? tx('workoutUI.chooseExercise') : tx('workoutUI.exLibTitle')}
+        subtitle={tx('workoutUI.exLibSubCreate', { count: formatNumber(allExercises.length) })}
         maxWidthClass="max-w-xl"
       >
         {creating ? (
           <form onSubmit={handleCreateCustom} className="space-y-4 pb-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-[15px] font-semibold">New Custom Exercise</h3>
+              <h3 className="text-[15px] font-semibold">{tx('workoutUI.newCustomEx')}</h3>
               <button
                 type="button"
                 onClick={() => setCreating(false)}
                 className="text-[12px] text-[var(--ef-ink-secondary)] underline"
               >
-                Back to list
+                {tx('workoutUI.backToList')}
               </button>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="cex-name" className="text-[12px] text-[var(--ef-ink-secondary)]">
-                Exercise Name
+                {tx('workoutUI.exName')}
               </label>
               <input
                 id="cex-name"
@@ -154,7 +162,7 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
                 maxLength={80}
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g., Bulgarian Split Squat"
+                placeholder={tx('workoutUI.exNamePlaceholder')}
                 className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-[14px]"
               />
             </div>
@@ -162,7 +170,7 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label htmlFor="cex-muscle" className="text-[12px] text-[var(--ef-ink-secondary)]">
-                  Primary Muscle
+                  {tx('workoutUI.primaryMuscleSingle')}
                 </label>
                 <select
                   id="cex-muscle"
@@ -172,14 +180,14 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
                 >
                   {ALL_MUSCLE_GROUPS.map((m) => (
                     <option key={m} value={m}>
-                      {MUSCLE_GROUP_LABELS[m]}
+                      {getLocalizedMuscleGroupLabel(language, m)}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="cex-eq" className="text-[12px] text-[var(--ef-ink-secondary)]">
-                  Equipment
+                  {tx('workoutUI.equipment')}
                 </label>
                 <select
                   id="cex-eq"
@@ -187,9 +195,9 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
                   onChange={(e) => setNewEquipment(e.target.value as EquipmentType)}
                   className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3 text-[13px]"
                 >
-                  {Object.entries(EQUIPMENT_LABELS).map(([k, lbl]) => (
+                  {Object.keys(EQUIPMENT_LABELS).map((k) => (
                     <option key={k} value={k}>
-                      {lbl}
+                      {getLocalizedEquipmentLabel(language, k)}
                     </option>
                   ))}
                 </select>
@@ -199,7 +207,7 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
             <div className="grid grid-cols-3 gap-2.5">
               <div className="space-y-1.5">
                 <label htmlFor="cex-trk" className="text-[12px] text-[var(--ef-ink-secondary)]">
-                  Tracking
+                  {tx('workoutUI.trackingType')}
                 </label>
                 <select
                   id="cex-trk"
@@ -207,16 +215,16 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
                   onChange={(e) => setNewTracking(e.target.value as TrackingType)}
                   className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-2.5 text-[12px]"
                 >
-                  {Object.entries(TRACKING_TYPE_LABELS).map(([k, lbl]) => (
+                  {Object.keys(TRACKING_TYPE_LABELS).map((k) => (
                     <option key={k} value={k}>
-                      {lbl}
+                      {getLocalizedTrackingTypeLabel(language, k)}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="cex-cat" className="text-[12px] text-[var(--ef-ink-secondary)]">
-                  Category
+                  {tx('workoutUI.category')}
                 </label>
                 <select
                   id="cex-cat"
@@ -224,15 +232,15 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
                   onChange={(e) => setNewCategory(e.target.value as WorkoutExerciseCategory)}
                   className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-2.5 text-[12px]"
                 >
-                  <option value="strength">Strength</option>
-                  <option value="bodyweight">Bodyweight</option>
-                  <option value="cardio">Cardio</option>
-                  <option value="mobility">Mobility</option>
+                  <option value="strength">{getLocalizedWorkoutMeta(language, 'strength')}</option>
+                  <option value="bodyweight">{getLocalizedWorkoutMeta(language, 'bodyweight')}</option>
+                  <option value="cardio">{getLocalizedWorkoutMeta(language, 'cardio')}</option>
+                  <option value="mobility">{getLocalizedWorkoutMeta(language, 'mobility')}</option>
                 </select>
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="cex-diff" className="text-[12px] text-[var(--ef-ink-secondary)]">
-                  Difficulty
+                  {tx('workoutUI.difficulty')}
                 </label>
                 <select
                   id="cex-diff"
@@ -240,16 +248,16 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
                   onChange={(e) => setNewDifficulty(e.target.value as ExerciseDifficulty)}
                   className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-2.5 text-[12px]"
                 >
-                  <option value="beginner">Beginner</option>
-                  <option value="intermediate">Intermediate</option>
-                  <option value="advanced">Advanced</option>
+                  <option value="beginner">{getLocalizedWorkoutMeta(language, 'beginner')}</option>
+                  <option value="intermediate">{getLocalizedWorkoutMeta(language, 'intermediate')}</option>
+                  <option value="advanced">{getLocalizedWorkoutMeta(language, 'advanced')}</option>
                 </select>
               </div>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="cex-notes" className="text-[12px] text-[var(--ef-ink-secondary)]">
-                Optional Setup Note / Cue
+                {tx('workoutUI.optionalCueLabel')}
               </label>
               <textarea
                 id="cex-notes"
@@ -257,7 +265,7 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
                 maxLength={250}
                 value={newNotes}
                 onChange={(e) => setNewNotes(e.target.value)}
-                placeholder="Keep torso tall and front foot flat..."
+                placeholder={tx('workoutUI.optionalCuePlaceholder')}
                 className="w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3 text-[13px]"
               />
             </div>
@@ -267,7 +275,7 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
               disabled={savingCustom || newName.trim().length < 2}
               className="tap-press w-full min-h-[48px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold disabled:opacity-50"
             >
-              {savingCustom ? 'Saving…' : 'Create Private Exercise'}
+              {savingCustom ? tx('workoutUI.savingBtn') : tx('workoutUI.createPrivateEx')}
             </button>
           </form>
         ) : (
@@ -275,13 +283,13 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
             {/* Search + Create */}
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-[var(--ef-ink-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <Search className="w-4 h-4 text-[var(--ef-ink-muted)] absolute start-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
                 <input
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search exercise, muscle, equipment…"
-                  className="w-full min-h-[42px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] pl-10 pr-4 text-[13px]"
+                  placeholder={tx('workoutUI.searchExLibPlaceholder')}
+                  className="w-full min-h-[42px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] ps-10 pe-4 text-[13px]"
                 />
               </div>
               <button
@@ -290,7 +298,7 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
                 className="tap-press min-h-[42px] px-3.5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0"
               >
                 <OnyxIcon icon={Plus} size={15} />
-                <span>Custom</span>
+                <span>{tx('workoutUI.customBadge')}</span>
               </button>
             </div>
 
@@ -298,23 +306,23 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {(
                 [
-                  { id: 'all', label: 'All' },
-                  { id: 'favorites', label: `Favorites (${favoriteExerciseIds.length})` },
-                  { id: 'recent', label: 'Recent' },
-                  { id: 'custom', label: 'Custom' },
+                  { id: 'all', label: tx('workoutUI.allScope') },
+                  { id: 'favorites', label: tx('workoutUI.favoritesScope', { count: formatNumber(favoriteExerciseIds.length) }) },
+                  { id: 'recent', label: tx('workoutUI.recentScope') },
+                  { id: 'custom', label: tx('workoutUI.customBadge') },
                 ] as const
-              ).map((t) => (
+              ).map((tab) => (
                 <button
-                  key={t.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setScopeTab(t.id)}
+                  onClick={() => setScopeTab(tab.id)}
                   className={`tap-press min-h-[34px] px-3 rounded-full text-[12px] font-medium whitespace-nowrap ${
-                    scopeTab === t.id
+                    scopeTab === tab.id
                       ? 'bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)]'
                       : 'border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[var(--ef-ink-secondary)]'
                   }`}
                 >
-                  {t.label}
+                  {tab.label}
                 </button>
               ))}
             </div>
@@ -322,51 +330,51 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
             {/* Filters */}
             <div className="grid grid-cols-3 gap-2">
               <select
-                aria-label="Filter by muscle group"
+                aria-label={tx('workoutUI.filterMuscleAria')}
                 value={muscleFilter}
                 onChange={(e) => setMuscleFilter(e.target.value as MuscleGroup | 'all')}
                 className="min-h-[36px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-2.5 text-[12px]"
               >
-                <option value="all">All Muscles</option>
+                <option value="all">{tx('workoutUI.allMuscles')}</option>
                 {ALL_MUSCLE_GROUPS.map((m) => (
                   <option key={m} value={m}>
-                    {MUSCLE_GROUP_LABELS[m]}
+                    {getLocalizedMuscleGroupLabel(language, m)}
                   </option>
                 ))}
               </select>
               <select
-                aria-label="Filter by equipment"
+                aria-label={tx('workoutUI.filterEquipmentAria')}
                 value={equipmentFilter}
                 onChange={(e) => setEquipmentFilter(e.target.value as EquipmentType | 'all')}
                 className="min-h-[36px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-2.5 text-[12px]"
               >
-                <option value="all">All Equipment</option>
-                {Object.entries(EQUIPMENT_LABELS).map(([k, lbl]) => (
+                <option value="all">{tx('workoutUI.allEquipment')}</option>
+                {Object.keys(EQUIPMENT_LABELS).map((k) => (
                   <option key={k} value={k}>
-                    {lbl}
+                    {getLocalizedEquipmentLabel(language, k)}
                   </option>
                 ))}
               </select>
               <select
-                aria-label="Filter by category"
+                aria-label={tx('workoutUI.filterCategoryAria')}
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value as WorkoutExerciseCategory | 'all')}
                 className="min-h-[36px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-2.5 text-[12px]"
               >
-                <option value="all">All Types</option>
-                <option value="strength">Strength</option>
-                <option value="bodyweight">Bodyweight</option>
-                <option value="cardio">Cardio</option>
-                <option value="mobility">Mobility</option>
+                <option value="all">{tx('workoutUI.allTypes')}</option>
+                <option value="strength">{getLocalizedWorkoutMeta(language, 'strength')}</option>
+                <option value="bodyweight">{getLocalizedWorkoutMeta(language, 'bodyweight')}</option>
+                <option value="cardio">{getLocalizedWorkoutMeta(language, 'cardio')}</option>
+                <option value="mobility">{getLocalizedWorkoutMeta(language, 'mobility')}</option>
               </select>
             </div>
 
             {/* List */}
             {filtered.length === 0 ? (
               <div className="rounded-[20px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-6 text-center space-y-2">
-                <p className="text-[14px] font-medium">No exercises match those filters</p>
+                <p className="text-[14px] font-medium">{tx('workoutUI.noExMatchTitle')}</p>
                 <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-                  Try clearing filters or create a private custom exercise.
+                  {tx('workoutUI.noExMatchSub')}
                 </p>
               </div>
             ) : (
@@ -381,26 +389,26 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
                       <button
                         type="button"
                         onClick={() => setInspecting(ex)}
-                        className="flex-1 min-w-0 text-left space-y-0.5 py-1"
+                        className="flex-1 min-w-0 text-start space-y-0.5 py-1"
                       >
                         <div className="flex items-center gap-1.5">
                           <span className="text-[14px] font-medium truncate">{ex.name}</span>
                           {ex.isCustom && (
                             <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[var(--ef-elevated)] border border-[var(--ef-border)] text-[var(--ef-ink-secondary)]">
-                              Custom
+                              {tx('workoutUI.customBadge')}
                             </span>
                           )}
                         </div>
                         <p className="text-[12px] text-[var(--ef-ink-secondary)] truncate">
-                          {ex.primaryMuscles.map((m) => MUSCLE_GROUP_LABELS[m]).join(', ')} ·{' '}
-                          {EQUIPMENT_LABELS[ex.equipment]}
+                          {ex.primaryMuscles.map((m) => getLocalizedMuscleGroupLabel(language, m)).join(', ')} ·{' '}
+                          {getLocalizedEquipmentLabel(language, ex.equipment)}
                         </p>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => toggleFavoriteExercise(ex.id)}
-                        aria-label={isFav ? `Unfavorite ${ex.name}` : `Favorite ${ex.name}`}
+                        aria-label={isFav ? tx('workoutUI.unfavNamedAria', { name: ex.name }) : tx('workoutUI.favNamedAria', { name: ex.name })}
                         className={`tap-press min-w-[34px] min-h-[34px] rounded-full flex items-center justify-center ${
                           isFav ? 'text-[var(--hm-gold)]' : 'text-[var(--ef-ink-muted)] hover:text-[var(--ef-ink)]'
                         }`}
@@ -412,7 +420,7 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(ex)}
-                          aria-label={`Delete custom exercise ${ex.name}`}
+                          aria-label={tx('workoutUI.delCustomNamedAria', { name: ex.name })}
                           className="tap-press min-w-[34px] min-h-[34px] rounded-full flex items-center justify-center text-[var(--ef-ink-muted)] hover:text-[var(--hm-red)]"
                         >
                           <OnyxIcon icon={Trash2} size={15} />
@@ -428,16 +436,16 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
                           }}
                           className="tap-press min-h-[36px] px-3 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold shrink-0"
                         >
-                          {selectActionLabel}
+                          {resolvedSelectLabel}
                         </button>
                       ) : (
                         <button
                           type="button"
                           onClick={() => setInspecting(ex)}
-                          aria-label={`View ${ex.name}`}
+                          aria-label={tx('workoutUI.viewNamedAria', { name: ex.name })}
                           className="tap-press min-w-[32px] min-h-[32px] rounded-full flex items-center justify-center text-[var(--ef-ink-muted)]"
                         >
-                          <OnyxIcon icon={ChevronRight} size={16} />
+                          <OnyxIcon icon={ChevronRight} size={16} className="hm-rtl-flip" />
                         </button>
                       )}
                     </li>
@@ -460,14 +468,14 @@ export const ExerciseLibrarySheet: React.FC<ExerciseLibrarySheetProps> = ({
               }
             : undefined
         }
-        selectLabel={selectActionLabel}
+        selectLabel={resolvedSelectLabel}
       />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Delete custom exercise?"
-        description={`"${deleteTarget?.name ?? ''}" will be removed from your library. Past logged workouts preserve snapshots safely.`}
-        confirmLabel="Delete"
+        title={tx('workoutUI.delExTitle')}
+        description={tx('workoutUI.delExSnapshotBody', { name: deleteTarget?.name ?? '' })}
+        confirmLabel={tx('workoutUI.deleteLabel')}
         destructive
         onCancel={() => setDeleteTarget(null)}
         onConfirm={async () => {

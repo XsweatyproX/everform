@@ -343,15 +343,22 @@ export function convertWeightToKg(value: number, unit: WeightUnit): number {
   return unit === 'lbs' ? lbsToKg(value) : Math.round(value * 100) / 100;
 }
 
-export function formatWeight(kg: number | null | undefined, unit: WeightUnit): string {
+export function formatWeight(
+  kg: number | null | undefined,
+  unit: WeightUnit,
+  lang: 'English' | 'Español' | 'Français' | 'Deutsch' | 'Hausa' | 'العربية' = 'English'
+): string {
   if (kg === null || kg === undefined || !Number.isFinite(kg)) return '—';
   const val = convertWeightFromKg(kg, unit);
-  return `${val % 1 === 0 ? val.toFixed(0) : val.toFixed(1)} ${unit}`;
+  const rounded = val % 1 === 0 ? Math.round(val) : Math.round(val * 10) / 10;
+  const code = lang === 'Español' ? 'es' : lang === 'Français' ? 'fr' : lang === 'Deutsch' ? 'de' : lang === 'Hausa' ? 'ha' : lang === 'العربية' ? 'ar' : 'en-US';
+  return `${new Intl.NumberFormat(code, { maximumFractionDigits: val % 1 === 0 ? 0 : 1 }).format(rounded)} ${unit}`;
 }
 
-export function formatVolume(volumeKg: number, unit: WeightUnit): string {
+export function formatVolume(volumeKg: number, unit: WeightUnit, lang: 'English' | 'Español' | 'Français' | 'Deutsch' | 'Hausa' | 'العربية' = 'English'): string {
   const val = unit === 'lbs' ? Math.round(volumeKg * KG_TO_LBS) : Math.round(volumeKg);
-  return `${val.toLocaleString()} ${unit}`;
+  const code = lang === 'Español' ? 'es' : lang === 'Français' ? 'fr' : lang === 'Deutsch' ? 'de' : lang === 'Hausa' ? 'ha' : lang === 'العربية' ? 'ar' : 'en-US';
+  return `${new Intl.NumberFormat(code).format(val)} ${unit}`;
 }
 
 export function formatDurationCompact(totalSec: number): string {

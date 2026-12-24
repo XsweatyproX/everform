@@ -10,7 +10,9 @@ import {
   createDefaultWellnessProfile,
   DEFAULT_NOTIFICATION_CATEGORIES,
   estimateDistanceMeters,
+  formatLocaleNumber,
   generateSafeId,
+  getCurrentStoredLanguage,
   getLocalDateKey,
   getLocalTimeHHMM,
   getPersonalizedWellnessGuidance,
@@ -21,6 +23,8 @@ import {
   normalizeAppError,
   sanitizeText,
   timeToMinutes,
+  tr,
+  translate,
   type EverydayEssential,
   type HabimoraWidgetSnapshot,
   type GuidedActivity,
@@ -56,6 +60,7 @@ import {
 import { useApp } from './AppContext';
 import { useFeatures } from './FeaturesContext';
 import { useHealth } from './HealthContext';
+import { useI18n } from './I18nContext';
 
 const wKey = (uid: string, name: string) => `habimora_${uid}_${name}`;
 
@@ -153,7 +158,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   sleepLogsRef.current = sleepLogs;
   completedActivitiesRef.current = completedActivityIdsToday;
 
-  const activityCapabilities = useMemo(() => detectActivityCapabilities(), []);
+  const { language } = useI18n();
+  const activityCapabilities = useMemo(() => detectActivityCapabilities(language), [language]);
 
   // Keep daily guided activities bucket synchronized on user/day rollover without triggering remote fetches
   useEffect(() => {
@@ -363,6 +369,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       };
 
+      const lang = getCurrentStoredLanguage();
+
       // Scheduled habit reminders
       if (cats.habits) {
         for (const h of habits) {
@@ -376,8 +384,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             await sendOnce(
               `ef_hab_${h.id}_${dateKey}_${h.reminderTime}`,
               'Habits',
-              `Habimora · ${h.name}`,
-              `Scheduled habit reminder for ${h.reminderTime}.`
+              tr(lang, 'ctx.notifHabitTitle', { name: h.name }),
+              tr(lang, 'ctx.notifHabitBody', { time: h.reminderTime })
             );
           }
         }
@@ -395,8 +403,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             await sendOnce(
               `ef_water_${dateKey}_${bucket}`,
               'Hydration',
-              'Habimora · Hydration check',
-              'Take a moment for a glass of water.'
+              tr(lang, 'ctx.notifWaterTitle'),
+              tr(lang, 'ctx.notifWaterBody')
             );
           }
         }
@@ -408,8 +416,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await sendOnce(
           `ef_move_${dateKey}_${moveTime}`,
           'Exercise',
-          'Habimora · Movement break',
-          'Take 3–5 minutes to stretch, walk, or reset your posture.'
+          tr(lang, 'ctx.notifMoveTitle'),
+          tr(lang, 'ctx.notifMoveBody')
         );
       }
 
@@ -418,8 +426,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await sendOnce(
           `ef_hygiene_${dateKey}`,
           'Hygiene',
-          'Habimora · Evening hygiene',
-          'A quick evening reset: dental care, wash, and fresh prep for tomorrow.'
+          tr(lang, 'ctx.notifHygieneTitle'),
+          tr(lang, 'ctx.notifHygieneBody')
         );
       }
 
@@ -429,8 +437,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await sendOnce(
           `ef_sleep_${dateKey}_${bedTime}`,
           'Sleep',
-          'Habimora · Bedtime routine',
-          'Time to dim screens and begin your evening wind-down.'
+          tr(lang, 'ctx.notifSleepTitle'),
+          tr(lang, 'ctx.notifSleepBody')
         );
       }
 
@@ -439,8 +447,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await sendOnce(
           `ef_review_${dateKey}_${reminderSettings.dailyReviewTime}`,
           'Routines',
-          'Habimora · Daily check-in',
-          'Take a quiet moment to review today’s habits and set tomorrow’s focus.'
+          tr(lang, 'ctx.notifReviewTitle'),
+          tr(lang, 'ctx.notifReviewBody')
         );
       }
 
@@ -449,8 +457,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await sendOnce(
           `ef_weekly_review_${dateKey}`,
           'Routines',
-          'Habimora · Weekly reflection',
-          'Review your 7-day consistency trends and adjust next week’s plan.'
+          tr(lang, 'ctx.notifWeeklyTitle'),
+          tr(lang, 'ctx.notifWeeklyBody')
         );
       }
 
@@ -485,8 +493,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const guidance = useMemo(
-    () => getPersonalizedWellnessGuidance(wellnessProfile, weeklySteps.averageSteps),
-    [weeklySteps.averageSteps, wellnessProfile]
+    () => getPersonalizedWellnessGuidance(wellnessProfile, weeklySteps.averageSteps, language),
+    [language, weeklySteps.averageSteps, wellnessProfile]
   );
 
   const todayWater = useMemo(
@@ -570,7 +578,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setWellnessProfile(next);
         writeJson(wKey(user.uid, 'wellness_profile'), next);
         queueOp(user.uid, { opId: generateSafeId('wop'), type: 'save_profile', profile: next });
-        showToast('Wellness profile saved.');
+        showToast(tr(getCurrentStoredLanguage(), 'ctx.wellnessSaved'));
       });
     },
     [queueOp, runGuarded, showToast, user]
@@ -603,7 +611,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setWaterLogs(nextLogs);
         writeJson(wKey(user.uid, 'water_logs'), nextLogs);
         queueOp(user.uid, { opId: generateSafeId('wop'), type: 'save_water', log });
-        showToast(`Logged +${safeMl} ml water.`);
+        const lang = getCurrentStoredLanguage();
+        showToast(translate(lang, 'toastx.waterLogged', { ml: formatLocaleNumber(lang, safeMl) }));
       });
     },
     [queueOp, runGuarded, showToast, todayKey, user]
@@ -631,7 +640,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setWaterLogs(nextLogs);
         writeJson(wKey(user.uid, 'water_logs'), nextLogs);
         queueOp(user.uid, { opId: generateSafeId('wop'), type: 'save_water', log });
-        showToast(`Removed ${removed.amountMl} ml.`);
+        const lang = getCurrentStoredLanguage();
+        showToast(translate(lang, 'toastx.waterRemoved', { ml: formatLocaleNumber(lang, removed.amountMl) }));
       });
     },
     [queueOp, runGuarded, showToast, todayKey, user]
@@ -678,10 +688,11 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!user) return;
       await runGuarded(`steps_${dateKey}`, async () => {
         const res = upsertStepRecord(user.uid, dateKey, steps, 'manual', `manual_${dateKey}`);
+        const lang = getCurrentStoredLanguage();
         if (res.source !== 'manual') {
-          showToast(`Kept verified ${res.source === 'healthkit' ? 'HealthKit' : 'Health Connect'} total to avoid double-counting.`);
+          showToast(tr(lang, 'ctx.wellnessKeptNative'));
         } else {
-          showToast(`Saved ${res.steps.toLocaleString()} steps (manual entry).`);
+          showToast(tr(lang, 'ctx.wellnessStepsManual', { steps: formatLocaleNumber(lang, res.steps) }));
         }
       });
     },
@@ -696,7 +707,13 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const nextTotal = Math.min(150000, current + Math.round(delta));
       const res = upsertStepRecord(user.uid, dateKey, nextTotal, source, `${source}_${dateKey}`);
       if (!options?.silent) {
-        showToast(`+${Math.round(delta).toLocaleString()} steps · ${res.steps.toLocaleString()} total today`);
+        const lang = getCurrentStoredLanguage();
+        showToast(
+          tr(lang, 'ctx.wellnessStepsAdded', {
+            delta: formatLocaleNumber(lang, Math.round(delta)),
+            total: formatLocaleNumber(lang, res.steps),
+          })
+        );
       }
     },
     [showToast, todayKey, upsertStepRecord, user]
@@ -711,7 +728,8 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
       upsertStepRecord(user.uid, todayKey, result.steps, result.source, result.dedupeKey);
-      showToast(`Synced ${result.steps.toLocaleString()} steps.`);
+      const lang = getCurrentStoredLanguage();
+      showToast(tr(lang, 'ctx.wellnessStepsSynced', { steps: formatLocaleNumber(lang, result.steps) }));
     });
   }, [runGuarded, showToast, todayKey, upsertStepRecord, user]);
 
@@ -747,7 +765,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSleepLogs(nextLogs);
         writeJson(wKey(user.uid, 'sleep_logs'), nextLogs);
         queueOp(user.uid, { opId: generateSafeId('wop'), type: 'save_sleep', log });
-        showToast('Sleep routine saved.');
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.sleepSaved'));
       });
     },
     [queueOp, runGuarded, showToast, todayKey, user]
@@ -760,7 +778,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         (h) => h.status !== 'archived' && h.name.trim().toLowerCase() === normalized
       );
       if (already) {
-        showToast(`"${essential.name}" is already in your daily plan.`);
+        showToast(tr(getCurrentStoredLanguage(), 'ctx.wellnessEssentialExists', { name: essential.name }));
         return 'exists';
       }
       await createHabit({
@@ -810,7 +828,7 @@ export const WellnessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           await toggleHabitCompletion(matching.id, todayKey);
         }
       }
-      showToast(`Completed "${activity.title}". Nice work.`);
+      showToast(tr(getCurrentStoredLanguage(), 'ctx.wellnessActivityDone', { title: activity.title }));
     },
     [entries, habits, showToast, todayKey, toggleHabitCompletion, user]
   );

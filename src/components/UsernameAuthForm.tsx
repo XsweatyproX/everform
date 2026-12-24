@@ -18,6 +18,7 @@ import {
   validateUsername,
 } from '../core';
 import { useApp } from '../context/AppContext';
+import { useI18n } from '../context/I18nContext';
 import { apiCheckUsername } from '../services/authClient';
 import { writePreAuthLegalAck } from '../services/consent';
 import { ErrorCard } from './ErrorCard';
@@ -42,6 +43,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
     authError,
     clearAuthError,
   } = useApp();
+  const { t, tx } = useI18n();
 
   const [mode, setMode] = useState<AuthMode>('register');
 
@@ -100,7 +102,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
     if (!localVal.valid) {
       setUsernameFeedback({
         status: 'invalid',
-        message: localVal.message ? `Username is invalid — ${localVal.message}` : 'Username is invalid',
+        message: localVal.message ? `${t('auth.usernameInvalid')} — ${localVal.message}` : t('auth.usernameInvalid'),
       });
       setCheckingUsername(false);
       retryImmediateRef.current = false;
@@ -112,7 +114,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
     const isRetry = retryImmediateRef.current;
     retryImmediateRef.current = false;
     setCheckingUsername(true);
-    setUsernameFeedback({ status: 'idle', message: 'Checking availability...' });
+    setUsernameFeedback({ status: 'idle', message: t('auth.checkingUsername') });
 
     debounceTimerRef.current = window.setTimeout(async () => {
       try {
@@ -316,7 +318,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
         </div>
 
         <p className="text-[13px] text-[var(--ef-ink-secondary)] leading-relaxed">
-          Here is your unique <strong>Account Recovery Key</strong>. Save it in a safe place. If you ever forget your password, this key is the only way to recover your account without an email.
+          Here is your unique <strong>{tx('f.authRecoveryKeyLabel')}</strong>. Save it in a safe place. If you ever forget your password, this key is the only way to recover your account without an email.
         </p>
 
         <div className="p-3.5 rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] flex items-center justify-between gap-3">
@@ -338,7 +340,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
           onClick={() => onSuccess?.()}
           className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center"
         >
-          I have saved my key — Continue
+          {tx('c.authSavedKeyContinue')}
         </button>
       </div>
     );
@@ -356,7 +358,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
         </div>
 
         <p className="text-[13px] text-[var(--ef-ink-secondary)] leading-relaxed">
-          Your password has been securely updated. A fresh <strong>Recovery Key</strong> has been generated for you:
+          Your password has been securely updated. A fresh <strong>{tx('f.authRecoveryKeyShort')}</strong> has been generated for you:
         </p>
 
         <div className="p-3.5 rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] flex items-center justify-between gap-3">
@@ -378,7 +380,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
           onClick={() => onSuccess?.()}
           className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center"
         >
-          Enter Habimora
+          {tx('c.authEnterApp')}
         </button>
       </div>
     );
@@ -445,10 +447,10 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
             <div className="space-y-3">
               <div>
                 <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
-                  Choose your username
+                  {tx('c.authChooseUser')}
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[14px] text-[var(--ef-ink-muted)]">
+                  <span className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[14px] text-[var(--ef-ink-muted)]">
                     @
                   </span>
                   <input
@@ -459,16 +461,16 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
                       if (localError) setLocalError(null);
                       if (authError) clearAuthError();
                     }}
-                    placeholder="e.g. aliyu123"
+                    placeholder={tx('f.authUserExample')}
                     autoCapitalize="none"
                     autoCorrect="off"
                     autoComplete="username"
                     enterKeyHint="next"
                     spellCheck="false"
                     maxLength={20}
-                    className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-8 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-8 pe-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                   />
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
+                  <div className="absolute end-3 top-1/2 -translate-y-1/2 flex items-center">
                     {checkingUsername && <RefreshCw className="w-3.5 h-3.5 text-[var(--ef-coral)] animate-spin" />}
                     {!checkingUsername && usernameFeedback.status === 'valid' && (
                       <Check className="w-4 h-4 text-[var(--ef-sage)]" />
@@ -559,14 +561,14 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="At least 8 characters"
-                    className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    placeholder={tx('f.authPassMin8')}
+                    className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-3.5 pe-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
+                    className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -575,21 +577,21 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
 
               <div>
                 <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
-                  Confirm password
+                  {tx('c.confirmPassword')}
                 </label>
                 <div className="relative">
                   <input
                     type={showConfirmPassword ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter password"
-                    className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    placeholder={tx('f.authReenterPass')}
+                    className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-3.5 pe-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword((v) => !v)}
                     aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
+                    className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
                   >
                     {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -600,7 +602,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
               {password && (
                 <div className="space-y-1.5 pt-1">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-[var(--ef-ink-muted)]">Strength</span>
+                    <span className="text-[var(--ef-ink-muted)]">{tx('c.strength')}</span>
                     <span
                       className={`font-medium ${
                         passwordStrength.score >= 3
@@ -658,30 +660,30 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
         <form onSubmit={handleLoginSubmit} className="space-y-3.5">
           <div>
             <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
-              Username
+              {tx('c.username')}
             </label>
             <div className="relative">
-              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[14px] text-[var(--ef-ink-muted)]">
+              <span className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[14px] text-[var(--ef-ink-muted)]">
                 @
               </span>
               <input
                 type="text"
                 value={loginUsername}
                 onChange={(e) => setLoginUsername(e.target.value)}
-                placeholder="your username"
+                placeholder={tx('f.authYourUsername')}
                 autoCapitalize="none"
                 autoCorrect="off"
                 autoComplete="username"
                 enterKeyHint="next"
                 spellCheck="false"
-                className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-8 pr-3.5 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-8 pe-3.5 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
               />
             </div>
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Password</label>
+              <label className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{tx('c.password')}</label>
               <button
                 type="button"
                 onClick={() => {
@@ -702,13 +704,13 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
                 placeholder="••••••••"
                 autoComplete="current-password"
                 enterKeyHint="go"
-                className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 pr-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                className="w-full min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-3.5 pe-10 text-[14px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-hidden focus:border-[var(--ef-coral)]"
               />
               <button
                 type="button"
                 onClick={() => setShowLoginPassword((v) => !v)}
                 aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
+                className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
               >
                 {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -724,7 +726,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
           </button>
           {!submitting && (!loginUsername.trim() || !loginPassword) && (
             <p className="text-center text-[11px] text-[var(--ef-ink-muted)]">
-              Enter your username and password to sign in.
+              {tx('c.authSignInPrompt')}
             </p>
           )}
         </form>
@@ -734,7 +736,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
       {mode === 'recovery' && (
         <form onSubmit={handleRecoverySubmit} className="space-y-3.5">
           <div className="flex items-center justify-between border-b border-[var(--ef-border)] pb-2">
-            <span className="text-[13px] font-medium text-[var(--ef-ink)]">Account Recovery</span>
+            <span className="text-[13px] font-medium text-[var(--ef-ink)]">{tx('screens.accountRecovery')}</span>
             <button
               type="button"
               onClick={() => {
@@ -755,7 +757,7 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
               type="text"
               value={recoveryUsername}
               onChange={(e) => setRecoveryUsername(e.target.value)}
-              placeholder="Username"
+              placeholder={tx('f.authUsername')}
               autoCapitalize="none"
               className="w-full min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-[13px] text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
             />
@@ -769,27 +771,27 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
               type="text"
               value={recoveryKeyInput}
               onChange={(e) => setRecoveryKeyInput(e.target.value)}
-              placeholder="HBM-XXXX-XXXX-XXXX"
+              placeholder={tx('f.authRecoveryPlaceholder')}
               className="w-full min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 font-mono text-[13px] text-[var(--ef-coral)] focus:outline-hidden focus:border-[var(--ef-coral)]"
             />
           </div>
 
           <div>
             <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
-              New Password
+              {tx('c.newPassword')}
             </label>
             <div className="relative">
               <input
                 type={showNewPassword ? 'text' : 'password'}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="New password (min 8 characters)"
-                className="w-full min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-10 text-[13px] text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                placeholder={tx('f.authNewPassMin8')}
+                className="w-full min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-3 pe-10 text-[13px] text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
               />
               <button
                 type="button"
                 onClick={() => setShowNewPassword((v) => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
               >
                 {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -798,13 +800,13 @@ export const UsernameAuthForm: React.FC<UsernameAuthFormProps> = ({
 
           <div>
             <label className="block text-[12px] font-medium text-[var(--ef-ink-secondary)] mb-1.5">
-              Confirm New Password
+              {tx('c.confirmNewPassword')}
             </label>
             <input
               type="password"
               value={confirmNewPassword}
               onChange={(e) => setConfirmNewPassword(e.target.value)}
-              placeholder="Confirm new password"
+              placeholder={tx('f.authConfirmNewPass')}
               className="w-full min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-[13px] text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
             />
           </div>

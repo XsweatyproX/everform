@@ -22,5 +22,8 @@ export interface DataRepository {
   saveEntry(entry: HabitEntry): Promise<void>;
   deleteEntry(userId: string, entryId: string): Promise<void>;
   batchReorderHabits(userId: string, updates: Array<{ id: string; sortOrder: number }>): Promise<void>;
-  deleteAllUserData(userId: string): Promise<void>;
+  deleteAllUserData(
+    userId: string,
+    options?: { phase?: 'complete' | 'firebase_failed'; error?: string }
+  ): Promise<void>;
 }

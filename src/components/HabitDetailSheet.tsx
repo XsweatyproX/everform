@@ -10,6 +10,7 @@ import {
   type Habit,
   type HabitEntry,
 } from '../core';
+import { useI18n } from '../context/I18nContext';
 import { HabitIcon } from './AppIcons';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -48,6 +49,7 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
   onDuplicate,
   onDelete,
 }) => {
+  const { language, t, tx, formatDate } = useI18n();
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const entriesById = useMemo(() => indexEntriesById(entries), [entries]);
@@ -101,7 +103,7 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
                 <div className="min-w-0">
                   <h2 className="font-editorial text-2xl font-semibold leading-tight truncate">{habit.name}</h2>
                   <p className="text-[13px] text-[var(--ef-ink-secondary)] mt-0.5 truncate">
-                    {formatFrequencySummary(habit)}
+                    {formatFrequencySummary(habit, language)}
                     {habit.reminderEnabled && habit.reminderTime ? ` · ${habit.reminderTime}` : ''}
                   </p>
                 </div>
@@ -109,7 +111,7 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close details"
+                aria-label={t('action.close')}
                 className="tap-press w-10 h-10 rounded-full flex items-center justify-center text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
               >
                 <X className="w-5 h-5" />
@@ -121,25 +123,25 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
             {/* Key stats row (unboxed editorial layout) */}
             <div className="grid grid-cols-3 gap-4 border-b border-[var(--ef-border)]/60 pb-5">
               <div>
-                <div className="text-[11px] text-[var(--ef-ink-secondary)]">Current</div>
+                <div className="text-[11px] text-[var(--ef-ink-secondary)]">{tx('habitDetail.current')}</div>
                 <div className="font-editorial text-2xl font-semibold tabular-nums mt-0.5">
                   {streak.currentStreak}
-                  <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ml-1">
-                    {streak.unit === 'weeks' ? 'wk' : 'd'}
+                  <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ms-1">
+                    {streak.unit === 'weeks' ? tx('habitDetail.wkUnit') : tx('habitDetail.dayUnitShort')}
                   </span>
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-[var(--ef-ink-secondary)]">Longest</div>
+                <div className="text-[11px] text-[var(--ef-ink-secondary)]">{tx('habitDetail.longest')}</div>
                 <div className="font-editorial text-2xl font-semibold tabular-nums mt-0.5">
                   {streak.longestStreak}
-                  <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ml-1">
-                    {streak.unit === 'weeks' ? 'wk' : 'd'}
+                  <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ms-1">
+                    {streak.unit === 'weeks' ? tx('habitDetail.wkUnit') : tx('habitDetail.dayUnitShort')}
                   </span>
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-[var(--ef-ink-secondary)]">30-day rate</div>
+                <div className="text-[11px] text-[var(--ef-ink-secondary)]">{tx('habitDetail.rate30d')}</div>
                 <div className="font-editorial text-2xl font-semibold tabular-nums mt-0.5">
                   {streak.completionRate30d !== null ? `${streak.completionRate30d}%` : '—'}
                 </div>
@@ -149,8 +151,10 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
             {/* Measurable progress logger for selected date */}
             {habit.habitType !== 'check' && canLogSelected && (
               <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">Progress for {selectedDate}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium">
+                    {tx('habitDetail.progressFor', { date: formatDate(`${selectedDate}T12:00:00`) })}
+                  </span>
                   <span className="text-sm font-semibold tabular-nums text-[var(--ef-coral)]">
                     {recorded} / {habit.targetValue} {habit.targetUnit}
                   </span>
@@ -176,7 +180,7 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
                     className="tap-press min-h-[40px] px-3.5 rounded-xl bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-sm font-semibold inline-flex items-center gap-1"
                   >
                     <Check className="w-4 h-4" />
-                    Done
+                    {t('action.done')}
                   </button>
                 </div>
               </div>
@@ -199,8 +203,8 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
             {/* 35-day activity grid (tap any day to correct history!) */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Past 35 days</span>
-                <span className="text-[11px] text-[var(--ef-ink-secondary)]">Tap a day to edit</span>
+                <span className="text-sm font-medium">{tx('habitDetail.past35')}</span>
+                <span className="text-[11px] text-[var(--ef-ink-secondary)]">{tx('habitDetail.tapToEdit')}</span>
               </div>
               <div className="grid grid-cols-7 gap-1.5">
                 {historyGrid.map((cell) => {
@@ -212,7 +216,7 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
                       key={cell.date}
                       type="button"
                       onClick={() => onToggleDate(cell.date)}
-                      title={`${cell.date}: ${cell.status}`}
+                      title={formatDate(`${cell.date}T12:00:00`)}
                       className={`tap-press aspect-square rounded-xl border flex items-center justify-center text-[11px] tabular-nums ${
                         isDone
                           ? 'bg-[var(--ef-check-bg)] border-[var(--ef-check-bg)] text-[var(--ef-check-fg)] font-semibold'
@@ -242,10 +246,10 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
               >
                 <span className="inline-flex items-center gap-2 text-[var(--ef-ink)] font-medium">
                   <Shield className="w-4 h-4 text-[var(--ef-coral)]" />
-                  Protect this day
+                  {tx('habitDetail.protectDay')}
                 </span>
                 <span className="text-xs text-[var(--ef-ink-secondary)] tabular-nums">
-                  {protectionsRemaining} left
+                  {tx('habitDetail.left', { count: protectionsRemaining })}
                 </span>
               </button>
             )}
@@ -257,7 +261,7 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
                 onClick={onEdit}
                 className="tap-press min-h-[44px] rounded-2xl border border-[var(--ef-border)] text-sm font-medium inline-flex items-center justify-center gap-2"
               >
-                <Pencil className="w-4 h-4" /> Edit
+                <Pencil className="w-4 h-4" /> {t('habitsx.edit')}
               </button>
               <button
                 type="button"
@@ -265,21 +269,21 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
                 className="tap-press min-h-[44px] rounded-2xl border border-[var(--ef-border)] text-sm font-medium inline-flex items-center justify-center gap-2"
               >
                 {habit.status === 'paused' ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-                {habit.status === 'paused' ? 'Resume' : 'Pause'}
+                {habit.status === 'paused' ? t('habitsx.resume') : t('habitsx.pause')}
               </button>
               <button
                 type="button"
                 onClick={onDuplicate}
                 className="tap-press min-h-[44px] rounded-2xl border border-[var(--ef-border)] text-sm font-medium inline-flex items-center justify-center gap-2"
               >
-                <Copy className="w-4 h-4" /> Duplicate
+                <Copy className="w-4 h-4" /> {tx('habitDetail.duplicate')}
               </button>
               <button
                 type="button"
                 onClick={onArchive}
                 className="tap-press min-h-[44px] rounded-2xl border border-[var(--ef-border)] text-sm font-medium inline-flex items-center justify-center gap-2"
               >
-                <Archive className="w-4 h-4" /> Archive
+                <Archive className="w-4 h-4" /> {t('habitsx.archive')}
               </button>
             </div>
 
@@ -288,7 +292,7 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
               onClick={() => setConfirmDelete(true)}
               className="tap-press w-full min-h-[44px] rounded-2xl border border-[#A64236]/40 text-[#D9776A] text-sm font-medium inline-flex items-center justify-center gap-2"
             >
-              <Trash2 className="w-4 h-4" /> Delete habit
+              <Trash2 className="w-4 h-4" /> {tx('habitDetail.deleteHabit')}
             </button>
           </div>
         </div>
@@ -296,9 +300,9 @@ export const HabitDetailSheet: React.FC<HabitDetailSheetProps> = ({
 
       {confirmDelete && (
         <ConfirmDialog
-          title={`Delete “${habit.name}”?`}
-          description="This removes the habit and its logged history from your account. You can archive it instead to keep your past statistics."
-          confirmLabel="Delete"
+          title={t('habitsx.deleteConfirmTitle', { name: habit.name })}
+          description={tx('habitDetail.deleteArchiveDesc')}
+          confirmLabel={t('action.delete')}
           destructive
           onCancel={() => setConfirmDelete(false)}
           onConfirm={() => {

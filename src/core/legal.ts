@@ -125,17 +125,17 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
       },
       {
         id: 'tos-7',
-        heading: '7. Free & Pro Features, Subscriptions & Billing',
+        heading: '7. Free Access Release & Future Membership Options',
         paragraphs: [
-          'Habimora provides core habit tracking, streaks, routines, goals, focus sessions, private journaling, health schedules, and wellness logging on the free plan. Optional paid tiers (Pro Monthly at $3.99/month and Pro Yearly at $24.99/year in USD) unlock expanded insights and coaching allowances where enabled.',
-          'Current Billing Status: Live payment processing is currently inactive (web sandbox preview mode). No real payment card is charged in web sandbox mode. When live production billing is enabled via Stripe (web), Apple App Store, or Google Play, charges, auto-renewals, cancellations, and refunds will be processed exclusively through those stores and verified server-side.',
+          'For its initial release, every currently implemented Habimora feature—including habits, streaks, routines, goals, focus sessions, private journaling, My Spaces, health schedules, wellness logging, gym workouts, accountability groups, and AI coaching—is available free of charge for all accounts.',
+          'Current Billing Status: Payment processing is disabled. No payment method is required, no automatic charges apply, and no paid subscriptions are active. If optional paid plans are introduced in a future update, Habimora will provide advance notice and clear terms before any billing occurs.',
         ],
       },
       {
         id: 'tos-8',
         heading: '8. Cancellations, Renewals & Refunds',
         paragraphs: [
-          'In sandbox preview mode, plan switches and cancellations update your preview record without real charges. Once live billing providers are activated, subscriptions renew automatically unless canceled before the end of the active billing period, and refund requests are handled in accordance with Apple App Store, Google Play, Stripe terms, and mandatory consumer-protection laws (including applicable Nigerian Federal Competition and Consumer Protection Act rights).',
+          'Because all features are currently free with no active billing, there are no subscriptions to renew or cancel. If live billing providers (such as Stripe, Apple App Store, or Google Play) are enabled in the future, cancellations, renewals, and refunds will be governed by those store terms and applicable consumer-protection laws (including applicable Nigerian Federal Competition and Consumer Protection Act rights).',
         ],
       },
       {
@@ -252,7 +252,7 @@ export const LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocument> = {
           'These mechanisms are strictly necessary for authentication, security, offline reliability, and recording your consent choices:',
         ],
         bullets: [
-          'Third-Party Authentication Cookies & Tokens (Google / Apple / Firebase Auth): During Google or Apple Sign-In popups, Google (accounts.google.com) and Apple (appleid.apple.com) may set essential authentication cookies under their own domains. Firebase Auth stores your active sign-in session in browser IndexedDB/Web Storage so you stay signed in across refreshes.',
+          'Third-Party Authentication Cookies & Tokens (Google / Firebase Auth): During Google Sign-In popups, Google (accounts.google.com) may set essential authentication cookies under its own domain. Firebase Auth stores your active sign-in session in browser IndexedDB/Web Storage so you stay signed in across refreshes.',
           'Firestore Offline Persistence (IndexedDB): Stores cached Firestore documents locally inside your browser so your habits and health logs continue working offline and sync when reconnected.',
           'Offline Sync Queue & Consent State (localStorage): Keys scoped by user ID (habimora_<uid>_sync_queue, feature/health/wellness sync queues) and habimora_cookie_consent store pending offline edits and your cookie choice. Essential mechanisms remain active even if optional cookies/analytics are rejected.',
         ],

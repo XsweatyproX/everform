@@ -31,7 +31,9 @@ export type AnalyticsEventName =
   | 'search_used'
   | 'api_error'
   | 'sync_failure'
-  | 'page_load_performance';
+  | 'page_load_performance'
+  | 'session_heartbeat'
+  | 'review_submitted';
 
 const FORBIDDEN_PROP_KEYS = new Set([
   'email',
@@ -149,6 +151,18 @@ export interface AdminAnalyticsSummary {
   storageMode: 'firestore_admin' | 'memory_beta';
 }
 
+export interface AdminReviewRecord {
+  id: string;
+  rating: 1 | 2 | 3 | 4 | 5;
+  category: 'overall' | 'habits' | 'health' | 'workouts' | 'ai_coach' | 'design';
+  comment: string;
+  displayLabel: string;
+  authProvider: 'google' | 'password' | 'anon';
+  createdAt: string;
+}
+
+export type ReviewCategory = AdminReviewRecord['category'];
+
 export interface AdminOverviewResponse {
   generatedAt: string;
   adminEmail: string | null;
@@ -166,11 +180,23 @@ export interface AdminOverviewResponse {
     abandoned: number;
     completionRate: number;
   };
+  engagement: {
+    avgSessionSec: number;
+    maxSessionSec: number;
+    totalTrackedSessions: number;
+    totalMinutesSpent: number;
+    timeByFeature: Array<{
+      feature: string;
+      totalSec: number;
+      sharePct: number;
+    }>;
+  };
   dailySeries: Array<{
     dateKey: string;
     label: string;
     activeUsers: number;
     events: number;
+    avgSessionSec: number;
   }>;
   featureBreakdown: Array<{
     event: string;
@@ -180,12 +206,13 @@ export interface AdminOverviewResponse {
   commonErrors: Array<{ code: string; count: number }>;
   liveSessions: Array<{
     sessionTag: string;
-    authProvider: 'google' | 'apple' | 'password' | 'anon';
+    authProvider: 'google' | 'password' | 'anon';
     lastEvent: string;
     featureTag: string | null;
     lastSeenAt: string;
     activeNow: boolean;
     eventsInSession: number;
+    durationSec: number;
   }>;
   accounts: {
     totalPasswordAccounts: number;
@@ -198,6 +225,16 @@ export interface AdminOverviewResponse {
       entriesCount: number;
       workoutsCount: number;
     }>;
+  };
+  reviews: {
+    totalCount: number;
+    averageRating: number | null;
+    distribution: Array<{
+      stars: number;
+      count: number;
+      pct: number;
+    }>;
+    recent: AdminReviewRecord[];
   };
 }
 
@@ -323,3 +360,64 @@ export async function fetchAdminOverview(): Promise<AdminOverviewResponse | null
   if (!res.ok) return null;
   return await safeParseJson<AdminOverviewResponse>(res);
 }
+
+export async function submitUserReview(payload: {
+  rating: 1 | 2 | 3 | 4 | 5;
+  category: ReviewCategory;
+  comment: string;
+  displayLabel?: string;
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    };
+    if (auth.currentUser) {
+      const token = await auth.currentUser.getIdToken().catch(() => null);
+      if (token) headers.Authorization = `Bearer ${token}`;
+    } else {
+      const localToken = typeof window !== 'undefined' ? window.localStorage.getItem('hbm_session_token') : null;
+      if (localToken) {
+        headers['x-habimora-session'] = localToken;
+        headers.Authorization = `Bearer ${localToken}`;
+      }
+    }
+    const res = await fetch(apiUrl('/api/feedback'), {
+      method: 'POST',
+      headers,
+      credentials: 'include',
+      body: JSON.stringify(payload),
+    });
+    const data = (await safeParseJson<{ ok?: boolean; id?: string; error?: string }>(res)) || {};
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || 'Could not submit your review right now.' };
+    }
+    return { ok: true, id: data.id || '' };
+  } catch {
+    return { ok: false, error: 'Could not reach server. Please try again.' };
+  }
+}
+
+export async function deleteAdminReview(reviewId: string): Promise<boolean> {
+  const headers = await getAdminAuthHeaders();
+  if (!headers) return false;
+  try {
+    const res = await fetch(apiUrl(`/api/admin/reviews/${encodeURIComponent(reviewId)}`), {
+      method: 'DELETE',
+      headers,
+      credentials: 'include',
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+let activeScreenLabel = 'Home';
+export function setActiveAnalyticsScreen(label: string): void {
+  activeScreenLabel = label.slice(0, 32) || 'Home';
+}
+export function getActiveAnalyticsScreen(): string {
+  return activeScreenLabel;
+}
+

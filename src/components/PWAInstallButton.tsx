@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -7,6 +8,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export const PWAInstallButton: React.FC = () => {
+  const { tx } = useI18n();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
@@ -50,7 +52,7 @@ export const PWAInstallButton: React.FC = () => {
         className="tap-press w-full flex items-center justify-center gap-2 rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-[var(--ef-ink)] min-h-[46px] text-sm font-medium"
       >
         <Download className="w-4 h-4 text-[var(--ef-coral)]" />
-        Install Habimora on device
+        {tx('pwa.installCta')}
       </button>
     );
   }
@@ -64,7 +66,7 @@ export const PWAInstallButton: React.FC = () => {
           className="tap-press w-full flex items-center justify-center gap-2 rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-[var(--ef-ink)] min-h-[46px] text-sm font-medium"
         >
           <Download className="w-4 h-4 text-[var(--ef-coral)]" />
-          Add Habimora to Home Screen
+          {tx('pwa.iosCta')}
         </button>
         {showIOSGuide && (
           <div
@@ -75,17 +77,19 @@ export const PWAInstallButton: React.FC = () => {
               className="w-full max-w-sm rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-6 space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
-              <h3 className="font-editorial text-xl font-semibold text-[var(--ef-ink)]">Install on iPhone</h3>
+              <h3 className="font-editorial text-xl font-semibold text-[var(--ef-ink)]">{tx('pwa.iosTitle')}</h3>
               <p className="text-sm text-[var(--ef-ink-secondary)] leading-relaxed">
-                1. Tap the <strong>Share</strong> icon in Safari’s toolbar.<br />
-                2. Scroll down and select <strong>Add to Home Screen</strong>.
+                {tx('pwa.iosIntro')}<br />
+                {tx('pwa.iosStep1')}<br />
+                {tx('pwa.iosStep2')}<br />
+                {tx('pwa.iosStep3')}
               </p>
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
                 className="tap-press w-full min-h-[44px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-sm font-semibold"
               >
-                Got it
+                {tx('pwa.gotIt')}
               </button>
             </div>
           </div>

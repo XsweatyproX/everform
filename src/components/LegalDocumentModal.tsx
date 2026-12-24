@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { FileText, Info, X } from 'lucide-react';
-import { LEGAL_DOCUMENTS, type LegalDocId } from '../core';
+import { getLocalizedLegalHeader, LEGAL_DOCUMENTS, type LegalDocId, type TranslationKey } from '../core';
+import { useI18n } from '../context/I18nContext';
 
 interface LegalDocumentModalProps {
   open: boolean;
@@ -11,12 +12,19 @@ interface LegalDocumentModalProps {
 
 const DOC_ORDER: LegalDocId[] = ['terms', 'privacy', 'cookies'];
 
+const DOC_LABEL_KEYS: Record<LegalDocId, TranslationKey> = {
+  terms: 'legal.terms',
+  privacy: 'legal.privacy',
+  cookies: 'legal.cookies',
+};
+
 export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
   open,
   initialDoc = 'terms',
   onClose,
   onOpenCookiePrefs,
 }) => {
+  const { language, t, tx, formatDate } = useI18n();
   const [activeId, setActiveId] = useState<LegalDocId>(initialDoc);
 
   useEffect(() => {
@@ -35,6 +43,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
   if (!open) return null;
 
   const doc = LEGAL_DOCUMENTS[activeId];
+  const localizedHeader = getLocalizedLegalHeader(language, activeId, doc.title, doc.subtitle);
 
   return (
     <div
@@ -49,16 +58,18 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] text-[var(--ef-coral)] font-medium uppercase tracking-wider">
               <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>Version {doc.version} · Effective {doc.effectiveDate}</span>
+              <span>
+                {t('legal.versionLabel')} {doc.version} · {t('legal.effectiveLabel')} {formatDate(doc.effectiveDate)}
+              </span>
             </div>
             <h2 id="legal-modal-title" className="font-editorial text-[22px] sm:text-[24px] font-semibold leading-tight mt-0.5">
-              {doc.title}
+              {localizedHeader.title}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close legal document"
+            aria-label={t('action.close')}
             className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
@@ -79,7 +90,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
                     : 'text-[var(--ef-ink-secondary)]'
                 }`}
               >
-                {LEGAL_DOCUMENTS[id].shortTitle}
+                {t(DOC_LABEL_KEYS[id])}
               </button>
             ))}
           </div>
@@ -87,7 +98,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
 
         {/* Scrollable Legal Text */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          <p className="text-[13px] text-[var(--ef-ink-secondary)] leading-relaxed">{doc.subtitle}</p>
+          <p className="text-[13px] text-[var(--ef-ink-secondary)] leading-relaxed">{localizedHeader.subtitle}</p>
 
           <div className="rounded-2xl border border-[var(--ef-coral)]/40 bg-[var(--ef-surface)] p-3.5 flex gap-2.5 text-[12px] text-[var(--ef-ink-secondary)] leading-relaxed">
             <Info className="w-4 h-4 text-[var(--ef-coral)] shrink-0 mt-0.5" aria-hidden="true" />
@@ -106,7 +117,7 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
                   </p>
                 ))}
                 {section.bullets && section.bullets.length > 0 && (
-                  <ul className="space-y-1.5 pl-4 list-disc text-[13px] text-[var(--ef-ink-secondary)] leading-relaxed">
+                  <ul className="space-y-1.5 ps-4 list-disc text-[13px] text-[var(--ef-ink-secondary)] leading-relaxed">
                     {section.bullets.map((b, i) => (
                       <li key={i}>{b}</li>
                     ))}
@@ -128,17 +139,17 @@ export const LegalDocumentModal: React.FC<LegalDocumentModalProps> = ({
               }}
               className="tap-press min-h-[38px] px-3.5 rounded-full border border-[var(--ef-border)] text-[12px] font-medium text-[var(--ef-ink)]"
             >
-              Manage cookie preferences
+              {tx('legal.manageCookies')}
             </button>
           ) : (
-            <span className="text-[11px] text-[var(--ef-ink-muted)]">Habimora Legal Archive</span>
+            <span className="text-[11px] text-[var(--ef-ink-muted)]">{tx('legal.archiveFooter')}</span>
           )}
           <button
             type="button"
             onClick={onClose}
-            className="tap-press min-h-[38px] px-5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold ml-auto"
+            className="tap-press min-h-[38px] px-5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold ms-auto"
           >
-            Done
+            {t('action.done')}
           </button>
         </div>
       </div>

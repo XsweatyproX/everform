@@ -27,6 +27,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { useFeatures } from '../context/FeaturesContext';
 import { useHealth } from '../context/HealthContext';
+import { useI18n } from '../context/I18nContext';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { trackEvent } from '../services/analytics';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -46,6 +47,7 @@ export const HealthScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
 }) => {
   const { user, profile, habits, todayKey, isOnline, createHabit } = useApp();
   const { reminderSettings } = useFeatures();
+  const { t } = useI18n();
   const {
     loadingHealth,
     healthError,
@@ -328,7 +330,7 @@ export const HealthScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
             <button
               type="button"
               onClick={() => void setHealthItemStatus(item.id, 'discontinued')}
-              className="tap-press text-[11px] text-[var(--ef-ink-muted)] hover:text-[var(--ef-ink)] px-2 py-1 ml-auto"
+              className="tap-press text-[11px] text-[var(--ef-ink-muted)] hover:text-[var(--ef-ink)] px-2 py-1 ms-auto"
             >
               Discontinue
             </button>
@@ -344,11 +346,11 @@ export const HealthScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
         <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/95 backdrop-blur-md pt-safe border-b border-[var(--ef-border)]/40">
           <div className="max-w-md lg:max-w-4xl mx-auto px-4 sm:px-5 h-[50px] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <h1 className="font-editorial text-[24px] font-semibold tracking-tight">Health</h1>
+              <h1 className="font-editorial text-[24px] font-semibold tracking-tight">{t('health.title')}</h1>
               {(!isOnline || pendingHealthSync > 0) && (
                 <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ef-coral)]">
                   <CloudOff className="w-3.5 h-3.5" />
-                  {isOnline ? `${pendingHealthSync}` : 'offline'}
+                  {isOnline ? `${pendingHealthSync}` : t('common.offline')}
                 </span>
               )}
             </div>
@@ -460,7 +462,7 @@ export const HealthScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
           <button
             type="button"
             onClick={() => setVaultOpen(true)}
-            className="tap-press w-full rounded-[16px] border border-[var(--ef-coral)]/50 bg-[var(--ef-coral-soft)] px-4 py-3 flex items-center justify-between text-left text-[12px]"
+            className="tap-press w-full rounded-[16px] border border-[var(--ef-coral)]/50 bg-[var(--ef-coral-soft)] px-4 py-3 flex items-center justify-between text-start text-[12px]"
           >
             <span className="inline-flex items-center gap-2 text-[var(--ef-ink)]">
               <Lock className="w-4 h-4 text-[var(--ef-coral)]" />
@@ -575,7 +577,7 @@ export const HealthScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
                       type="button"
                       disabled={exists || addingPresetId === preset.id}
                       onClick={() => void handleAddWellnessPreset(preset)}
-                      className="tap-press rounded-[16px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3 text-left space-y-1 disabled:opacity-60"
+                      className="tap-press rounded-[16px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3 text-start space-y-1 disabled:opacity-60"
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span className="font-editorial text-[15px] font-semibold capitalize truncate">

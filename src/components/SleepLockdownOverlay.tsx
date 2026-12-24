@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Lock, Moon, Sunrise, X } from 'lucide-react';
 import { computeSleepSessionStats, formatHHMMFromMs } from '../core/trackers';
 import { useApp } from '../context/AppContext';
+import { useI18n } from '../context/I18nContext';
 import { useWellness } from '../context/WellnessContext';
 import { SlideToConfirm } from './ui/TactileControls';
 
@@ -65,6 +66,7 @@ export function clearSleepLock(): void {
  */
 export const SleepLockdownOverlay: React.FC = () => {
   const { user, showToast, todayKey } = useApp();
+  const { tx } = useI18n();
   const { saveSleepEntry } = useWellness();
 
   const [session, setSession] = useState<ActiveSleepLockState | null>(() =>
@@ -110,30 +112,30 @@ export const SleepLockdownOverlay: React.FC = () => {
       source: 'device',
       note: `Sleep timer: ${finalStats.formattedHoursMinutes} (${finalStats.durationHoursDecimal} hrs)`,
     });
-    showToast(`Good morning! Logged ${finalStats.formattedHoursMinutes} of sleep.`);
+    showToast(tx('sleepUI.savedToast', { dur: finalStats.formattedHoursMinutes }));
   };
 
   const handleCancel = () => {
     clearSleepLock();
     setSession(null);
     setConfirmCancel(false);
-    showToast('Sleep timer cancelled.');
+    showToast(tx('sleepUI.endedToast'));
   };
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Sleep lockdown mode"
+      aria-label={tx('sleepUI.activeBadge')}
       className="fixed inset-0 z-[100] bg-[#060607] text-[#F1EFE6] flex flex-col items-center justify-between px-6 py-10 pt-safe pb-safe select-none"
     >
       {/* Top status bar */}
       <div className="w-full max-w-sm flex items-center justify-between text-xs text-white/55">
         <span className="inline-flex items-center gap-1.5">
           <Lock className="w-3.5 h-3.5 text-[#D9B675]" />
-          Sleep Lockdown Active
+          {tx('sleepUI.activeBadge')}
         </span>
-        <span className="tabular-nums">Started {formatHHMMFromMs(session.startedAtMs)}</span>
+        <span className="tabular-nums">{tx('sleepUI.started')} {formatHHMMFromMs(session.startedAtMs)}</span>
       </div>
 
       {/* Center serene OLED clock & elapsed duration */}
@@ -146,21 +148,21 @@ export const SleepLockdownOverlay: React.FC = () => {
         </div>
 
         <div className="space-y-1">
-          <div className="text-[11px] uppercase tracking-[0.22em] text-white/45">Current Time</div>
+          <div className="text-[11px] uppercase tracking-[0.22em] text-white/45">{tx('sleepUI.currentTime')}</div>
           <div className="font-editorial text-[56px] sm:text-[64px] leading-none font-semibold tracking-tight tabular-nums text-white/95">
             {formatHHMMFromMs(nowMs)}
           </div>
         </div>
 
         <div className="rounded-[22px] border border-white/10 bg-white/[0.04] px-6 py-3.5 space-y-1">
-          <div className="text-[11px] text-white/45 uppercase tracking-wider">Time Asleep</div>
+          <div className="text-[11px] text-white/45 uppercase tracking-wider">{tx('sleepUI.timeAsleep')}</div>
           <div className="font-mono text-2xl font-semibold text-[#7EC496] tabular-nums">
             {stats.formattedElapsed}
           </div>
         </div>
 
         <p className="max-w-[260px] text-xs text-white/45 leading-relaxed">
-          Rest well. You can lock your phone — Habimora keeps tracking your start time until you slide below.
+          {tx('sleepUI.helper')}
         </p>
       </div>
 
@@ -168,10 +170,10 @@ export const SleepLockdownOverlay: React.FC = () => {
       <div className="w-full max-w-sm space-y-4">
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-white/55">
           <Sunrise className="w-3.5 h-3.5 text-[#D9B675]" />
-          Slide to wake up &amp; calculate sleep hours
+          {tx('sleepUI.slideLabel')}
         </div>
         <SlideToConfirm
-          label="Slide — I've woken up"
+          label={tx('sleepUI.slideLabel')}
           onConfirm={() => void handleWakeUp()}
           darkSurface
         />
@@ -182,7 +184,7 @@ export const SleepLockdownOverlay: React.FC = () => {
             onClick={() => setConfirmCancel(true)}
             className="w-full py-2 text-[11px] text-white/35 hover:text-white/65 transition-colors"
           >
-            Discard sleep session
+            {tx('sleepUI.cancelSession')}
           </button>
         ) : (
           <div className="flex items-center justify-center gap-3 text-xs">
@@ -191,14 +193,14 @@ export const SleepLockdownOverlay: React.FC = () => {
               onClick={handleCancel}
               className="px-3.5 py-2 rounded-full bg-[#C93B32]/25 text-[#E07A6B] font-medium inline-flex items-center gap-1"
             >
-              <X className="w-3.5 h-3.5" /> Yes, discard
+              <X className="w-3.5 h-3.5" /> {tx('sleepUI.cancelSession')}
             </button>
             <button
               type="button"
               onClick={() => setConfirmCancel(false)}
               className="px-3.5 py-2 rounded-full border border-white/15 text-white/65"
             >
-              Keep sleeping
+              {tx('sleepUI.keepSleeping')}
             </button>
           </div>
         )}

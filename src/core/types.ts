@@ -90,7 +90,7 @@ export interface UserProfile {
   restDaysPerWeek: number;
   streakProtectionsRemaining: number;
   username?: string | null;
-  authProvider?: 'google' | 'apple' | 'password';
+  authProvider?: 'google' | 'password';
   acceptedTermsVersion?: string | null;
   acceptedPrivacyVersion?: string | null;
   acceptedLegalAt?: string | null;
@@ -110,7 +110,7 @@ export interface AppUser {
   displayName?: string | null;
   photoURL?: string | null;
   username?: string | null;
-  authProvider: 'google' | 'apple' | 'password';
+  authProvider: 'google' | 'password';
 }
 
 export interface Habit {

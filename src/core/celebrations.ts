@@ -3,6 +3,8 @@
  * Zero React or DOM dependencies.
  */
 
+import { translate, type AppLanguage } from './i18n';
+
 export type CelebrationLevel = 'micro' | 'standard' | 'major';
 
 export type CelebrationTriggerType =
@@ -70,38 +72,41 @@ export function getDefaultCelebrationLevel(trigger: CelebrationTriggerType): Cel
 
 export function getCelebrationCopy(
   trigger: CelebrationTriggerType,
-  meta?: { label?: string; streakDays?: number }
+  meta?: { label?: string; streakDays?: number; lang?: AppLanguage }
 ): { title: string; subtitle?: string } {
+  const lang = meta?.lang ?? 'English';
   switch (trigger) {
     case 'habit_completed':
-      return { title: 'Completed', subtitle: meta?.label };
+      return { title: translate(lang, 'celebratex.completed'), subtitle: meta?.label };
     case 'workout_set_completed':
-      return { title: 'Set logged', subtitle: meta?.label };
+      return { title: translate(lang, 'celebratex.setLogged'), subtitle: meta?.label };
     case 'routine_step_completed':
-      return { title: 'Step complete', subtitle: meta?.label };
+      return { title: translate(lang, 'celebratex.stepComplete'), subtitle: meta?.label };
     case 'all_daily_habits':
-      return { title: 'All habits done today', subtitle: 'Clean sweep on your daily rhythm' };
+      return { title: translate(lang, 'celebratex.allDailyTitle'), subtitle: translate(lang, 'celebratex.allDailySub') };
     case 'workout_completed':
-      return { title: 'Workout complete', subtitle: meta?.label ?? 'Session recorded cleanly' };
+      return { title: translate(lang, 'celebratex.workoutDoneTitle'), subtitle: meta?.label ?? translate(lang, 'celebratex.workoutDoneSub') };
     case 'focus_completed':
-      return { title: 'Focus session complete', subtitle: meta?.label ?? 'Time well spent' };
+      return { title: translate(lang, 'celebratex.focusDoneTitle'), subtitle: meta?.label ?? translate(lang, 'celebratex.focusDoneSub') };
     case 'routine_completed':
-      return { title: 'Routine finished', subtitle: meta?.label };
+      return { title: translate(lang, 'celebratex.routineDoneTitle'), subtitle: meta?.label };
     case 'weekly_challenge':
-      return { title: 'Weekly challenge completed', subtitle: meta?.label };
+      return { title: translate(lang, 'celebratex.weeklyChallengeTitle'), subtitle: meta?.label };
     case 'streak_milestone':
       return {
-        title: meta?.streakDays ? `${meta.streakDays}-day streak reached` : 'Streak milestone reached',
-        subtitle: meta?.label ?? 'Steady consistency paying off',
+        title: meta?.streakDays
+          ? translate(lang, 'celebratex.streakDaysTitle', { days: meta.streakDays })
+          : translate(lang, 'celebratex.streakGenericTitle'),
+        subtitle: meta?.label ?? translate(lang, 'celebratex.streakSub'),
       };
     case 'goal_completed':
-      return { title: 'Goal achieved', subtitle: meta?.label };
+      return { title: translate(lang, 'celebratex.goalDoneTitle'), subtitle: meta?.label };
     case 'workout_pr':
-      return { title: 'New personal record', subtitle: meta?.label };
+      return { title: translate(lang, 'celebratex.prTitle'), subtitle: meta?.label };
     case 'daily_flow_completed':
-      return { title: 'Daily flow complete', subtitle: 'Every scheduled rhythm finished' };
+      return { title: translate(lang, 'celebratex.dailyFlowTitle'), subtitle: translate(lang, 'celebratex.dailyFlowSub') };
     case 'onboarding_completed':
-      return { title: 'Welcome to Habimora', subtitle: 'Your workspace is ready' };
+      return { title: translate(lang, 'celebratex.welcomeTitle'), subtitle: translate(lang, 'celebratex.welcomeSub') };
   }
 }
 

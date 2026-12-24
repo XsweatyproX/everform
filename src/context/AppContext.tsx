@@ -10,12 +10,15 @@ import {
   flushSyncQueue,
   formatEntryId,
   generateSafeId,
+  getCurrentStoredLanguage,
   getDeviceTimeZone,
   getLocalDateKey,
   isStreakMilestone,
   LEGAL_POLICY_VERSION,
   normalizeAppError,
   sanitizeText,
+  tr,
+  translate,
   LIMITS,
   type AIReviewRecord,
   type AISuggestedAction,
@@ -34,7 +37,7 @@ import {
 import { clearUserDraftsAndPrefs } from '../hooks/useUserDraft';
 import { setAnalyticsProfileOptOut, trackEvent } from '../services/analytics';
 import { readPreAuthLegalAck, writeSessionHint } from '../services/consent';
-import { appleProvider, auth, googleProvider, popupResolver, testConnection } from '../services/firebase';
+import { auth, googleProvider, popupResolver, testConnection } from '../services/firebase';
 import { shouldPreferRedirectAuth } from '../services/nativeBridge';
 import { deleteAllFeatureUserData } from '../services/featureRepo';
 import { deleteAllHealthUserData } from '../services/healthRepo';
@@ -102,7 +105,6 @@ interface AppContextValue {
   showToast: (message: string, undoLabel?: string, onUndo?: () => void) => void;
   dismissToast: () => void;
   signInWithGoogle: () => Promise<void>;
-  signInWithApple: () => Promise<void>;
   signInWithUsernamePassword: (username: string, password: string) => Promise<void>;
   registerWithUsernamePassword: (username: string, password: string) => Promise<{ recoveryKey: string }>;
   resetPasswordWithRecovery: (username: string, recoveryKey: string, newPassword: string) => Promise<{ newRecoveryKey: string }>;
@@ -148,10 +150,7 @@ const cacheKey = (uid: string, name: string) => `habimora_${uid}_${name}`;
 
 function defaultProfile(user: ContextUser): UserProfile {
   const now = new Date().toISOString();
-  const emailHandle =
-    user.email && !user.email.toLowerCase().endsWith('@privaterelay.appleid.com')
-      ? user.email.split('@')[0]
-      : '';
+  const emailHandle = user.email ? user.email.split('@')[0] : '';
   const initialName = user.displayName || ('username' in user && user.username) || emailHandle || 'Habimora User';
   return {
     userId: user.uid,
@@ -206,7 +205,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const flushingRef = useRef(false);
   const activeUidRef = useRef<string | null>(null);
-  const activeAuthProviderRef = useRef<'google' | 'apple' | 'password'>('google');
+  const activeAuthProviderRef = useRef<'google' | 'password'>('google');
   const toastTimerRef = useRef<number | null>(null);
   const lockRef = useRef(createActionLock());
   const profileRef = useRef<UserProfile | null>(null);
@@ -506,9 +505,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (prevUid && prevUid !== nextUser.uid) {
           clearUserDraftsAndPrefs(prevUid);
         }
-        const provider: 'google' | 'apple' = nextUser.providerData.some((p) => p.providerId === 'apple.com')
-          ? 'apple'
-          : 'google';
+        const provider: 'google' = 'google';
         activeUidRef.current = nextUser.uid;
         activeAuthProviderRef.current = provider;
         writeSessionHint(true);
@@ -634,44 +631,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, []);
 
-  const signInWithApple = useCallback(async () => {
-    await lockRef.current.run('auth_apple', async () => {
-      setAuthError(null);
-      try {
-        if (shouldPreferRedirectAuth()) {
-          markPendingRedirect();
-          await signInWithRedirect(auth, appleProvider, popupResolver);
-          return;
-        }
-        await signInWithPopup(auth, appleProvider, popupResolver);
-      } catch (error) {
-        const code = (error as { code?: string })?.code ?? '';
-        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-          return;
-        }
-        if (
-          code === 'auth/popup-blocked' ||
-          code === 'auth/operation-not-supported-in-this-environment'
-        ) {
-          try {
-            markPendingRedirect();
-            await signInWithRedirect(auth, appleProvider, popupResolver);
-            return;
-          } catch (redirectErr) {
-            clearPendingRedirect();
-            const norm = normalizeAppError(redirectErr, 'auth');
-            setAuthError(norm.message);
-            void trackEvent('api_error', { errorCode: norm.code, flow: 'apple_signin_redirect' });
-            return;
-          }
-        }
-        const norm = normalizeAppError(error, 'auth');
-        setAuthError(norm.message);
-        void trackEvent('api_error', { errorCode: norm.code, flow: 'apple_signin' });
-      }
-    });
-  }, []);
-
   const signInWithUsernamePassword = useCallback(async (username: string, password: string) => {
     await lockRef.current.run('auth_password_signin', async () => {
       setAuthError(null);
@@ -693,7 +652,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           await syncUserAccount(appUser);
         }
       } catch (error) {
-        const msg = error instanceof Error ? error.message : 'Invalid username or password.';
+        const msg = error instanceof Error ? error.message : tr(getCurrentStoredLanguage(), 'ctx.authInvalidCreds');
         setAuthError(msg);
         throw error;
       }
@@ -722,13 +681,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         return { recoveryKey: res.recoveryKey || '' };
       } catch (error) {
-        const msg = error instanceof Error ? error.message : 'Unable to register account.';
+        const msg = error instanceof Error ? error.message : tr(getCurrentStoredLanguage(), 'ctx.authUnableRegister');
         setAuthError(msg);
         throw error;
       }
     });
     if (!result.executed || !result.value) {
-      throw new Error('Registration in progress. Please wait.');
+      throw new Error(tr(getCurrentStoredLanguage(), 'ctx.authRegisterProgress'));
     }
     return result.value;
   }, [syncUserAccount]);
@@ -755,13 +714,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         return { newRecoveryKey: res.newRecoveryKey || '' };
       } catch (error) {
-        const msg = error instanceof Error ? error.message : 'Invalid recovery credentials.';
+        const msg = error instanceof Error ? error.message : tr(getCurrentStoredLanguage(), 'ctx.authInvalidRecovery');
         setAuthError(msg);
         throw error;
       }
     });
     if (!result.executed || !result.value) {
-      throw new Error('Password reset in progress. Please wait.');
+      throw new Error(tr(getCurrentStoredLanguage(), 'ctx.authResetProgress'));
     }
     return result.value;
   }, [syncUserAccount]);
@@ -794,12 +753,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createSyncOperation(user.uid, 'upsert_profile', user.uid, updatedProfile as unknown as Record<string, unknown>)
       );
     }
-    showToast(`Username updated to @${res.username}`);
+    showToast(translate(getCurrentStoredLanguage(), 'toastx.usernameUpdated', { username: res.username }));
   }, [queueMutation, showToast, user]);
 
   const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
     await apiChangePassword(currentPassword, newPassword);
-    showToast('Password updated securely.');
+    showToast(translate(getCurrentStoredLanguage(), 'toastx.passwordUpdated'));
   }, [showToast]);
 
   const linkUsername = useCallback(async (username: string, password: string) => {
@@ -843,7 +802,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createSyncOperation(user.uid, 'upsert_profile', user.uid, updatedProfile as unknown as Record<string, unknown>)
       );
     }
-    showToast('Username and password login enabled.');
+    showToast(translate(getCurrentStoredLanguage(), 'toastx.usernameEnabled'));
     return { recoveryKey: res.recoveryKey };
   }, [queueMutation, showToast, user]);
 
@@ -913,7 +872,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       acceptedPrivacyVersion: LEGAL_POLICY_VERSION,
       acceptedLegalAt: now,
     });
-    showToast('Updated Terms and Privacy acknowledgement saved.');
+    showToast(translate(getCurrentStoredLanguage(), 'toastx.legalSaved'));
   }, [showToast, updateProfile]);
 
   const completeOnboarding = useCallback(
@@ -1048,7 +1007,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         writeJson(cacheKey(user.uid, 'habits'), next);
         queueMutation(user.uid, createSyncOperation(user.uid, 'upsert_habit', habit.id, habit as unknown as Record<string, unknown>));
         void trackEvent('habit_created', { habitType: habit.habitType, categoryId: habit.categoryId });
-        showToast(`Added "${habit.name}"`);
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.habitAdded', { name: habit.name }));
         return habit;
       });
       return result.executed ? (result.value ?? null) : null;
@@ -1104,7 +1063,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       for (const e of relatedEntries) {
         queueMutation(user.uid, createSyncOperation(user.uid, 'delete_entry', e.id, {}));
       }
-      if (target) showToast(`Deleted "${target.name}"`);
+      if (target) showToast(translate(getCurrentStoredLanguage(), 'toastx.habitDeleted', { name: target.name }));
     },
     [queueMutation, showToast, user]
   );
@@ -1112,7 +1071,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const pauseHabit = useCallback(
     async (habitId: string) => {
       await updateHabit(habitId, { status: 'paused', pausedFrom: todayKey });
-      showToast('Habit paused — past history preserved.');
+      showToast(translate(getCurrentStoredLanguage(), 'toastx.habitPaused'));
     },
     [showToast, todayKey, updateHabit]
   );
@@ -1120,7 +1079,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resumeHabit = useCallback(
     async (habitId: string) => {
       await updateHabit(habitId, { status: 'active', pausedFrom: null });
-      showToast('Habit resumed.');
+      showToast(translate(getCurrentStoredLanguage(), 'toastx.habitResumed'));
     },
     [showToast, updateHabit]
   );
@@ -1129,7 +1088,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (habitId: string) => {
       await updateHabit(habitId, { status: 'archived' });
       void trackEvent('habit_archived');
-      showToast('Habit archived.');
+      showToast(translate(getCurrentStoredLanguage(), 'toastx.habitArchived'));
     },
     [showToast, updateHabit]
   );
@@ -1137,7 +1096,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const restoreHabit = useCallback(
     async (habitId: string) => {
       await updateHabit(habitId, { status: 'active', pausedFrom: null });
-      showToast('Habit restored.');
+      showToast(translate(getCurrentStoredLanguage(), 'toastx.habitRestored'));
     },
     [showToast, updateHabit]
   );
@@ -1147,7 +1106,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const source = habitsRef.current.find((h) => h.id === habitId);
       if (!source) return;
       await createHabit({
-        name: `${source.name} (copy)`,
+        name: tr(getCurrentStoredLanguage(), 'ctx.habitCopySuffix', { name: source.name }),
         description: source.description,
         reason: source.reason,
         categoryId: source.categoryId,
@@ -1264,7 +1223,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ) => {
       if (!user) return;
       if (dateKey > todayKey) {
-        showToast('Upcoming habits cannot be logged ahead of time.');
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.futureHabitBlocked'));
         return;
       }
       const habit = habitsRef.current.find((h) => h.id === habitId);
@@ -1301,8 +1260,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (habitId: string, dateKey: string, originEl?: HTMLElement | null) => {
       if (!user) return;
       await lockRef.current.run(`toggle_${habitId}_${dateKey}`, async () => {
+        const lang = getCurrentStoredLanguage();
         if (dateKey > todayKey) {
-          showToast('Upcoming habits cannot be logged ahead of time.');
+          showToast(translate(lang, 'toastx.futureHabitBlocked'));
           return;
         }
         const habit = habitsRef.current.find((h) => h.id === habitId);
@@ -1317,9 +1277,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         if (prevEntry?.completionStatus === 'completed') {
           await clearHabitEntry(habitId, dateKey);
-          showToast(`Unmarked "${habit.name}"`, 'Undo', () => {
-            upsertEntryInternal(prevEntry);
-          });
+          showToast(
+            translate(lang, 'toastx.habitUnmarked', { name: habit.name }),
+            translate(lang, 'toastx.undo'),
+            () => {
+              upsertEntryInternal(prevEntry);
+            }
+          );
         } else {
           const now = new Date().toISOString();
           const entry: HabitEntry = {
@@ -1337,10 +1301,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           upsertEntryInternal(entry);
           evaluateHabitCelebrations(habit, dateKey, entriesRef.current, originEl);
           void trackEvent('habit_completed', { habitType: habit.habitType, categoryId: habit.categoryId });
-          showToast(`Completed "${habit.name}"`, 'Undo', () => {
-            if (prevEntry) upsertEntryInternal(prevEntry);
-            else void clearHabitEntry(habitId, dateKey);
-          });
+          showToast(
+            translate(lang, 'toastx.habitCompleted', { name: habit.name }),
+            translate(lang, 'toastx.undo'),
+            () => {
+              if (prevEntry) upsertEntryInternal(prevEntry);
+              else void clearHabitEntry(habitId, dateKey);
+            }
+          );
         }
       });
     },
@@ -1349,10 +1317,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const protectHabitDay = useCallback(
     async (habitId: string, dateKey: string) => {
+      const lang = getCurrentStoredLanguage();
       const currentProfile = profileRef.current;
       if (!user || !currentProfile) return;
       if (currentProfile.streakProtectionsRemaining <= 0) {
-        showToast('No streak protections remaining.');
+        showToast(translate(lang, 'toastx.noProtections'));
         return;
       }
       const habit = habitsRef.current.find((h) => h.id === habitId);
@@ -1373,7 +1342,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       upsertEntryInternal(entry);
       await updateProfile({ streakProtectionsRemaining: Math.max(0, currentProfile.streakProtectionsRemaining - 1) });
-      showToast('Day marked protected.');
+      showToast(translate(lang, 'toastx.dayProtected'));
     },
     [showToast, updateProfile, upsertEntryInternal, user]
   );
@@ -1381,6 +1350,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const applyAISuggestion = useCallback(
     async (action: AISuggestedAction) => {
       if (!user) return;
+      const lang = getCurrentStoredLanguage();
       const currentHabits = habitsRef.current;
       const res = applyAISuggestionToHabits(currentHabits, action, todayKey, user.uid);
       if (res.created) {
@@ -1389,10 +1359,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setHabits(next);
         writeJson(cacheKey(user.uid, 'habits'), next);
         queueMutation(user.uid, createSyncOperation(user.uid, 'upsert_habit', res.created.id, res.created as unknown as Record<string, unknown>));
-        showToast(`Created "${res.created.name}"`);
+        showToast(translate(lang, 'toastx.habitCreated', { name: res.created.name }));
       } else if (res.updated) {
         await updateHabit(res.updated.id, res.updated);
-        showToast(`Updated "${res.updated.name}"`);
+        showToast(translate(lang, 'toastx.habitUpdated', { name: res.updated.name }));
       }
     },
     [queueMutation, showToast, todayKey, updateHabit, user]
@@ -1493,8 +1463,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteAccountData = useCallback(async () => {
     if (!user) return;
+    const lang = getCurrentStoredLanguage();
     if (!navigator.onLine) {
-      showToast('Connect to the internet to permanently delete your cloud data.');
+      showToast(translate(lang, 'toastx.deleteOffline'));
       return;
     }
     await lockRef.current.run('delete_account', async () => {
@@ -1528,14 +1499,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         failedSections.push('habits & profile');
       }
       if (failedSections.length > 0) {
-        showToast(`Could not delete cloud data (${failedSections.join(', ')}). Check your connection and retry.`);
+        await serverDataRepository
+          .deleteAllUserData(uid, {
+            phase: 'firebase_failed',
+            error: `Cloud delete incomplete: ${failedSections.join(', ')}`,
+          })
+          .catch(() => undefined);
+        showToast(translate(lang, 'toastx.deletePartialLocked', { sections: failedSections.join(', ') }));
         return;
       }
-      if (activeAuthProviderRef.current === 'password' || Boolean(profileRef.current?.username)) {
-        try {
-          await serverDataRepository.deleteAllUserData(uid);
-        } catch {
-          // Best effort for linked credentials
+      try {
+        await serverDataRepository.deleteAllUserData(uid, { phase: 'complete' });
+      } catch {
+        if (activeAuthProviderRef.current === 'password' || Boolean(profileRef.current?.username)) {
+          showToast(translate(lang, 'toastx.deleteServerRetry'));
+          return;
         }
       }
       const keys = [
@@ -1593,7 +1571,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast,
         dismissToast,
         signInWithGoogle,
-        signInWithApple,
         signInWithUsernamePassword,
         registerWithUsernamePassword,
         resetPasswordWithRecovery,

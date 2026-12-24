@@ -6,6 +6,7 @@
 import type { AISuggestedAction, Habit, HabitEntry, WeekdayNumber } from './types';
 import { buildAIContextPayload } from './analytics';
 
+import type { AppLanguage } from './i18n';
 import type { buildHealthContextForAI } from './health';
 
 export type HealthAIContext = ReturnType<typeof buildHealthContextForAI>;
@@ -14,6 +15,7 @@ export interface AIReviewRequest {
   reviewType: 'daily' | 'weekly' | 'monthly';
   context: ReturnType<typeof buildAIContextPayload>;
   healthContext?: HealthAIContext | null;
+  language?: AppLanguage;
 }
 
 export interface AIReviewResponse {
@@ -31,6 +33,7 @@ export interface AIChatRequest {
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
   context: ReturnType<typeof buildAIContextPayload>;
   healthContext?: HealthAIContext | null;
+  language?: AppLanguage;
 }
 
 export interface AIChatResponse {

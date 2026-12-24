@@ -9,7 +9,12 @@
  * See /NATIVE_ARCHITECTURE.md for the iOS HealthKit & Android Health Connect integration spec.
  */
 
-import type { StepDataSource } from '../core';
+import {
+  getCurrentStoredLanguage,
+  tr,
+  type AppLanguage,
+  type StepDataSource,
+} from '../core';
 import { createStepDetectorState, processAccelerationSample } from '../core/trackers';
 
 export interface ActivitySensorCapabilities {
@@ -21,7 +26,7 @@ export interface ActivitySensorCapabilities {
   explanation: string;
 }
 
-export function detectActivityCapabilities(): ActivitySensorCapabilities {
+export function detectActivityCapabilities(lang: AppLanguage = getCurrentStoredLanguage()): ActivitySensorCapabilities {
   if (typeof window === 'undefined') {
     return {
       healthKitAvailable: false,
@@ -29,7 +34,7 @@ export function detectActivityCapabilities(): ActivitySensorCapabilities {
       deviceMotionSupported: false,
       platform: 'web',
       activeSource: 'unavailable',
-      explanation: 'Sensor APIs are unavailable outside a device runtime.',
+      explanation: tr(lang, 'bridge.noWindow'),
     };
   }
 
@@ -51,7 +56,7 @@ export function detectActivityCapabilities(): ActivitySensorCapabilities {
       deviceMotionSupported: true,
       platform: 'ios_native',
       activeSource: 'healthkit',
-      explanation: 'Connected to Apple HealthKit for automatic daily step totals.',
+      explanation: tr(lang, 'bridge.ios'),
     };
   }
   if (native?.platform === 'android_native' && native.healthConnectAvailable) {
@@ -61,7 +66,7 @@ export function detectActivityCapabilities(): ActivitySensorCapabilities {
       deviceMotionSupported: true,
       platform: 'android_native',
       activeSource: 'health_connect',
-      explanation: 'Connected to Android Health Connect for automatic daily step totals.',
+      explanation: tr(lang, 'bridge.android'),
     };
   }
 
@@ -72,19 +77,18 @@ export function detectActivityCapabilities(): ActivitySensorCapabilities {
     deviceMotionSupported: motionSupported,
     platform: 'web',
     activeSource: motionSupported ? 'device_motion' : 'manual',
-    explanation: motionSupported
-      ? 'Tap "Start live counter" while walking with your phone to count steps via motion sensors, or use the quick-add buttons below.'
-      : 'This browser does not expose motion sensors. Use the quick-add buttons or enter today’s total manually.',
+    explanation: motionSupported ? tr(lang, 'bridge.motion') : tr(lang, 'bridge.manualOnly'),
   };
 }
 
 export async function startDeviceMotionPedometer(
   onStep: () => void
 ): Promise<{ ok: true; stop: () => void } | { ok: false; message: string }> {
+  const lang = getCurrentStoredLanguage();
   if (typeof window === 'undefined' || typeof DeviceMotionEvent === 'undefined') {
     return {
       ok: false,
-      message: 'Motion sensors are not supported on this browser. Use quick-add buttons instead.',
+      message: tr(lang, 'bridge.noMotionSupport'),
     };
   }
 
@@ -97,13 +101,13 @@ export async function startDeviceMotionPedometer(
       if (perm !== 'granted') {
         return {
           ok: false,
-          message: 'Motion & Fitness permission was denied. You can still use quick-add step buttons.',
+          message: tr(lang, 'bridge.motionDenied'),
         };
       }
     } catch {
       return {
         ok: false,
-        message: 'Could not request motion permission on this device.',
+        message: tr(lang, 'bridge.motionPermError'),
       };
     }
   }
@@ -135,8 +139,9 @@ export async function requestNativeStepSync(): Promise<
   | { ok: true; steps: number; source: StepDataSource; dedupeKey: string }
   | { ok: false; reason: 'unsupported' | 'denied' | 'no_data'; message: string }
 > {
+  const lang = getCurrentStoredLanguage();
   if (typeof window === 'undefined') {
-    return { ok: false, reason: 'unsupported', message: 'Not available in this environment.' };
+    return { ok: false, reason: 'unsupported', message: tr(lang, 'bridge.envUnavailable') };
   }
   const win = window as unknown as {
     __EVERFORM_NATIVE_ACTIVITY__?: {
@@ -149,7 +154,7 @@ export async function requestNativeStepSync(): Promise<
     return {
       ok: false,
       reason: 'unsupported',
-      message: 'Background HealthKit / Health Connect sync activates in the native iOS/Android app. Use Live Counter or quick-add right here.',
+      message: tr(lang, 'bridge.nativeNote'),
     };
   }
 
@@ -159,7 +164,7 @@ export async function requestNativeStepSync(): Promise<
       return {
         ok: false,
         reason: 'denied',
-        message: 'Activity permission was declined. You can still log steps manually.',
+        message: tr(lang, 'bridge.activityDenied'),
       };
     }
     const reading = await bridge.readTodaySteps();
@@ -167,7 +172,7 @@ export async function requestNativeStepSync(): Promise<
       return {
         ok: false,
         reason: 'no_data',
-        message: 'No step reading available from device health storage yet.',
+        message: tr(lang, 'bridge.noStepData'),
       };
     }
     return { ok: true, ...reading };
@@ -175,22 +180,25 @@ export async function requestNativeStepSync(): Promise<
     return {
       ok: false,
       reason: 'denied',
-      message: 'Could not read device step data. Manual logging remains available.',
+      message: tr(lang, 'bridge.readError'),
     };
   }
 }
 
-export function formatStepSourceLabel(source: StepDataSource | 'unavailable'): string {
+export function formatStepSourceLabel(
+  source: StepDataSource | 'unavailable',
+  lang: AppLanguage = getCurrentStoredLanguage()
+): string {
   switch (source) {
     case 'healthkit':
-      return 'Apple HealthKit';
+      return tr(lang, 'bridge.srcHealthkit');
     case 'health_connect':
-      return 'Health Connect';
+      return tr(lang, 'bridge.srcHealthConnect');
     case 'device_motion':
-      return 'Live motion sensor';
+      return tr(lang, 'bridge.srcMotion');
     case 'manual':
-      return 'Manual entry';
+      return tr(lang, 'bridge.srcManual');
     default:
-      return 'Manual / Quick-add';
+      return tr(lang, 'bridge.srcQuickAdd');
   }
 }

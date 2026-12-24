@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../context/I18nContext';
 
 export const SkeletonBlock: React.FC<{ className?: string }> = ({ className = '' }) => (
   <div
@@ -7,8 +8,10 @@ export const SkeletonBlock: React.FC<{ className?: string }> = ({ className = ''
   />
 );
 
-export const DashboardSkeleton: React.FC = () => (
-  <div className="space-y-3" aria-label="Loading dashboard" role="status">
+export const DashboardSkeleton: React.FC = () => {
+  const { tx } = useI18n();
+  return (
+  <div className="space-y-3" aria-label={tx('ui.loadingDashboard')} role="status">
     <div className="space-y-2 pb-2 border-b border-[var(--ef-border)]/50">
       <div className="flex items-center justify-between gap-2">
         <SkeletonBlock className="h-3.5 w-32" />
@@ -38,10 +41,13 @@ export const DashboardSkeleton: React.FC = () => (
       ))}
     </div>
   </div>
-);
+  );
+};
 
-export const HealthSkeleton: React.FC = () => (
-  <div className="space-y-4" aria-label="Loading health records" role="status">
+export const HealthSkeleton: React.FC = () => {
+  const { tx } = useI18n();
+  return (
+  <div className="space-y-4" aria-label={tx('ui.loadingHealth')} role="status">
     <div className="rounded-[22px] border border-[var(--ef-border)]/70 bg-[var(--ef-surface)] p-4 space-y-3">
       <div className="flex items-center justify-between">
         <SkeletonBlock className="h-5 w-36" />
@@ -64,10 +70,13 @@ export const HealthSkeleton: React.FC = () => (
       ))}
     </div>
   </div>
-);
+  );
+};
 
-export const JournalSkeleton: React.FC = () => (
-  <div className="space-y-3" aria-label="Loading journal entries" role="status">
+export const JournalSkeleton: React.FC = () => {
+  const { tx } = useI18n();
+  return (
+  <div className="space-y-3" aria-label={tx('ui.loadingJournal')} role="status">
     {[1, 2].map((k) => (
       <div
         key={k}
@@ -88,10 +97,13 @@ export const JournalSkeleton: React.FC = () => (
       </div>
     ))}
   </div>
-);
+  );
+};
 
-export const CommunitySkeleton: React.FC = () => (
-  <div className="space-y-3" aria-label="Loading community" role="status">
+export const CommunitySkeleton: React.FC = () => {
+  const { tx } = useI18n();
+  return (
+  <div className="space-y-3" aria-label={tx('ui.loadingCommunity')} role="status">
     {[1, 2, 3].map((k) => (
       <div
         key={k}
@@ -105,10 +117,13 @@ export const CommunitySkeleton: React.FC = () => (
       </div>
     ))}
   </div>
-);
+  );
+};
 
-export const SpacesSkeleton: React.FC = () => (
-  <div className="grid grid-cols-1 gap-3" aria-label="Loading spaces" role="status">
+export const SpacesSkeleton: React.FC = () => {
+  const { tx } = useI18n();
+  return (
+  <div className="grid grid-cols-1 gap-3" aria-label={tx('ui.loadingSpaces')} role="status">
     {[1, 2].map((k) => (
       <div
         key={k}
@@ -122,10 +137,13 @@ export const SpacesSkeleton: React.FC = () => (
       </div>
     ))}
   </div>
-);
+  );
+};
 
-export const SettingsSkeleton: React.FC = () => (
-  <div className="max-w-md lg:max-w-2xl mx-auto px-5 py-6 space-y-5" aria-label="Loading settings" role="status">
+export const SettingsSkeleton: React.FC = () => {
+  const { tx } = useI18n();
+  return (
+  <div className="max-w-md lg:max-w-2xl mx-auto px-5 py-6 space-y-5" aria-label={tx('ui.loadingSettings')} role="status">
     <div className="rounded-[24px] border border-[var(--ef-border)]/70 bg-[var(--ef-surface)] p-5 space-y-4">
       <div className="flex items-center gap-3.5">
         <SkeletonBlock className="w-12 h-12 rounded-full" />
@@ -141,4 +159,5 @@ export const SettingsSkeleton: React.FC = () => (
       <SkeletonBlock className="h-11 w-full rounded-2xl" />
     </div>
   </div>
-);
+  );
+};

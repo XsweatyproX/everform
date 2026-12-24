@@ -3,10 +3,13 @@ import { Check, Info, X } from 'lucide-react';
 import {
   ACTIVITY_PREFERENCE_OPTIONS,
   AGE_RANGE_OPTIONS,
+  getLocalizedActivityPreference,
+  getLocalizedAgeOption,
   getPersonalizedWellnessGuidance,
   type ActivityLevel,
   type AgeRange,
 } from '../core';
+import { useI18n } from '../context/I18nContext';
 import { useWellness } from '../context/WellnessContext';
 
 export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void }> = ({
@@ -14,6 +17,7 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
   onClose,
 }) => {
   const { wellnessProfile, weeklySteps, updateWellnessProfile, isPending } = useWellness();
+  const { language, tx, formatNumber } = useI18n();
 
   const [ageRange, setAgeRange] = useState<AgeRange>(wellnessProfile.ageRange);
   const [activityLevel, setActivityLevel] = useState<ActivityLevel>(wellnessProfile.activityLevel);
@@ -44,7 +48,8 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
 
   const previewGuidance = getPersonalizedWellnessGuidance(
     { ageRange, activityLevel },
-    weeklySteps.averageSteps
+    weeklySteps.averageSteps,
+    language
   );
 
   const toggleActivity = (item: string) => {
@@ -78,13 +83,13 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
       >
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-editorial text-[24px] font-semibold">Wellness profile</h2>
-            <p className="text-[12px] text-[var(--ef-ink-secondary)]">Age range only — no exact birth date stored</p>
+            <h2 className="font-editorial text-[24px] font-semibold">{tx('wProf.title')}</h2>
+            <p className="text-[12px] text-[var(--ef-ink-secondary)]">{tx('wProf.noDobNote')}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close wellness profile"
+            aria-label={tx('wProf.closeAria')}
             className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center"
           >
             <X className="w-4 h-4" />
@@ -92,35 +97,45 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
         </div>
 
         <div className="space-y-2">
-          <label className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Age range</label>
+          <label className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{tx('wProf.ageLabel')}</label>
           <select
             value={ageRange}
             onChange={(e) => setAgeRange(e.target.value as AgeRange)}
             className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-[14px]"
           >
             {AGE_RANGE_OPTIONS.map((o) => (
-              <option key={o.id} value={o.id}>{o.label}</option>
+              <option key={o.id} value={o.id}>
+                {getLocalizedAgeOption(language, o.id, o).label}
+              </option>
             ))}
           </select>
         </div>
 
         <div className="space-y-2">
-          <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)] block">Current pace</span>
+          <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)] block">{tx('wProf.paceLabel')}</span>
           <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)]">
-            {(['gentle', 'moderate', 'active'] as ActivityLevel[]).map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => setActivityLevel(lvl)}
-                className={`tap-press min-h-[38px] rounded-xl text-[13px] capitalize ${
-                  activityLevel === lvl
-                    ? 'bg-[var(--ef-elevated)] font-semibold text-[var(--ef-ink)]'
-                    : 'text-[var(--ef-ink-secondary)]'
-                }`}
-              >
-                {lvl}
-              </button>
-            ))}
+            {(['gentle', 'moderate', 'active'] as ActivityLevel[]).map((lvl) => {
+              const label =
+                lvl === 'gentle'
+                  ? tx('wProf.paceGentle')
+                  : lvl === 'moderate'
+                    ? tx('wProf.paceModerate')
+                    : tx('wProf.paceActive');
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => setActivityLevel(lvl)}
+                  className={`tap-press min-h-[38px] rounded-xl text-[13px] ${
+                    activityLevel === lvl
+                      ? 'bg-[var(--ef-elevated)] font-semibold text-[var(--ef-ink)]'
+                      : 'text-[var(--ef-ink-secondary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -136,21 +151,21 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
               onClick={() => setDailyStepGoal(previewGuidance.suggestedStepGoal)}
               className="tap-press px-3 min-h-[32px] rounded-full border border-[var(--ef-border)] text-[11px] font-medium"
             >
-              Use {previewGuidance.suggestedStepGoal.toLocaleString()} steps
+              {tx('wProf.useStepsBtn', { steps: formatNumber(previewGuidance.suggestedStepGoal) })}
             </button>
             <button
               type="button"
               onClick={() => setDailyWaterGoalMl(previewGuidance.suggestedWaterMl)}
               className="tap-press px-3 min-h-[32px] rounded-full border border-[var(--ef-border)] text-[11px] font-medium"
             >
-              Use {previewGuidance.suggestedWaterMl} ml water
+              {tx('wProf.useWaterBtn', { ml: formatNumber(previewGuidance.suggestedWaterMl) })}
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1.5">
-            <span className="text-[12px] text-[var(--ef-ink-secondary)] block">Daily step goal</span>
+            <span className="text-[12px] text-[var(--ef-ink-secondary)] block">{tx('wProf.stepGoalLabel')}</span>
             <input
               type="number"
               min={500}
@@ -162,7 +177,7 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
             />
           </label>
           <label className="space-y-1.5">
-            <span className="text-[12px] text-[var(--ef-ink-secondary)] block">Water goal (ml)</span>
+            <span className="text-[12px] text-[var(--ef-ink-secondary)] block">{tx('wProf.waterGoalLabel')}</span>
             <input
               type="number"
               min={250}
@@ -177,7 +192,7 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
 
         <div className="flex flex-col gap-2 text-[13px]">
           <label className="flex items-center justify-between gap-3">
-            <span>Show daily step goal</span>
+            <span>{tx('wProf.trackSteps')}</span>
             <input
               type="checkbox"
               checked={stepGoalEnabled}
@@ -186,7 +201,7 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
             />
           </label>
           <label className="flex items-center justify-between gap-3">
-            <span>Show daily hydration goal</span>
+            <span>{tx('wProf.trackWater')}</span>
             <input
               type="checkbox"
               checked={waterGoalEnabled}
@@ -198,7 +213,7 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
 
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1.5">
-            <span className="text-[12px] text-[var(--ef-ink-secondary)] block">Preferred bedtime</span>
+            <span className="text-[12px] text-[var(--ef-ink-secondary)] block">{tx('wProf.bedtimeLabel')}</span>
             <input
               type="time"
               value={preferredBedtime}
@@ -207,7 +222,7 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
             />
           </label>
           <label className="space-y-1.5">
-            <span className="text-[12px] text-[var(--ef-ink-secondary)] block">Wake-up time</span>
+            <span className="text-[12px] text-[var(--ef-ink-secondary)] block">{tx('wProf.waketimeLabel')}</span>
             <input
               type="time"
               value={preferredWakeTime}
@@ -218,7 +233,7 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
         </div>
 
         <div className="space-y-2">
-          <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)] block">Activities you enjoy</span>
+          <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)] block">{tx('wProf.preferredActivities')}</span>
           <div className="flex flex-wrap gap-1.5">
             {ACTIVITY_PREFERENCE_OPTIONS.map((opt) => {
               const active = preferredActivities.includes(opt);
@@ -234,7 +249,7 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
                   }`}
                 >
                   {active && <Check className="w-3 h-3 text-[var(--ef-coral)]" />}
-                  {opt}
+                  {getLocalizedActivityPreference(language, opt)}
                 </button>
               );
             })}
@@ -242,13 +257,13 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
         </div>
 
         <label className="block space-y-1.5">
-          <span className="text-[12px] text-[var(--ef-ink-secondary)] block">Optional accessibility or comfort note</span>
+          <span className="text-[12px] text-[var(--ef-ink-secondary)] block">{tx('wProf.accessNote')}</span>
           <input
             type="text"
             maxLength={240}
             value={accessibilityNote}
             onChange={(e) => setAccessibilityNote(e.target.value)}
-            placeholder="e.g., seated stretches preferred"
+            placeholder={tx('wProf.accessPlaceholder')}
             className="w-full min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-[13px]"
           />
         </label>
@@ -258,7 +273,7 @@ export const WellnessProfileSheet: React.FC<{ open: boolean; onClose: () => void
           disabled={isPending('wellness_profile_save')}
           className="tap-press w-full min-h-[48px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold disabled:opacity-60"
         >
-          {isPending('wellness_profile_save') ? 'Saving…' : 'Save preferences'}
+          {isPending('wellness_profile_save') ? tx('wellnessUI.savingBtn') : tx('wProf.savePrefs')}
         </button>
       </form>
     </div>

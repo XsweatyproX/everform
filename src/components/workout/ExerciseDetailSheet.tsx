@@ -1,14 +1,16 @@
 import React from 'react';
 import { Award, Plus, Star } from 'lucide-react';
 import {
-  EQUIPMENT_LABELS,
-  FITNESS_SAFETY_DISCLAIMER,
-  MUSCLE_GROUP_LABELS,
-  TRACKING_TYPE_LABELS,
   formatDurationCompact,
   formatWeight,
+  getLocalizedDisclaimer,
+  getLocalizedEquipmentLabel,
+  getLocalizedMuscleGroupLabel,
+  getLocalizedTrackingTypeLabel,
+  getLocalizedWorkoutMeta,
   type ExerciseDefinition,
 } from '../../core';
+import { useI18n } from '../../context/I18nContext';
 import { useWorkouts } from '../../context/WorkoutContext';
 import { BottomSheet } from '../ui/BottomSheet';
 import { OnyxIcon } from '../ui/Icon';
@@ -25,8 +27,9 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
   exercise,
   onClose,
   onSelectForUse,
-  selectLabel = 'Add to workout',
+  selectLabel,
 }) => {
+  const { language, tx, formatNumber } = useI18n();
   const {
     weightUnit,
     favoriteExerciseIds,
@@ -39,13 +42,14 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
   const isFav = favoriteExerciseIds.includes(exercise.id);
   const pr = personalRecords[exercise.id];
   const allTargets = [...exercise.primaryMuscles, ...exercise.secondaryMuscles];
+  const resolvedSelectLabel = selectLabel ?? tx('workoutUI.addToWorkout');
 
   return (
     <BottomSheet
       open={Boolean(exercise)}
       onClose={onClose}
       title={exercise.name}
-      subtitle={`${EQUIPMENT_LABELS[exercise.equipment]} · ${TRACKING_TYPE_LABELS[exercise.trackingType]}`}
+      subtitle={`${getLocalizedEquipmentLabel(language, exercise.equipment)} · ${getLocalizedTrackingTypeLabel(language, exercise.trackingType)}`}
     >
       <div className="space-y-4 pb-4">
         {/* Top muscle overview & favorite */}
@@ -60,7 +64,7 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
                   key={m}
                   className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)]"
                 >
-                  {MUSCLE_GROUP_LABELS[m]}
+                  {getLocalizedMuscleGroupLabel(language, m)}
                 </span>
               ))}
               {exercise.secondaryMuscles.map((m) => (
@@ -68,19 +72,19 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
                   key={m}
                   className="text-[11px] px-2.5 py-0.5 rounded-full border border-[var(--ef-border)] text-[var(--ef-ink-secondary)]"
                 >
-                  {MUSCLE_GROUP_LABELS[m]}
+                  {getLocalizedMuscleGroupLabel(language, m)}
                 </span>
               ))}
             </div>
-            <p className="text-[12px] text-[var(--ef-ink-secondary)] capitalize">
-              {exercise.category} · {exercise.difficulty}
-              {exercise.isCustom ? ' · Private custom exercise' : ''}
+            <p className="text-[12px] text-[var(--ef-ink-secondary)]">
+              {getLocalizedWorkoutMeta(language, exercise.category)} · {getLocalizedWorkoutMeta(language, exercise.difficulty)}
+              {exercise.isCustom ? ` · ${tx('workoutUI.privateCustom')}` : ''}
             </p>
           </div>
           <button
             type="button"
             onClick={() => toggleFavoriteExercise(exercise.id)}
-            aria-label={isFav ? 'Remove from favorite exercises' : 'Favorite exercise'}
+            aria-label={isFav ? tx('workoutUI.unfavoriteAria') : tx('workoutUI.favoriteAria')}
             className={`tap-press min-w-[40px] min-h-[40px] rounded-full border flex items-center justify-center shrink-0 ${
               isFav
                 ? 'border-[var(--hm-gold)] bg-[var(--hm-gold)]/15 text-[var(--hm-gold)]'
@@ -96,27 +100,27 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
           <div className="rounded-[18px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5 space-y-1.5">
             <div className="flex items-center gap-2 text-[12px] font-semibold text-[var(--hm-gold)]">
               <OnyxIcon icon={Award} size={15} />
-              <span>Your Personal Bests</span>
+              <span>{tx('workoutUI.personalBests')}</span>
             </div>
             <div className="flex flex-wrap gap-3 text-[13px] tabular-nums">
               {pr.maxWeightKg !== null && (
                 <span>
-                  Max weight: <strong>{formatWeight(pr.maxWeightKg, weightUnit)}</strong>
+                  {tx('workoutUI.maxWeight')} <strong>{formatWeight(pr.maxWeightKg, weightUnit, language)}</strong>
                 </span>
               )}
               {pr.maxReps !== null && (
                 <span>
-                  Best reps: <strong>{pr.maxReps}</strong>
+                  {tx('workoutUI.bestReps')} <strong>{formatNumber(pr.maxReps)}</strong>
                 </span>
               )}
               {pr.longestDurationSec !== null && (
                 <span>
-                  Best time: <strong>{formatDurationCompact(pr.longestDurationSec)}</strong>
+                  {tx('workoutUI.bestTime')} <strong>{formatDurationCompact(pr.longestDurationSec)}</strong>
                 </span>
               )}
               {pr.longestDistanceKm !== null && (
                 <span>
-                  Best distance: <strong>{pr.longestDistanceKm} km</strong>
+                  {tx('workoutUI.bestDistance')} <strong>{formatNumber(pr.longestDistanceKm)} {tx('workoutUI.kmUnit')}</strong>
                 </span>
               )}
             </div>
@@ -127,7 +131,7 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
         {exercise.instructions.length > 0 && (
           <div className="space-y-2">
             <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-ink-muted)]">
-              Execution Steps
+              {tx('workoutUI.executionSteps')}
             </h3>
             <ol className="space-y-2">
               {exercise.instructions.map((step, idx) => (
@@ -136,7 +140,7 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
                   className="flex items-start gap-2.5 text-[13px] text-[var(--ef-ink)] leading-relaxed"
                 >
                   <span className="w-5 h-5 rounded-full bg-[var(--ef-elevated)] border border-[var(--ef-border)] text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
-                    {idx + 1}
+                    {formatNumber(idx + 1)}
                   </span>
                   <span>{step}</span>
                 </li>
@@ -149,7 +153,7 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
         {exercise.formCues.length > 0 && (
           <div className="space-y-2">
             <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-ink-muted)]">
-              Form & Safety Cues
+              {tx('workoutUI.formSafetyCues')}
             </h3>
             <ul className="space-y-1.5">
               {exercise.formCues.map((cue, idx) => (
@@ -168,7 +172,7 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
         {exercise.variations.length > 0 && (
           <div className="space-y-1.5">
             <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--ef-ink-muted)]">
-              Variations
+              {tx('workoutUI.variations')}
             </h3>
             <div className="flex flex-wrap gap-1.5">
               {exercise.variations.map((v) => (
@@ -184,7 +188,7 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
         )}
 
         <p className="text-[11px] text-[var(--ef-ink-muted)] leading-relaxed">
-          {FITNESS_SAFETY_DISCLAIMER}
+          {getLocalizedDisclaimer(language, 'fitnessSafety')}
         </p>
 
         {onSelectForUse && (
@@ -197,7 +201,7 @@ export const ExerciseDetailSheet: React.FC<ExerciseDetailSheetProps> = ({
             className="tap-press w-full min-h-[48px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold inline-flex items-center justify-center gap-2"
           >
             <OnyxIcon icon={Plus} size={17} />
-            <span>{selectLabel}</span>
+            <span>{resolvedSelectLabel}</span>
           </button>
         )}
       </div>

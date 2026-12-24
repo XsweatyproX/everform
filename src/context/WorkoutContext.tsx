@@ -6,7 +6,10 @@ import {
   computePersonalRecords,
   detectNewRecordsForSession,
   generateSafeId,
+  getCurrentStoredLanguage,
   getPreviousExerciseLogs,
+  tr,
+  translate,
   type ActiveRestTimerState,
   type DetectedRecordBreak,
   type ExerciseDefinition,
@@ -417,7 +420,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
             try { navigator.vibrate([120, 60, 120]); } catch { /* noop */ }
           }
-          showToast(`Rest complete — ready for ${restTimer.exerciseName}`);
+          showToast(translate(getCurrentStoredLanguage(), 'toastx.restComplete', { name: restTimer.exerciseName }));
         }
         persistRestTimer(null);
       }
@@ -501,7 +504,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
         sessionId: null,
         updatedAt: new Date().toISOString(),
       });
-      showToast(`Planned "${r.name}" for ${dateKey}`);
+      showToast(tr(getCurrentStoredLanguage(), 'ctx.workoutPlanned', { name: r.name, date: dateKey }));
     },
     [effectiveRoutines, showToast, upsertSchedule, user]
   );
@@ -521,7 +524,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
         sessionId: null,
         updatedAt: new Date().toISOString(),
       });
-      showToast('Workout marked skipped.');
+      showToast(tr(getCurrentStoredLanguage(), 'ctx.workoutSkipped'));
     },
     [getPlannedForDate, showToast, upsertSchedule, user]
   );
@@ -553,7 +556,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
         sessionId: null,
         updatedAt: now,
       });
-      showToast(`Moved "${name}" to ${toDateKey}`);
+      showToast(tr(getCurrentStoredLanguage(), 'ctx.workoutMoved', { name, date: toDateKey }));
     },
     [getPlannedForDate, showToast, upsertSchedule, user]
   );
@@ -616,7 +619,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
       };
       await saveRoutine(routine);
       void trackEvent('routine_created', { collection: routine.collection });
-      showToast(`Created routine "${routine.name}"`);
+      showToast(tr(getCurrentStoredLanguage(), 'ctx.workoutRoutineCreated', { name: routine.name }));
       return routine;
     },
     [saveRoutine, showToast, user]
@@ -650,18 +653,19 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const src = effectiveRoutines.find((r) => r.id === routineId);
       if (!src) return null;
       const now = new Date().toISOString();
+      const lang = getCurrentStoredLanguage();
       const copy: WorkoutRoutine = {
         ...src,
         id: generateSafeId('wrot'),
         userId: user.uid,
-        name: `${src.name} (Copy)`.slice(0, 80),
+        name: tr(lang, 'ctx.habitCopySuffix', { name: src.name }).slice(0, 80),
         isPremade: false,
         archived: false,
         createdAt: now,
         updatedAt: now,
       };
       await saveRoutine(copy);
-      showToast(`Duplicated "${src.name}"`);
+      showToast(tr(lang, 'ctx.workoutRoutineDup', { name: src.name }));
       return copy;
     },
     [effectiveRoutines, saveRoutine, showToast, user]
@@ -672,7 +676,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const target = routines.find((r) => r.id === routineId);
       if (!target) return;
       await saveRoutine({ ...target, archived });
-      showToast(archived ? 'Routine archived.' : 'Routine restored.');
+      showToast(tr(getCurrentStoredLanguage(), archived ? 'ctx.workoutRoutineArch' : 'ctx.workoutRoutineRest'));
     },
     [routines, saveRoutine, showToast]
   );
@@ -691,7 +695,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
         entityId: routineId,
         payload: {},
       });
-      showToast('Routine removed (past workout history preserved).');
+      showToast(tr(getCurrentStoredLanguage(), 'ctx.workoutRoutineDel'));
     },
     [enqueueOp, showToast, user]
   );
@@ -721,7 +725,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
         entityId: ex.id,
         payload: ex,
       });
-      showToast(`Added custom exercise "${ex.name}"`);
+      showToast(tr(getCurrentStoredLanguage(), 'ctx.workoutExAdded', { name: ex.name }));
       return ex;
     },
     [enqueueOp, showToast, user]
@@ -741,7 +745,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
         entityId: exerciseId,
         payload: {},
       });
-      showToast('Custom exercise deleted.');
+      showToast(tr(getCurrentStoredLanguage(), 'ctx.workoutExDeleted'));
     },
     [enqueueOp, showToast, user]
   );
@@ -910,7 +914,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
     persistActiveSession(null);
     persistRestTimer(null);
     setWorkoutOverlayOpen(false);
-    showToast('Workout discarded.');
+    showToast(translate(getCurrentStoredLanguage(), 'toastx.workoutDiscarded'));
   }, [persistActiveSession, persistRestTimer, showToast]);
 
   const mutateActive = useCallback(
@@ -1183,7 +1187,10 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
           trigger: 'workout_set_completed',
           level: 'micro',
           element: originEl,
-          subtitle: `${ex.exerciseNameSnapshot} • Set ${setItem.setNumber}`,
+          subtitle: tr(getCurrentStoredLanguage(), 'ctx.workoutSetSub', {
+            name: ex.exerciseNameSnapshot,
+            num: setItem.setNumber,
+          }),
           dedupeKey: `wset_${setId}`,
         });
         if (ex.restSec > 0) {
@@ -1247,13 +1254,14 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
       exerciseCount: completed.exercises.length,
     });
 
+    const lang = getCurrentStoredLanguage();
     const prNotificationsAllowed = profile?.prNotificationsEnabled !== false;
     if (newRecords.length > 0 && prNotificationsAllowed) {
       void trackEvent('personal_record_unlocked', { count: newRecords.length });
       triggerCelebration({
         trigger: 'workout_pr',
         level: 'major',
-        subtitle: `${newRecords[0].exerciseName} — Personal Record`,
+        subtitle: tr(lang, 'ctx.workoutPrSub', { name: newRecords[0].exerciseName }),
         dedupeKey: `wpr_${completed.id}`,
       });
     } else {
@@ -1276,7 +1284,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
         );
         if (!alreadyDone && completed.scheduleDateKey <= todayKey) {
           await toggleHabitCompletion(linkedHabitId, completed.scheduleDateKey);
-          showToast(`Synced with habit "${targetHabit.name}"`);
+          showToast(tr(lang, 'ctx.workoutHabitSynced', { name: targetHabit.name }));
         }
       }
     } else if (habits.some((h) => h.status === 'active')) {
@@ -1319,7 +1327,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (rememberChoice) {
           await updateProfile({ linkedWorkoutHabitId: habitId });
         }
-        showToast('Workout completion logged to habit.');
+        showToast(tr(getCurrentStoredLanguage(), 'ctx.workoutHabitLogged'));
       }
       setLastFinishedSummary(null);
     },
@@ -1341,7 +1349,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
         entityId: updated.id,
         payload: updated,
       });
-      showToast('Workout log updated.');
+      showToast(translate(getCurrentStoredLanguage(), 'toastx.workoutUpdated'));
     },
     [enqueueOp, showToast, user]
   );
@@ -1360,7 +1368,7 @@ export const WorkoutProvider: React.FC<{ children: React.ReactNode }> = ({ child
         entityId: sessionId,
         payload: {},
       });
-      showToast('Workout log deleted.');
+      showToast(translate(getCurrentStoredLanguage(), 'toastx.workoutDeleted'));
     },
     [enqueueOp, showToast, user]
   );

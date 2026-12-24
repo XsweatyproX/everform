@@ -14,6 +14,7 @@
  */
 
 import { addDays, diffDays, getWeekday } from './dates';
+import { getCurrentStoredLanguage, getLangHtmlCode, getLocalizedWeekdayShort, translate, type AppLanguage } from './i18n';
 import { TIME_PATTERN } from './validation';
 import type { Habit, HabitCategoryId, HabitIconName, WeekdayNumber } from './types';
 
@@ -404,61 +405,68 @@ export function validateHealthItemInput(data: {
   reminderTimes: string[];
   startDate: string;
   endDate: string | null;
-}): string | null {
-  if (!data.name.trim()) return 'Please enter a name.';
-  if (data.name.trim().length > HEALTH_LIMITS.NAME_MAX) return `Name must be under ${HEALTH_LIMITS.NAME_MAX} characters.`;
+}, lang: AppLanguage = getCurrentStoredLanguage()): string | null {
+  if (!data.name.trim()) return translate(lang, 'errx.enterHealthName');
+  if (data.name.trim().length > HEALTH_LIMITS.NAME_MAX) return translate(lang, 'errx.healthNameTooLong');
   if (data.dosage.trim().length > HEALTH_LIMITS.DOSAGE_PLAIN_MAX) {
-    return `Dosage must be under ${HEALTH_LIMITS.DOSAGE_PLAIN_MAX} characters.`;
+    return translate(lang, 'errx.descTooLong', { max: HEALTH_LIMITS.DOSAGE_PLAIN_MAX });
   }
   if (data.instructions.trim().length > HEALTH_LIMITS.INSTRUCTIONS_PLAIN_MAX) {
-    return `Instructions must be under ${HEALTH_LIMITS.INSTRUCTIONS_PLAIN_MAX} characters.`;
+    return translate(lang, 'errx.descTooLong', { max: HEALTH_LIMITS.INSTRUCTIONS_PLAIN_MAX });
   }
   if (data.notes.trim().length > HEALTH_LIMITS.NOTES_PLAIN_MAX) {
-    return `Notes must be under ${HEALTH_LIMITS.NOTES_PLAIN_MAX} characters.`;
+    return translate(lang, 'errx.descTooLong', { max: HEALTH_LIMITS.NOTES_PLAIN_MAX });
   }
   if (data.scheduleType === 'specific_days' && data.daysOfWeek.length === 0) {
-    return 'Select at least one day of the week.';
+    return translate(lang, 'habitsx.noDaysSelected');
   }
   if (data.scheduleType === 'interval') {
     if (!data.intervalDays || data.intervalDays < 1 || data.intervalDays > HEALTH_LIMITS.MAX_INTERVAL_DAYS) {
-      return `Interval must be between 1 and ${HEALTH_LIMITS.MAX_INTERVAL_DAYS} days.`;
+      return translate(lang, 'errx.targetRange', { min: 1, max: HEALTH_LIMITS.MAX_INTERVAL_DAYS });
     }
   }
   if (data.reminderTimes.length > HEALTH_LIMITS.MAX_REMINDER_TIMES) {
-    return `You can add up to ${HEALTH_LIMITS.MAX_REMINDER_TIMES} reminder times per day.`;
+    return translate(lang, 'errx.targetRange', { min: 1, max: HEALTH_LIMITS.MAX_REMINDER_TIMES });
   }
   for (const t of data.reminderTimes) {
-    if (!TIME_PATTERN.test(t)) return 'Use valid 24-hour times (HH:MM).';
+    if (!TIME_PATTERN.test(t)) return translate(lang, 'errx.invalidTime');
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data.startDate)) return 'Choose a valid start date.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data.startDate)) return translate(lang, 'errx.invalidTime');
   if (data.endDate && (!/^\d{4}-\d{2}-\d{2}$/.test(data.endDate) || data.endDate < data.startDate)) {
-    return 'End date cannot be earlier than the start date.';
+    return translate(lang, 'errx.invalidTime');
   }
   return null;
 }
 
-export function formatHealthScheduleSummary(item: HealthItem): string {
+export function formatHealthScheduleSummary(item: HealthItem, lang: AppLanguage = 'English'): string {
   const times = item.reminderTimes.length > 0 ? item.reminderTimes.join(', ') : '';
-  let freq = 'Daily';
-  if (item.scheduleType === 'as_needed') return 'As needed';
+  let freq = translate(lang, 'habitsx.dailyLabel');
+  if (item.scheduleType === 'as_needed') return translate(lang, 'healthx.asNeeded');
   if (item.scheduleType === 'interval') {
-    freq = item.intervalDays === 1 ? 'Daily' : `Every ${item.intervalDays ?? 2} days`;
+    const raw = item.intervalDays === 1
+      ? translate(lang, 'habitsx.dailyLabel')
+      : translate(lang, 'habitsx.everyNDaysShort', { count: item.intervalDays ?? 2 });
+    freq = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : raw;
   } else if (item.scheduleType === 'specific_days') {
-    const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    freq = item.daysOfWeek.map((d) => names[d]).join(', ');
+    freq = item.daysOfWeek.map((d) => getLocalizedWeekdayShort(lang, d)).join(', ');
   }
   return times ? `${freq} · ${times}` : freq;
 }
 
-export function formatDueTimeLabel(hhmm: string): string {
-  if (hhmm === 'as_needed') return 'As needed';
+export function formatDueTimeLabel(hhmm: string, lang: AppLanguage = 'English'): string {
+  if (hhmm === 'as_needed') return translate(lang, 'healthx.asNeeded');
   const [hStr, mStr] = hhmm.split(':');
   const h = Number(hStr);
   const m = Number(mStr);
   if (!Number.isFinite(h) || !Number.isFinite(m)) return hhmm;
-  const suffix = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+  try {
+    const dt = new Date(2026, 0, 1, h, m, 0, 0);
+    return new Intl.DateTimeFormat(getLangHtmlCode(lang), { hour: 'numeric', minute: '2-digit' }).format(dt);
+  } catch {
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+  }
 }
 
 export function findMatchingHabitForHealthItem(item: HealthItem, habits: Habit[]): Habit | null {

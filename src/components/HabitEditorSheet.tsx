@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import {
+  getLocalizedAccentName,
+  getLocalizedHabitCategory,
+  getLocalizedWeekdayLetter,
   HABIT_CATEGORIES,
   LIMITS,
   validateHabitInput,
@@ -13,6 +16,7 @@ import {
   type WeekdayNumber,
 } from '../core';
 import { useApp } from '../context/AppContext';
+import { useI18n } from '../context/I18nContext';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { HABIT_ICON_OPTIONS, HabitIcon } from './AppIcons';
 import { ErrorCard } from './ErrorCard';
@@ -27,15 +31,7 @@ interface HabitEditorSheetProps {
   onClose: () => void;
 }
 
-const WEEKDAY_LABELS: Array<{ value: WeekdayNumber; label: string }> = [
-  { value: 1, label: 'M' },
-  { value: 2, label: 'T' },
-  { value: 3, label: 'W' },
-  { value: 4, label: 'T' },
-  { value: 5, label: 'F' },
-  { value: 6, label: 'S' },
-  { value: 0, label: 'S' },
-];
+const WEEKDAY_VALUES: WeekdayNumber[] = [1, 2, 3, 4, 5, 6, 0];
 
 interface NewHabitDraft {
   name: string;
@@ -71,6 +67,7 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
   onClose,
 }) => {
   const { user, profile } = useApp();
+  const { language, t, tx } = useI18n();
   const defaultReminder = profile?.preferredStartTime ?? '08:00';
 
   const [newDraft, setNewDraft, clearNewDraft] = useUserDraft<NewHabitDraft>(
@@ -160,14 +157,17 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const validationErr = validateHabitInput({
-      name,
-      targetValue,
-      targetUnit,
-      description,
-      reason,
-      reminderTime: reminderEnabled ? reminderTime : null,
-    });
+    const validationErr = validateHabitInput(
+      {
+        name,
+        targetValue,
+        targetUnit,
+        description,
+        reason,
+        reminderTime: reminderEnabled ? reminderTime : null,
+      },
+      language
+    );
     if (validationErr) {
       setError(validationErr);
       return;
@@ -217,7 +217,7 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label={initialHabit ? 'Edit habit' : 'Create habit'}
+      aria-label={initialHabit ? t('habitsx.editHabitTitle') : t('habitsx.newHabitTitle')}
       onClick={onClose}
     >
       <form
@@ -230,12 +230,12 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
           <div className="w-9 h-1 rounded-full bg-[var(--ef-border)] mx-auto mb-3 sm:hidden" />
           <div className="flex items-center justify-between">
             <h2 className="font-editorial text-2xl font-semibold">
-              {initialHabit ? 'Edit habit' : 'New habit'}
+              {initialHabit ? t('habitsx.editHabitTitle') : t('habitsx.newHabitTitle')}
             </h2>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t('action.close')}
               className="tap-press w-10 h-10 rounded-full flex items-center justify-center text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
             >
               <X className="w-5 h-5" />
@@ -251,7 +251,7 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
 
           {/* Name */}
           <label className="block space-y-1.5">
-            <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Habit name</span>
+            <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{t('habitsx.nameLabel')}</span>
             <input
               type="text"
               value={name}
@@ -260,7 +260,7 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
                 syncDraft({ name: e.target.value });
               }}
               maxLength={LIMITS.HABIT_NAME_MAX}
-              placeholder="e.g. reading, water, evening walk"
+              placeholder={t('habitsx.namePlaceholder')}
               autoFocus
               className="w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-4 py-3 text-[15px] text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] focus:outline-none focus:border-[var(--ef-coral)]"
             />
@@ -268,27 +268,27 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
 
           {/* Habit type segmented selector */}
           <div className="space-y-2">
-            <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Type</span>
+            <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{t('habitsx.typeLabel')}</span>
             <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[var(--ef-bg)] border border-[var(--ef-border)]">
               {(
                 [
-                  { id: 'check', label: 'Check' },
-                  { id: 'quantity', label: 'Amount' },
-                  { id: 'duration', label: 'Time' },
-                  { id: 'repetition', label: 'Reps' },
+                  { id: 'check', label: tx('habitEditor.checkShort') },
+                  { id: 'quantity', label: tx('habitEditor.amountShort') },
+                  { id: 'duration', label: tx('habitEditor.timeShort') },
+                  { id: 'repetition', label: tx('habitEditor.repsShort') },
                 ] as Array<{ id: HabitType; label: string }>
-              ).map((t) => (
+              ).map((opt) => (
                 <button
-                  key={t.id}
+                  key={opt.id}
                   type="button"
-                  onClick={() => handleTypeChange(t.id)}
+                  onClick={() => handleTypeChange(opt.id)}
                   className={`tap-press min-h-[38px] rounded-xl text-[13px] font-medium ${
-                    habitType === t.id
+                    habitType === opt.id
                       ? 'bg-[var(--ef-elevated)] text-[var(--ef-ink)]'
                       : 'text-[var(--ef-ink-secondary)]'
                   }`}
                 >
-                  {t.label}
+                  {opt.label}
                 </button>
               ))}
             </div>
@@ -298,7 +298,7 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
           {habitType !== 'check' && (
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1.5">
-                <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Daily target</span>
+                <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{t('habitsx.targetLabel')}</span>
                 <input
                   type="number"
                   min={1}
@@ -309,13 +309,13 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
                 />
               </label>
               <label className="space-y-1.5">
-                <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Unit</span>
+                <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{t('habitsx.unitLabel')}</span>
                 <input
                   type="text"
                   maxLength={LIMITS.TARGET_UNIT_MAX}
                   value={targetUnit}
                   onChange={(e) => setTargetUnit(e.target.value)}
-                  placeholder="pages, liters, min"
+                  placeholder={t('habitsx.unitPlaceholder')}
                   className="w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-4 py-2.5 text-[15px] text-[var(--ef-ink)] focus:outline-none focus:border-[var(--ef-coral)]"
                 />
               </label>
@@ -324,14 +324,14 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
 
           {/* Frequency */}
           <div className="space-y-2.5">
-            <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Schedule</span>
+            <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{t('habitsx.frequencyLabel')}</span>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(
                 [
-                  { id: 'daily', label: 'Every day' },
-                  { id: 'specific_days', label: 'Days' },
-                  { id: 'times_per_week', label: 'Per week' },
-                  { id: 'interval', label: 'Interval' },
+                  { id: 'daily', label: t('habitsx.freqDaily') },
+                  { id: 'specific_days', label: tx('habitEditor.specificDaysShort') },
+                  { id: 'times_per_week', label: tx('habitEditor.perWeekShort') },
+                  { id: 'interval', label: tx('habitEditor.intervalShort') },
                 ] as Array<{ id: FrequencyType; label: string }>
               ).map((f) => (
                 <button
@@ -351,20 +351,20 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
 
             {frequencyType === 'specific_days' && (
               <div className="flex items-center justify-between gap-1.5 pt-1">
-                {WEEKDAY_LABELS.map((d) => {
-                  const active = daysOfWeek.includes(d.value);
+                {WEEKDAY_VALUES.map((dayVal) => {
+                  const active = daysOfWeek.includes(dayVal);
                   return (
                     <button
-                      key={d.value}
+                      key={dayVal}
                       type="button"
-                      onClick={() => toggleDay(d.value)}
+                      onClick={() => toggleDay(dayVal)}
                       className={`tap-press flex-1 min-h-[42px] rounded-xl border text-[13px] font-medium ${
                         active
                           ? 'bg-[var(--ef-check-bg)] border-[var(--ef-check-bg)] text-[var(--ef-check-fg)]'
                           : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
                       }`}
                     >
-                      {d.label}
+                      {getLocalizedWeekdayLetter(language, dayVal).toUpperCase()}
                     </button>
                   );
                 })}
@@ -381,15 +381,15 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
                   onChange={(e) => setTimesPerWeek(Number(e.target.value))}
                   className="flex-1 accent-[var(--ef-coral)]"
                 />
-                <span className="text-sm font-medium tabular-nums min-w-[72px] text-right">
-                  {timesPerWeek}× / week
+                <span className="text-sm font-medium tabular-nums min-w-[72px] text-end">
+                  {t('habitsx.timesAWeekShort', { count: timesPerWeek })}
                 </span>
               </div>
             )}
 
             {frequencyType === 'interval' && (
               <div className="flex items-center gap-3 pt-1">
-                <span className="text-sm text-[var(--ef-ink-secondary)]">Repeat every</span>
+                <span className="text-sm text-[var(--ef-ink-secondary)]">{tx('habitEditor.repeatEvery')}</span>
                 <input
                   type="number"
                   min={2}
@@ -398,14 +398,14 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
                   onChange={(e) => setIntervalDays(Number(e.target.value))}
                   className="w-20 rounded-xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3 py-2 text-sm tabular-nums text-center"
                 />
-                <span className="text-sm text-[var(--ef-ink-secondary)]">days</span>
+                <span className="text-sm text-[var(--ef-ink-secondary)]">{tx('habitEditor.daysWord')}</span>
               </div>
             )}
           </div>
 
           {/* Icon picker */}
           <div className="space-y-2">
-            <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Icon</span>
+            <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{tx('habitEditor.icon')}</span>
             <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
               {HABIT_ICON_OPTIONS.slice(0, 10).map((opt) => {
                 const active = icon === opt.name;
@@ -434,10 +434,11 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
 
           {/* Colour accent picker */}
           <div className="space-y-2">
-            <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Colour accent</span>
+            <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{tx('habitEditor.colourAccent')}</span>
             <div className="flex items-center gap-2.5">
               {ACCENT_OPTIONS.map((opt) => {
                 const active = accent === opt.id;
+                const accentLabel = getLocalizedAccentName(language, opt.id);
                 return (
                   <button
                     key={opt.id}
@@ -446,8 +447,8 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
                       setAccent(opt.id);
                       syncDraft({ accent: opt.id });
                     }}
-                    title={opt.label}
-                    aria-label={opt.label}
+                    title={accentLabel}
+                    aria-label={accentLabel}
                     aria-pressed={active}
                     className={`tap-press w-10 h-10 rounded-full border flex items-center justify-center transition-all ${
                       active
@@ -472,7 +473,7 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
               onClick={() => setShowAdvanced((v) => !v)}
               className="w-full flex items-center justify-between py-2.5 text-sm text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)] min-h-[44px]"
             >
-              <span>More options (category, reminder, notes)</span>
+              <span>{tx('habitEditor.moreOptions')}</span>
               {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </button>
 
@@ -480,7 +481,7 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
               <div className="space-y-4 pt-2 pb-2">
                 <div className="grid grid-cols-2 gap-3">
                   <label className="space-y-1.5">
-                    <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Category</span>
+                    <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{t('habitsx.categoryLabel')}</span>
                     <select
                       value={categoryId}
                       onChange={(e) => setCategoryId(e.target.value as HabitCategoryId)}
@@ -488,13 +489,13 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
                     >
                       {HABIT_CATEGORIES.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.label}
+                          {getLocalizedHabitCategory(language, c.id)}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label className="space-y-1.5">
-                    <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Start date</span>
+                    <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{t('habitsx.startDate')}</span>
                     <input
                       type="date"
                       value={startDate}
@@ -506,8 +507,8 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
 
                 <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-4 py-3">
                   <div>
-                    <div className="text-sm font-medium text-[var(--ef-ink)]">Reminder time</div>
-                    <div className="text-xs text-[var(--ef-ink-secondary)]">Shown on your card</div>
+                    <div className="text-sm font-medium text-[var(--ef-ink)]">{t('habitsx.reminderTime')}</div>
+                    <div className="text-xs text-[var(--ef-ink-secondary)]">{tx('habitEditor.shownOnCard')}</div>
                   </div>
                   <div className="flex items-center gap-2.5">
                     {reminderEnabled && (
@@ -529,7 +530,7 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
                     >
                       <span
                         className={`block w-5 h-5 rounded-full bg-[var(--ef-surface)] transition-transform ${
-                          reminderEnabled ? 'translate-x-5' : 'translate-x-0'
+                          reminderEnabled ? 'translate-x-5 rtl:-translate-x-5' : 'translate-x-0'
                         }`}
                       />
                     </button>
@@ -537,31 +538,31 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
                 </div>
 
                 <label className="block space-y-1.5">
-                  <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Personal reason</span>
+                  <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{t('habitsx.reasonLabel')}</span>
                   <input
                     type="text"
                     maxLength={LIMITS.HABIT_REASON_MAX}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder="Why this habit matters to you"
+                    placeholder={t('habitsx.reasonPlaceholder')}
                     className="w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-4 py-2.5 text-sm text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)]"
                   />
                 </label>
 
                 <label className="block space-y-1.5">
-                  <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">Description</span>
+                  <span className="text-[12px] font-medium text-[var(--ef-ink-secondary)]">{tx('habitEditor.description')}</span>
                   <textarea
                     rows={2}
                     maxLength={LIMITS.HABIT_DESC_MAX}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Optional cue or tiny detail"
+                    placeholder={tx('habitEditor.descPlaceholder')}
                     className="w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-4 py-2.5 text-sm text-[var(--ef-ink)] placeholder:text-[var(--ef-ink-muted)] resize-none"
                   />
                 </label>
 
                 <label className="flex items-center justify-between text-sm text-[var(--ef-ink)] cursor-pointer">
-                  <span>Pin as favorite</span>
+                  <span>{tx('habitEditor.pinFavorite')}</span>
                   <input
                     type="checkbox"
                     checked={isFavorite}
@@ -581,7 +582,7 @@ export const HabitEditorSheet: React.FC<HabitEditorSheetProps> = ({
             disabled={saving}
             className="tap-press w-full min-h-[48px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[15px] font-semibold disabled:opacity-50"
           >
-            {saving ? 'Saving…' : initialHabit ? 'Save changes' : 'Create habit'}
+            {saving ? tx('ui.saving') : initialHabit ? tx('habitEditor.saveChanges') : t('habitsx.createHabit')}
           </button>
         </div>
       </form>

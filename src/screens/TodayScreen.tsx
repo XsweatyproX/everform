@@ -118,7 +118,7 @@ export const TodayScreen: React.FC<{
     triggerSyncNow,
     updateProfile,
   } = useApp();
-  const { t } = useI18n();
+  const { t, tx, formatNumber } = useI18n();
   const { routines, goals, focusSessions, spaces, groups, journalEntries } = useFeatures();
   const { items: healthItems, todaySlots, adherence7d, currentTimeHHMM } = useHealth();
   const { wellnessProfile, todayWater, todaySteps, todaySleep } = useWellness();
@@ -290,13 +290,13 @@ export const TodayScreen: React.FC<{
                     onClick={() => setSelectedDate(todayKey)}
                     className="tap-press text-[11px] font-medium text-[var(--ef-coral)] min-h-[36px] px-1.5"
                   >
-                    today
+                    {tx('c.today')}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setSelectedDate(addDays(selectedDate, -1))}
-                  aria-label="Previous day"
+                  aria-label={tx('screens.prevDay')}
                   className="tap-press w-9 h-9 -mx-1 rounded-full flex items-center justify-center hover:bg-[var(--ef-elevated)]"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -315,13 +315,13 @@ export const TodayScreen: React.FC<{
                   value={selectedDate}
                   onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
                   className="sr-only"
-                  aria-label="Choose date"
+                  aria-label={tx('screens.chooseDate')}
                 />
                 <button
                   type="button"
                   onClick={() => setSelectedDate(addDays(selectedDate, 1))}
-                  aria-label="Next day"
-                  className="tap-press w-9 h-9 -mr-1.5 rounded-full flex items-center justify-center hover:bg-[var(--ef-elevated)]"
+                  aria-label={tx('f.nextDayAria')}
+                  className="tap-press w-9 h-9 -me-1.5 rounded-full flex items-center justify-center hover:bg-[var(--ef-elevated)]"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -344,7 +344,7 @@ export const TodayScreen: React.FC<{
                   style={{ width: `${pctValue}%` }}
                 />
               </div>
-              <span className="text-[12px] font-medium tabular-nums text-[var(--ef-ink-secondary)] min-w-[32px] text-right">
+              <span className="text-[12px] font-medium tabular-nums text-[var(--ef-ink-secondary)] min-w-[32px] text-end">
                 {progress.isRestDay ? '—' : `${pctValue}%`}
               </span>
             </div>
@@ -369,7 +369,7 @@ export const TodayScreen: React.FC<{
         return (
           <React.Fragment key={w.id}>
             {!loadingData && visibleHabits.length > 0 && (
-              <section className="space-y-2 pt-0.5" aria-label="Daily habits">
+              <section className="space-y-2 pt-0.5" aria-label={tx('f.dailyHabitsAria')}>
                 {displayedHabits.map((habit, idx) => (
                   <HabitCard
                     key={habit.id}
@@ -439,7 +439,7 @@ export const TodayScreen: React.FC<{
                 </button>
 
                 {habits.filter((h) => h.status !== 'archived').length === 0 && (
-                  <div className="pt-3 border-t border-[var(--ef-border)]/70 space-y-1.5 text-left">
+                  <div className="pt-3 border-t border-[var(--ef-border)]/70 space-y-1.5 text-start">
                     <div className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">
                       Quick starters
                     </div>
@@ -449,7 +449,7 @@ export const TodayScreen: React.FC<{
                           key={tpl.id}
                           type="button"
                           onClick={() => void handleQuickTemplate(tpl)}
-                          className="tap-press flex items-center gap-2.5 rounded-[12px] border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3 py-2 text-left"
+                          className="tap-press flex items-center gap-2.5 rounded-[12px] border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3 py-2 text-start"
                         >
                           <HabitIcon name={tpl.icon} className="w-4 h-4 text-[var(--ef-coral)] shrink-0" />
                           <span className="font-editorial text-[15px] font-semibold flex-1 truncate">{tpl.name}</span>
@@ -542,12 +542,12 @@ export const TodayScreen: React.FC<{
                 </div>
               </div>
               <span className="text-[12px] font-medium text-[var(--ef-coral)] shrink-0 inline-flex items-center gap-0.5 mt-1">
-                <span>Open</span>
+                <span>{tx('c.open')}</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </span>
             </div>
             {!w.compact && (
-              <p className="text-[12px] text-[var(--ef-ink-secondary)] line-clamp-2 pl-[46px]">
+              <p className="text-[12px] text-[var(--ef-ink-secondary)] line-clamp-2 ps-[46px]">
                 {profile?.aiCoachingEnabled === false
                   ? 'Re-enable Habimora AI Coach anytime in Profile & Settings.'
                   : latestReview?.summary ||
@@ -571,7 +571,7 @@ export const TodayScreen: React.FC<{
               <div className="flex items-center gap-2 min-w-0">
                 <HeartPulse className="w-4 h-4 text-[var(--ef-sage)] shrink-0" />
                 <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--ef-ink-muted)] font-semibold">
-                  Health &amp; Wellness
+                  {tx('c.tdHealthWellness')}
                 </p>
               </div>
               <span className="text-[11px] text-[var(--ef-sage)] font-medium tabular-nums">
@@ -591,9 +591,9 @@ export const TodayScreen: React.FC<{
                   <Droplets className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Water</p>
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">{tx('views.water')}</p>
                   <p className="text-[12px] font-semibold tabular-nums truncate">
-                    {todayWater?.totalMl ?? 0}ml
+                    {formatNumber(todayWater?.totalMl ?? 0)}ml
                   </p>
                 </div>
               </div>
@@ -602,9 +602,9 @@ export const TodayScreen: React.FC<{
                   <Footprints className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Steps</p>
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">{tx('wellnessUI.tabSteps')}</p>
                   <p className="text-[12px] font-semibold tabular-nums truncate">
-                    {(todaySteps?.steps ?? 0).toLocaleString()}
+                    {formatNumber(todaySteps?.steps ?? 0)}
                   </p>
                 </div>
               </div>
@@ -613,7 +613,7 @@ export const TodayScreen: React.FC<{
                   <Moon className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Sleep</p>
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">{tx('wellnessUI.tabSleep')}</p>
                   <p className="text-[12px] font-semibold tabular-nums truncate">
                     {sleepLabel}
                   </p>
@@ -654,7 +654,7 @@ export const TodayScreen: React.FC<{
                   onClick={expandWorkoutOverlay}
                   className="tap-press min-h-[34px] px-3.5 rounded-full bg-[var(--hm-green)] text-black text-[12px] font-semibold shrink-0"
                 >
-                  Resume
+                  {tx('c.resume')}
                 </button>
               ) : routine ? (
                 <button
@@ -666,7 +666,7 @@ export const TodayScreen: React.FC<{
                   className="tap-press min-h-[34px] px-3.5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold inline-flex items-center gap-1 shrink-0"
                 >
                   <Play className="w-3 h-3" />
-                  <span>Start</span>
+                  <span>{tx('c.start')}</span>
                 </button>
               ) : (
                 onOpenWorkouts && (
@@ -675,7 +675,7 @@ export const TodayScreen: React.FC<{
                     onClick={onOpenWorkouts}
                     className="tap-press min-h-[34px] px-3 rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-[12px] font-medium shrink-0 hover:border-[var(--ef-coral)]"
                   >
-                    Open Gym
+                    {tx('c.tdOpenGym')}
                   </button>
                 )
               )}
@@ -730,7 +730,7 @@ export const TodayScreen: React.FC<{
                   </p>
                 </div>
               </div>
-              <div className="text-right tabular-nums">
+              <div className="text-end tabular-nums">
                 <p className="text-[12px] text-[var(--ef-ink-secondary)]">Best: {overallStreak.longest}d</p>
                 <p className="text-[11px] text-[var(--ef-coral)]">
                   7d rate: {stats.rate7d !== null ? `${stats.rate7d}%` : '—'}
@@ -769,21 +769,21 @@ export const TodayScreen: React.FC<{
               <button
                 type="button"
                 onClick={onOpenReminders}
-                aria-label="Notification centre"
-                title="Notifications & reminders"
+                aria-label={tx('screens.notificationCentre')}
+                title={tx('f.notifTitle')}
                 className="tap-press relative w-9 h-9 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center text-[var(--ef-ink-secondary)] hover:text-[var(--ef-coral)]"
               >
                 <OnyxIcon icon={Bell} size={15} />
                 {pendingHealthToday > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--ef-coral)]" aria-hidden="true" />
+                  <span className="absolute top-1.5 end-1.5 w-1.5 h-1.5 rounded-full bg-[var(--ef-coral)]" aria-hidden="true" />
                 )}
               </button>
             )}
             <button
               type="button"
               onClick={() => setExploreOpen(true)}
-              aria-label="Explore all features"
-              title="Explore all Habimora tools"
+              aria-label={tx('f.exploreAllAria')}
+              title={tx('f.exploreAllTitle')}
               className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center text-[var(--ef-coral)] hover:border-[var(--ef-coral)]"
             >
               <OnyxIcon icon={Compass} size={16} />
@@ -791,8 +791,8 @@ export const TodayScreen: React.FC<{
             <button
               type="button"
               onClick={() => setCustomizeOpen(true)}
-              aria-label="Customize Home widgets"
-              title="Customize Home widgets"
+              aria-label={tx('f.customizeWidgets')}
+              title={tx('f.customizeWidgets')}
               className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
             >
               <OnyxIcon icon={LayoutGrid} size={15} />
@@ -814,7 +814,7 @@ export const TodayScreen: React.FC<{
                 setEditingHabit(null);
                 setEditorOpen(true);
               }}
-              aria-label="Add habit"
+              aria-label={tx('f.addHabitAria')}
               className="tap-press w-9 h-9 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] flex items-center justify-center"
             >
               <Plus className="w-[18px] h-[18px]" strokeWidth={2} />
@@ -822,7 +822,7 @@ export const TodayScreen: React.FC<{
             <button
               type="button"
               onClick={onOpenSettings}
-              aria-label="Profile and settings"
+              aria-label={tx('f.profileSettingsAria')}
               className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center overflow-hidden text-[var(--ef-ink-secondary)]"
             >
               {profile?.avatarUrl && /^https:\/\//.test(profile.avatarUrl) ? (
@@ -850,7 +850,7 @@ export const TodayScreen: React.FC<{
           {loadingData && habits.length === 0 && <DashboardSkeleton />}
 
           {/* Compact 1-tap Quick Hub so major features stay prominently accessible */}
-          <nav aria-label="Quick tools" className="grid grid-cols-5 gap-1.5 pb-1">
+          <nav aria-label={tx('f.quickToolsAria')} className="grid grid-cols-5 gap-1.5 pb-1">
             {[
               { id: 'coach', label: t('hub.coach'), icon: Sparkles, color: 'text-[var(--ef-coral)] bg-[var(--ef-coral)]/10 border-[var(--ef-coral)]/25', onClick: onOpenCoach },
               { id: 'health', label: t('hub.health'), icon: HeartPulse, color: 'text-[var(--ef-sage)] bg-[var(--ef-sage)]/10 border-[var(--ef-sage)]/25', onClick: onOpenHealth },
@@ -883,7 +883,7 @@ export const TodayScreen: React.FC<{
           <div className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-6 space-y-5">
             <div className="flex items-start justify-between gap-2">
               <div className="space-y-1">
-                <h2 className="font-editorial text-xl font-semibold">Consistency</h2>
+                <h2 className="font-editorial text-xl font-semibold">{tx('c.tdConsistency')}</h2>
                 <p className="text-xs text-[var(--ef-ink-secondary)]">
                   Calculated from your real scheduled habits
                 </p>
@@ -894,7 +894,7 @@ export const TodayScreen: React.FC<{
                   onClick={() => onOpenInsights('stats')}
                   className="text-xs font-medium text-[var(--ef-coral)] hover:underline shrink-0"
                 >
-                  Full Stats →
+                  {tx('c.tdFullStats')}
                 </button>
               )}
             </div>
@@ -906,20 +906,20 @@ export const TodayScreen: React.FC<{
                 </div>
               </div>
               <div>
-                <div className="text-xs text-[var(--ef-ink-secondary)]">Best streak</div>
+                <div className="text-xs text-[var(--ef-ink-secondary)]">{tx('screens.bestStreak')}</div>
                 <div className="font-editorial text-3xl font-semibold tabular-nums mt-0.5">
                   {overallStreak.longest}
-                  <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ml-1">days</span>
+                  <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ms-1">{tx('c.days')}</span>
                 </div>
               </div>
               <div>
-                <div className="text-xs text-[var(--ef-ink-secondary)]">Total logged</div>
+                <div className="text-xs text-[var(--ef-ink-secondary)]">{tx('f.totalLogged')}</div>
                 <div className="font-editorial text-2xl font-semibold tabular-nums mt-0.5">
                   {stats.totalCompletions}
                 </div>
               </div>
               <div>
-                <div className="text-xs text-[var(--ef-ink-secondary)]">Focus sessions</div>
+                <div className="text-xs text-[var(--ef-ink-secondary)]">{tx('f.focusSessions')}</div>
                 <div className="font-editorial text-2xl font-semibold tabular-nums mt-0.5">
                   {completedFocusCount}
                 </div>
@@ -931,7 +931,7 @@ export const TodayScreen: React.FC<{
                 onClick={onOpenCoach}
                 className="tap-press min-h-[42px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-xs font-semibold"
               >
-                Open AI Coach
+                {tx('c.tdOpenCoach')}
               </button>
               <button
                 type="button"
@@ -949,8 +949,8 @@ export const TodayScreen: React.FC<{
       <BottomSheet
         open={exploreOpen}
         onClose={() => setExploreOpen(false)}
-        title="Explore Habimora"
-        subtitle="Jump directly to any tool across your habits, health, planning, and training"
+        title={tx('f.exploreHabimora')}
+        subtitle={tx('f.exploreSubtitle')}
       >
         <div className="grid grid-cols-2 gap-2.5 pb-4">
           {[
@@ -1076,7 +1076,7 @@ export const TodayScreen: React.FC<{
                   setExploreOpen(false);
                   tile.action();
                 }}
-                className="tap-press rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3 text-left flex items-start gap-2.5 hover:border-[var(--ef-coral)]/55"
+                className="tap-press rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3 text-start flex items-start gap-2.5 hover:border-[var(--ef-coral)]/55"
               >
                 <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${tile.color}`}>
                   <Icon className="w-4 h-4" />
@@ -1095,8 +1095,8 @@ export const TodayScreen: React.FC<{
       <BottomSheet
         open={customizeOpen}
         onClose={() => setCustomizeOpen(false)}
-        title="Customize Home"
-        subtitle="Show, hide, reorder, or compact widgets on your Home screen"
+        title={tx('f.customizeHome')}
+        subtitle={tx('f.customizeHomeSub')}
       >
         <div className="space-y-3 pb-4">
           <div className="space-y-2">
@@ -1180,7 +1180,7 @@ export const TodayScreen: React.FC<{
             className="tap-press w-full min-h-[42px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[12px] font-medium inline-flex items-center justify-center gap-1.5"
           >
             <OnyxIcon icon={RotateCcw} size={13} />
-            <span>Reset to default layout</span>
+            <span>{tx('f.resetDefaultLayout')}</span>
           </button>
         </div>
       </BottomSheet>

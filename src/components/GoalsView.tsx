@@ -4,6 +4,7 @@ import { calculateGoalProgress, generateSafeId, type Goal, type GoalMilestone, t
 import { useApp } from '../context/AppContext';
 import { useCelebration } from '../context/CelebrationContext';
 import { useFeatures } from '../context/FeaturesContext';
+import { useI18n } from '../context/I18nContext';
 import { ConfirmDialog } from './ConfirmDialog';
 
 const GOAL_CATEGORIES: HabitCategoryId[] = [
@@ -19,6 +20,7 @@ const GOAL_CATEGORIES: HabitCategoryId[] = [
 
 export const GoalsView: React.FC = () => {
   const { habits } = useApp();
+  const { t, tx, formatDate, formatNumber } = useI18n();
   const { triggerCelebration } = useCelebration();
   const { goals, upsertGoal, removeGoal, isPending } = useFeatures();
 
@@ -54,7 +56,7 @@ export const GoalsView: React.FC = () => {
     e.preventDefault();
     if (!name.trim()) return;
     if (goalType === 'milestone' && milestones.length === 0) {
-      setGoalError('Add at least one milestone before saving.');
+      setGoalError(t('goals.milestoneRequired'));
       return;
     }
     setGoalError(null);
@@ -140,9 +142,9 @@ export const GoalsView: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-editorial text-[24px] font-semibold leading-tight">Goals</h2>
+          <h2 className="font-editorial text-[24px] font-semibold leading-tight">{tx('c.glsTitle')}</h2>
           <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
-            Track milestones and link them to daily habits.
+            {tx('c.glsSub')}
           </p>
         </div>
         <button
@@ -151,16 +153,16 @@ export const GoalsView: React.FC = () => {
           className="tap-press min-h-[40px] px-3.5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[13px] font-semibold flex items-center gap-1.5 shrink-0"
         >
           <Plus className="w-4 h-4" />
-          Add goal
+          {tx('goalsUI.addGoal')}
         </button>
       </div>
 
       {goals.length === 0 ? (
         <div className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-6 text-center space-y-2">
           <Target className="w-6 h-6 text-[var(--ef-ink-muted)] mx-auto" />
-          <p className="text-[14px] font-medium">No goals set yet</p>
+          <p className="text-[14px] font-medium">{tx('goalsUI.emptyTitle')}</p>
           <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-            Create measurable targets (like 12 books) or step-by-step milestone plans.
+            {tx('goalsUI.emptyDesc')}
           </p>
         </div>
       ) : (
@@ -177,16 +179,16 @@ export const GoalsView: React.FC = () => {
                     <h3 className="font-editorial text-[19px] font-semibold leading-snug">{goal.name}</h3>
                     <p className="text-[12px] text-[var(--ef-ink-secondary)] capitalize">
                       {goal.categoryId}
-                      {goal.deadline ? ` · Target ${goal.deadline}` : ''}
-                      {goal.status === 'completed' ? ' · Completed' : ''}
+                      {goal.deadline ? ` · ${tx('goalsUI.targetLabel', { date: formatDate(goal.deadline) })}` : ''}
+                      {goal.status === 'completed' ? ` · ${tx('views.completed')}` : ''}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[13px] font-semibold tabular-nums text-[var(--ef-coral)]">{pct}%</span>
+                    <span className="text-[13px] font-semibold tabular-nums text-[var(--ef-coral)]">{formatNumber(pct)}%</span>
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(goal)}
-                      aria-label={`Delete ${goal.name}`}
+                      aria-label={`${t('action.delete')} ${goal.name}`}
                       className="tap-press w-8 h-8 rounded-full border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-ink-secondary)]"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -230,7 +232,7 @@ export const GoalsView: React.FC = () => {
                         type="button"
                         disabled={isPending(`goal_save_${goal.id}`)}
                         onClick={() => toggleMilestone(goal, m.id)}
-                        className="tap-press w-full flex items-center gap-2.5 text-left py-1"
+                        className="tap-press w-full flex items-center gap-2.5 text-start py-1"
                       >
                         <span
                           className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
@@ -251,7 +253,7 @@ export const GoalsView: React.FC = () => {
 
                 {goal.linkedHabitIds.length > 0 && (
                   <p className="text-[11px] text-[var(--ef-ink-muted)] pt-1 border-t border-[var(--ef-border)]/50">
-                    Linked:{' '}
+                    {tx('goalsUI.linked')}{' '}
                     {goal.linkedHabitIds
                       .map((id) => habits.find((h) => h.id === id)?.name)
                       .filter(Boolean)
@@ -272,10 +274,11 @@ export const GoalsView: React.FC = () => {
             className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-5 pb-safe space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-editorial text-[22px] font-semibold">Create goal</h3>
+              <h3 className="font-editorial text-[22px] font-semibold">{tx('goalsUI.createGoal')}</h3>
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
+                aria-label={t('action.close')}
                 className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
@@ -287,7 +290,7 @@ export const GoalsView: React.FC = () => {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Goal title (e.g. Read 12 books)"
+              placeholder={tx('f.goalTitlePlaceholder')}
               className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-[14px]"
             />
 
@@ -314,7 +317,7 @@ export const GoalsView: React.FC = () => {
             {goalType === 'measurable' ? (
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="block">
-                  <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">Target</span>
+                  <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">{tx('c.glsTarget')}</span>
                   <input
                     type="number"
                     min={1}
@@ -325,12 +328,12 @@ export const GoalsView: React.FC = () => {
                   />
                 </label>
                 <label className="block">
-                  <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">Unit</span>
+                  <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">{tx('c.glsUnit')}</span>
                   <input
                     type="text"
                     value={unit}
                     onChange={(e) => setUnit(e.target.value)}
-                    placeholder="books, km, hrs"
+                    placeholder={tx('f.goalUnitPlaceholder')}
                     className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3 text-[14px]"
                   />
                 </label>
@@ -353,7 +356,7 @@ export const GoalsView: React.FC = () => {
                     type="text"
                     value={milestoneDraft}
                     onChange={(e) => setMilestoneDraft(e.target.value)}
-                    placeholder="Add milestone…"
+                    placeholder={tx('f.goalMilestonePlaceholder')}
                     className="flex-1 min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3 text-[13px]"
                   />
                   <button
@@ -366,7 +369,7 @@ export const GoalsView: React.FC = () => {
                     }}
                     className="tap-press min-h-[40px] px-3 rounded-xl border border-[var(--ef-border)] text-[13px]"
                   >
-                    Add
+                    {tx('c.add')}
                   </button>
                 </div>
               </div>
@@ -374,7 +377,7 @@ export const GoalsView: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-2.5">
               <label className="block">
-                <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">Category</span>
+                <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">{tx('c.category')}</span>
                 <select
                   value={categoryId}
                   onChange={(e) => setCategoryId(e.target.value as HabitCategoryId)}
@@ -386,7 +389,7 @@ export const GoalsView: React.FC = () => {
                 </select>
               </label>
               <label className="block">
-                <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">Deadline (optional)</span>
+                <span className="text-[11px] text-[var(--ef-ink-muted)] block mb-1">{tx('f.goalDeadlineOpt')}</span>
                 <input
                   type="date"
                   value={deadline}
@@ -398,7 +401,7 @@ export const GoalsView: React.FC = () => {
 
             {habits.filter((h) => h.status !== 'archived').length > 0 && (
               <div className="space-y-1.5">
-                <span className="text-[11px] text-[var(--ef-ink-muted)] block">Link habits (optional)</span>
+                <span className="text-[11px] text-[var(--ef-ink-muted)] block">{tx('f.goalLinkHabitsOpt')}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {habits.filter((h) => h.status !== 'archived').map((h) => {
                     const active = linkedHabitIds.includes(h.id);
@@ -444,9 +447,9 @@ export const GoalsView: React.FC = () => {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Delete goal?"
+        title={tx('f.goalDeleteTitle')}
         description={deleteTarget ? `Remove "${deleteTarget.name}" permanently?` : ''}
-        confirmLabel="Delete"
+        confirmLabel={tx('c.delete')}
         destructive
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => {

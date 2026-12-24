@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../context/I18nContext';
 
 export const ConfirmDialog: React.FC<{
   open?: boolean;
@@ -9,6 +10,7 @@ export const ConfirmDialog: React.FC<{
   onConfirm: () => void;
   onCancel: () => void;
 }> = ({ open = true, title, description, confirmLabel, destructive = false, onConfirm, onCancel }) => {
+  const { t } = useI18n();
   if (!open) return null;
   return (
   <div
@@ -31,7 +33,7 @@ export const ConfirmDialog: React.FC<{
           onClick={onCancel}
           className="tap-press flex-1 min-h-[44px] rounded-full border border-[var(--ef-border)] text-[var(--ef-ink)] text-sm font-medium"
         >
-          Cancel
+          {t('action.cancel')}
         </button>
         <button
           type="button"

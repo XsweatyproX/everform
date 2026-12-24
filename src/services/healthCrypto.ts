@@ -14,6 +14,8 @@
  *     so they stay unreadable without the passphrase even across synced devices.
  */
 
+import { getCurrentStoredLanguage, translate } from '../core';
+
 const ENC_PREFIX = 'enc:v1:';
 const PBKDF2_ITERATIONS = 210_000;
 const VERIFIER_PLAINTEXT = 'habimora-health-vault-v1-ok';
@@ -108,7 +110,7 @@ export async function createVaultCredentials(passphrase: string): Promise<{
   iterations: number;
 }> {
   if (!isWebCryptoAvailable()) {
-    throw new Error('Web Crypto encryption is unavailable in this browser.');
+    throw new Error(translate(getCurrentStoredLanguage(), 'errx.webCryptoUnavailable'));
   }
   const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const saltB64 = bytesToBase64(salt);

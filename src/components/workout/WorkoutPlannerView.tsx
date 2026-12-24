@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowUp, Calendar, Clock, Play, Plus, RefreshCw, SkipForward, SlidersHorizontal, TrendingUp } from 'lucide-react';
+import { ArrowRight, ArrowUp, Calendar, Clock, Play, Plus, RefreshCw, SkipForward, SlidersHorizontal, TrendingUp } from 'lucide-react';
 import {
   MUSCLE_GROUP_LABELS,
   addDays,
   computeMuscleActivityMap,
+  getLocalizedMuscleGroupLabel,
   getProgressiveSuggestionText,
   getShortDateLabel,
   getWeekDates,
@@ -14,6 +15,7 @@ import {
   type WorkoutRoutine,
 } from '../../core';
 import { useApp } from '../../context/AppContext';
+import { useI18n } from '../../context/I18nContext';
 import { useWorkouts } from '../../context/WorkoutContext';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { BentoCard } from '../ui/BentoCard';
@@ -30,6 +32,7 @@ interface WorkoutPlannerViewProps {
 
 export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLibrary }) => {
   const { todayKey } = useApp();
+  const { language, t, tx, formatNumber } = useI18n();
   const {
     weightUnit,
     routines,
@@ -78,25 +81,25 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
       const filledDots = Math.min(totalDots, loggedSets);
       return {
         muscle,
-        label: MUSCLE_GROUP_LABELS[muscle],
+        label: getLocalizedMuscleGroupLabel(language, muscle, MUSCLE_GROUP_LABELS[muscle]),
         plannedSets,
         loggedSets,
         filledDots,
         totalDots,
       };
     });
-  }, [routine, weeklyMuscleMap]);
+  }, [language, routine, weeklyMuscleMap]);
 
   const weekdayLabel = useMemo(() => {
-    const raw = getWeekdayName(selectedDate);
+    const raw = getWeekdayName(selectedDate, language);
     return raw.charAt(0).toUpperCase() + raw.slice(1);
-  }, [selectedDate]);
+  }, [language, selectedDate]);
 
   const handleStartPlanned = (replaceExisting = false) => {
     const res = startWorkout({
       routine: routine ?? null,
       dateKey: selectedDate,
-      customName: routine ? routine.name : 'Open Workout',
+      customName: routine ? routine.name : tx('workoutUI.openWorkoutName'),
       replaceExisting,
     });
     if (res === 'conflict') {
@@ -116,7 +119,7 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
         <div>
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="text-[22px] font-semibold tracking-tight leading-tight">
-              {selectedDate === todayKey ? "Today's workout" : 'Planned workout'}
+              {selectedDate === todayKey ? tx('workoutUI.todaysWorkout') : tx('workoutUI.plannedWorkout')}
             </h2>
             <span className="text-[22px] font-medium text-[var(--ef-ink-muted)] tracking-tight leading-tight">
               {weekdayLabel}
@@ -128,22 +131,22 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
               <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1 tabular-nums">
                 <OnyxIcon icon={Clock} size={13} />
-                {routine.estimatedMinutes} min
+                {tx('workoutUI.minVal', { min: formatNumber(routine.estimatedMinutes) })}
               </span>
               {isCompleted && (
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--hm-green)]/15 text-[var(--hm-green)]">
-                  Completed
+                  {tx('workoutUI.completedStatus')}
                 </span>
               )}
               {isSkipped && (
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--ef-elevated)] text-[var(--ef-ink-muted)]">
-                  Skipped
+                  {tx('workoutUI.skippedStatus')}
                 </span>
               )}
             </div>
           ) : (
             <p className="text-[13px] text-[var(--ef-ink-secondary)] mt-1">
-              Rest day or unplanned · Pick a routine or start an open session
+              {tx('workoutUI.restOrUnplannedSub')}
             </p>
           )}
         </div>
@@ -151,11 +154,11 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
         <button
           type="button"
           onClick={() => setChooseRoutineOpen(true)}
-          aria-label="Choose or change workout plan"
+          aria-label={tx('workoutUI.chooseChangePlanAria')}
           className="tap-press min-h-[38px] px-3 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[12px] font-medium inline-flex items-center gap-1.5 shrink-0"
         >
           <OnyxIcon icon={SlidersHorizontal} size={14} />
-          <span>{routine ? 'Switch' : 'Plan'}</span>
+          <span>{routine ? tx('workoutUI.switchBtn') : tx('workoutUI.planBtn')}</span>
         </button>
       </div>
 
@@ -184,9 +187,9 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
                   isSelected ? 'opacity-75' : 'text-[var(--ef-ink-muted)]'
                 }`}
               >
-                {getWeekdayLetter(d)}
+                {getWeekdayLetter(d, language)}
               </span>
-              <span className="text-[13px] font-semibold tabular-nums">{dayNum}</span>
+              <span className="text-[13px] font-semibold tabular-nums">{formatNumber(dayNum)}</span>
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   done
@@ -212,7 +215,7 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
         <BentoCard elevated padding="sm" className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--hm-green)] font-semibold">
-              Workout in progress
+              {tx('workoutUI.workoutInProgress')}
             </p>
             <p className="text-[13px] font-medium truncate">{activeSession.routineNameSnapshot}</p>
           </div>
@@ -221,7 +224,7 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
             onClick={expandWorkoutOverlay}
             className="tap-press min-h-[36px] px-3.5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold shrink-0"
           >
-            Resume
+            {tx('workoutUI.resumeBtn')}
           </button>
         </BentoCard>
       )}
@@ -239,7 +242,7 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
                 <p className="text-[15px] font-semibold tracking-tight">{card.label}</p>
                 <p className="text-[11px] text-[var(--ef-ink-secondary)] inline-flex items-center justify-center gap-1 tabular-nums">
                   <OnyxIcon icon={ArrowUp} size={11} className="text-[var(--ef-ink-muted)]" />
-                  <span>{card.loggedSets} logged wk sets</span>
+                  <span>{tx('workoutUI.loggedWkSetsFull', { count: formatNumber(card.loggedSets) })}</span>
                 </p>
               </div>
 
@@ -258,9 +261,9 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
                   ))}
                 </div>
                 <div className="flex items-center justify-between text-[10px] text-[var(--ef-ink-muted)] tabular-nums">
-                  <span>0</span>
-                  <span className="text-[var(--ef-ink-secondary)]">+{card.plannedSets}</span>
-                  <span>18</span>
+                  <span>{formatNumber(0)}</span>
+                  <span className="text-[var(--ef-ink-secondary)]">+{formatNumber(card.plannedSets)}</span>
+                  <span>{formatNumber(18)}</span>
                 </div>
               </div>
             </div>
@@ -280,13 +283,13 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
                 key={ex.id}
                 type="button"
                 onClick={() => def && setInspectExercise(def)}
-                className="tap-press w-full flex items-center justify-between gap-3 rounded-[18px] border border-[var(--ef-border)] bg-[var(--ef-surface)] px-4 py-3.5 text-left hover:border-[var(--ef-border-strong)]"
+                className="tap-press w-full flex items-center justify-between gap-3 rounded-[18px] border border-[var(--ef-border)] bg-[var(--ef-surface)] px-4 py-3.5 text-start hover:border-[var(--ef-border-strong)]"
               >
                 <div className="min-w-0 flex-1 flex items-center gap-2.5 flex-wrap">
                   <span className="text-[14px] font-medium truncate">{ex.exerciseNameSnapshot}</span>
                   {ex.supersetGroupId && (
                     <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-[var(--hm-blue)]/40 text-[var(--hm-blue)]">
-                      Superset
+                      {tx('workoutUI.superset')}
                     </span>
                   )}
                   {suggestion && (
@@ -299,7 +302,7 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
                   )}
                 </div>
                 <span className="text-[13px] text-[var(--ef-ink-muted)] tabular-nums shrink-0">
-                  {workingSets} {workingSets === 1 ? 'set' : 'sets'}
+                  {formatNumber(workingSets)} {workingSets === 1 ? tx('workoutUI.setSingle') : tx('workoutUI.setsUnit')}
                 </span>
               </button>
             );
@@ -316,7 +319,7 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
                 }}
                 className="tap-press text-[12px] text-[var(--ef-ink-secondary)] underline px-1 py-1"
               >
-                Customize routine
+                {tx('workoutUI.customizeRoutine')}
               </button>
               {!isCompleted && !isSkipped && (
                 <>
@@ -326,7 +329,7 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
                     className="tap-press text-[12px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1 px-2 py-1 rounded-full border border-[var(--ef-border)]"
                   >
                     <OnyxIcon icon={RefreshCw} size={12} />
-                    <span>Move +1d</span>
+                    <span>{tx('workoutUI.movePlus1d')}</span>
                   </button>
                   <button
                     type="button"
@@ -334,7 +337,7 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
                     className="tap-press text-[12px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1 px-2 py-1 rounded-full border border-[var(--ef-border)]"
                   >
                     <OnyxIcon icon={SkipForward} size={12} />
-                    <span>Skip</span>
+                    <span>{tx('workoutUI.skipBtn')}</span>
                   </button>
                 </>
               )}
@@ -343,9 +346,10 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
               <button
                 type="button"
                 onClick={onOpenLibrary}
-                className="text-[12px] text-[var(--ef-ink-muted)] hover:text-[var(--ef-ink)]"
+                className="text-[12px] text-[var(--ef-ink-muted)] hover:text-[var(--ef-ink)] inline-flex items-center gap-1"
               >
-                All routines →
+                <span>{tx('workoutUI.viewAll')}</span>
+                <ArrowRight className="w-3.5 h-3.5 hm-rtl-flip" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -356,9 +360,11 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
             <OnyxIcon icon={Calendar} size={20} />
           </div>
           <div className="space-y-1">
-            <p className="text-[15px] font-semibold">No workout scheduled for {getShortDateLabel(selectedDate)}</p>
+            <p className="text-[15px] font-semibold">
+              {tx('workoutUI.noScheduledForDate', { date: getShortDateLabel(selectedDate, language) })}
+            </p>
             <p className="text-[12px] text-[var(--ef-ink-secondary)] max-w-xs mx-auto">
-              Assign one of your routines, start an open freestyle workout, or take an intentional rest day.
+              {tx('workoutUI.noScheduledSub')}
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -367,7 +373,7 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
               onClick={() => setChooseRoutineOpen(true)}
               className="tap-press min-h-[40px] px-4 rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-[13px] font-medium"
             >
-              Assign Routine
+              {tx('workoutUI.assignRoutineBtn')}
             </button>
             <button
               type="button"
@@ -375,7 +381,7 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
               className="tap-press min-h-[40px] px-4 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[13px] font-medium inline-flex items-center gap-1.5"
             >
               <OnyxIcon icon={Plus} size={14} />
-              <span>Browse Exercises</span>
+              <span>{tx('workoutUI.browseExercisesBtn')}</span>
             </button>
           </div>
         </BentoCard>
@@ -389,7 +395,7 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
           className="tap-press min-h-[50px] px-7 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[15px] font-semibold inline-flex items-center justify-center gap-2 shadow-lg"
         >
           <OnyxIcon icon={Play} size={16} active />
-          <span>{routine ? 'Start workout' : 'Start open workout'}</span>
+          <span>{routine ? tx('workoutUI.startWorkoutBtn') : tx('workoutUI.startOpenWorkoutBtn')}</span>
         </button>
       </div>
 
@@ -397,8 +403,8 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
       <BottomSheet
         open={chooseRoutineOpen}
         onClose={() => setChooseRoutineOpen(false)}
-        title={`Plan Workout · ${getShortDateLabel(selectedDate)}`}
-        subtitle="Select a routine to assign to this date"
+        title={tx('workoutUI.planWorkoutDateTitle', { date: getShortDateLabel(selectedDate, language) })}
+        subtitle={tx('workoutUI.planWorkoutSub')}
       >
         <div className="space-y-2 pb-4">
           {activeRoutines.map((r) => (
@@ -409,16 +415,19 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
                 await planWorkoutForDate(selectedDate, r.id);
                 setChooseRoutineOpen(false);
               }}
-              className="tap-press w-full flex items-center justify-between gap-3 rounded-[18px] border border-[var(--ef-border)] bg-[var(--ef-surface)] px-4 py-3 text-left hover:border-[var(--ef-border-strong)]"
+              className="tap-press w-full flex items-center justify-between gap-3 rounded-[18px] border border-[var(--ef-border)] bg-[var(--ef-surface)] px-4 py-3 text-start hover:border-[var(--ef-border-strong)]"
             >
               <div className="min-w-0">
                 <p className="text-[14px] font-semibold truncate">{r.name}</p>
                 <p className="text-[12px] text-[var(--ef-ink-secondary)] truncate">
-                  {r.exercises.length} exercises · {r.estimatedMinutes} min
+                  {tx('workoutUI.routineStatsLine', {
+                    count: formatNumber(r.exercises.length),
+                    min: formatNumber(r.estimatedMinutes),
+                  })}
                 </p>
               </div>
               <span className="text-[12px] font-semibold px-3 py-1 rounded-full bg-[var(--ef-elevated)] border border-[var(--ef-border)] shrink-0">
-                Assign
+                {tx('workoutUI.assignBtn')}
               </span>
             </button>
           ))}
@@ -443,9 +452,11 @@ export const WorkoutPlannerView: React.FC<WorkoutPlannerViewProps> = ({ onOpenLi
 
       <ConfirmDialog
         open={conflictConfirmOpen}
-        title="Workout already active"
-        description={`"${activeSession?.routineNameSnapshot ?? 'Active workout'}" is currently in progress. Resume it or replace it with this new session?`}
-        confirmLabel="Replace & Start New"
+        title={tx('workoutUI.workoutAlreadyActive')}
+        description={tx('workoutUI.activeReplacePlannerPrompt', {
+          name: activeSession?.routineNameSnapshot ?? t('workout.activeSession'),
+        })}
+        confirmLabel={tx('workoutUI.replaceStartNew')}
         destructive
         onCancel={() => setConflictConfirmOpen(false)}
         onConfirm={() => {

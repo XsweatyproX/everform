@@ -4,9 +4,11 @@ import { LEGAL_POLICY_VERSION, needsLegalReacceptance, type LegalDocId } from '.
 import { useApp } from '../context/AppContext';
 import { FeaturesProvider } from '../context/FeaturesContext';
 import { HealthProvider } from '../context/HealthContext';
+import { useI18n } from '../context/I18nContext';
 import { WellnessProvider } from '../context/WellnessContext';
 import { WorkoutProvider, useWorkouts } from '../context/WorkoutContext';
 import { useUserDraft } from '../hooks/useUserDraft';
+import { setActiveAnalyticsScreen } from '../services/analytics';
 import { registerAndroidBackHandler } from '../services/nativeBridge';
 import { BottomNav, normalizeNavTab, type NavTab } from './BottomNav';
 import { RemindersSheet } from './RemindersSheet';
@@ -49,6 +51,7 @@ interface AuthenticatedAppProps {
 
 const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOpenCookiePrefs }) => {
   const { user, profile, isOnline, setSelectedDate, acceptLegalPolicies } = useApp();
+  const { t, tx } = useI18n();
   const { workoutOverlayOpen, minimizeWorkoutOverlay } = useWorkouts();
   const [rawTab, setRawTab] = useUserDraft<string>(user?.uid, 'active_nav_tab', 'home', 'ui');
   const activeTab: NavTab = normalizeNavTab(rawTab);
@@ -83,6 +86,24 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
       setRawTab(activeTab);
     }
   }, [activeTab, rawTab, setRawTab]);
+
+  // Track active screen label for foreground session time-spent telemetry
+  useEffect(() => {
+    const labelMap: Record<string, string> = {
+      home: 'Home',
+      habits: 'Habits',
+      plan: 'Plan',
+      stats: 'Stats',
+      profile: 'Profile',
+      overview: 'Hub',
+      health: 'Health',
+      workouts: 'Workouts',
+      coach: 'AI Coach',
+      groups: 'Groups',
+    };
+    const key = hubSection && hubSection !== 'overview' ? hubSection : activeTab;
+    setActiveAnalyticsScreen(labelMap[key] || 'Home');
+  }, [activeTab, hubSection]);
 
   // Support PWA homescreen shortcuts (?tab=home|habits|plan|stats|profile|activity|insights)
   useEffect(() => {
@@ -200,17 +221,17 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
   const requiresLegalReacceptance = needsLegalReacceptance(profile.acceptedTermsVersion);
 
   const commandItems: CommandItem[] = [
-    { id: 'home', title: 'Home', subtitle: 'Daily check-ins & progress', group: 'Navigate', onSelect: () => navigateTab('home') },
-    { id: 'habits', title: 'Habits', subtitle: 'Manage, pause, or recover habits', group: 'Navigate', onSelect: () => navigateTab('habits') },
-    { id: 'plan', title: 'Plan & Schedule', subtitle: 'Today, tomorrow, routines & goals', group: 'Navigate', onSelect: () => openPlanSubTab('schedule') },
-    { id: 'coach', title: 'Habimora AI Coach', subtitle: 'Chat & saved history', group: 'Navigate', onSelect: () => openHubSection('coach') },
-    { id: 'workouts', title: 'Gym & Workouts', subtitle: 'Log sets, PRs & templates', group: 'Navigate', onSelect: () => openHubSection('workouts') },
-    { id: 'wellness', title: 'Health & Wellness', subtitle: 'Steps, water, sleep & meds vault', group: 'Navigate', onSelect: () => openHubSection('health') },
-    { id: 'groups', title: 'Groups & Community', subtitle: 'Accountability groups & peers', group: 'Navigate', onSelect: () => openHubSection('groups') },
-    { id: 'stats', title: 'Stats & Milestones', subtitle: 'Trends, wellness charts & badges', group: 'Navigate', onSelect: () => openStatsSection('stats') },
-    { id: 'sleep_now', title: "I'm sleeping now", subtitle: 'Activate Sleep Lockdown timer', group: 'Action', onSelect: () => { if (user) startSleepLock(user.uid, false); } },
-    { id: 'reminders', title: 'Reminders', subtitle: 'Schedule habit & wellness alerts', group: 'Action', onSelect: () => setRemindersOpen(true) },
-    { id: 'profile', title: 'Profile & Settings', subtitle: 'Account, language, export & help', group: 'Navigate', onSelect: () => navigateTab('profile') },
+    { id: 'home', title: tx('cmd.home'), subtitle: t('today.subtitleToday'), group: tx('cmd.groupNavigate'), onSelect: () => navigateTab('home') },
+    { id: 'habits', title: tx('cmd.habits'), subtitle: t('habits.emptyDesc'), group: tx('cmd.groupNavigate'), onSelect: () => navigateTab('habits') },
+    { id: 'plan', title: tx('cmd.plan'), subtitle: t('planx.dailyFlowSub'), group: tx('cmd.groupNavigate'), onSelect: () => openPlanSubTab('schedule') },
+    { id: 'coach', title: tx('cmd.coach'), subtitle: t('coachx.subtitle'), group: tx('cmd.groupNavigate'), onSelect: () => openHubSection('coach') },
+    { id: 'workouts', title: tx('cmd.gym'), subtitle: t('workout.title'), group: tx('cmd.groupNavigate'), onSelect: () => openHubSection('workouts') },
+    { id: 'wellness', title: tx('cmd.health'), subtitle: t('healthx.overviewSubtitle'), group: tx('cmd.groupNavigate'), onSelect: () => openHubSection('health') },
+    { id: 'groups', title: tx('cmd.groups'), subtitle: t('groups.title'), group: tx('cmd.groupNavigate'), onSelect: () => openHubSection('groups') },
+    { id: 'stats', title: t('stats.title'), subtitle: t('stats.achievements'), group: tx('cmd.groupNavigate'), onSelect: () => openStatsSection('stats') },
+    { id: 'sleep_now', title: tx('wellnessUI.sleepLockdownCta'), subtitle: tx('sleepUI.activeBadge'), group: tx('cmd.groupAction'), onSelect: () => { if (user) startSleepLock(user.uid, false); } },
+    { id: 'reminders', title: t('reminders.title'), subtitle: t('settings.notifications'), group: tx('cmd.groupAction'), onSelect: () => setRemindersOpen(true) },
+    { id: 'profile', title: tx('cmd.settings'), subtitle: t('settings.language'), group: tx('cmd.groupNavigate'), onSelect: () => navigateTab('profile') },
   ];
 
   return (
@@ -226,11 +247,11 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
                   <button
                     type="button"
                     onClick={() => setHubSection(null)}
-                    aria-label="Back"
+                    aria-label={t('action.back')}
                     className="tap-press min-h-[40px] px-3 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-xs font-medium inline-flex items-center gap-1.5"
                   >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Back</span>
+                    <ArrowLeft className="w-3.5 h-3.5 hm-rtl-flip" />
+                    <span>{t('action.back')}</span>
                   </button>
                 </div>
               </div>
@@ -320,7 +341,7 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
           className="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Updated Terms and Privacy Policy"
+          aria-label={tx('legal.updatedTitle')}
         >
           <div className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-6 pb-safe space-y-4">
             <div className="flex items-start gap-3">
@@ -328,18 +349,17 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-editorial text-[22px] font-semibold">Updated policies</h2>
+                <h2 className="font-editorial text-[22px] font-semibold">{tx('legal.updatedTitle')}</h2>
                 <p className="text-xs text-[var(--ef-ink-secondary)] leading-relaxed">
-                  Please review and accept Habimora policy version {LEGAL_POLICY_VERSION} to continue syncing your
-                  account.
+                  {tx('legal.updatedBody')} ({t('legal.versionLabel')} {LEGAL_POLICY_VERSION})
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
               {([
-                ['terms', 'Terms of Service'],
-                ['privacy', 'Privacy Policy'],
-                ['cookies', 'Cookie Policy'],
+                ['terms', t('legal.terms')],
+                ['privacy', t('legal.privacy')],
+                ['cookies', t('legal.cookies')],
               ] as Array<[LegalDocId, string]>).map(([id, label]) => (
                 <button
                   key={id}
@@ -364,7 +384,7 @@ const AuthenticatedShell: React.FC<AuthenticatedAppProps> = ({ onOpenLegal, onOp
               }}
               className="tap-press w-full min-h-[48px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-sm font-semibold disabled:opacity-50"
             >
-              {acceptingLegal ? 'Saving…' : 'I accept the updated policies'}
+              {acceptingLegal ? tx('ui.saving') : tx('legal.acceptContinue')}
             </button>
           </div>
         </div>

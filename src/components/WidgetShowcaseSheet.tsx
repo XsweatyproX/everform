@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check, Droplets, Footprints, Info, Lock, Moon, X } from 'lucide-react';
 import { formatWaterVolume } from '../core';
+import { useI18n } from '../context/I18nContext';
 import { useWellness } from '../context/WellnessContext';
 import { formatStepSourceLabel } from '../services/activityBridge';
 
@@ -13,6 +14,7 @@ export const WidgetShowcaseSheet: React.FC<{ open: boolean; onClose: () => void 
   onClose,
 }) => {
   const { widgetSnapshot, logWater } = useWellness();
+  const { language, tx, formatNumber } = useI18n();
 
   if (!open) return null;
 
@@ -23,13 +25,13 @@ export const WidgetShowcaseSheet: React.FC<{ open: boolean; onClose: () => void 
       <div className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-5 pb-safe space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-editorial text-[24px] font-semibold leading-tight">Widgets preview</h2>
-            <p className="text-[12px] text-[var(--ef-ink-secondary)]">Live snapshot synced for native iOS & Android shells</p>
+            <h2 className="font-editorial text-[24px] font-semibold leading-tight">{tx('widgetsUI.sheetTitle')}</h2>
+            <p className="text-[12px] text-[var(--ef-ink-secondary)]">{tx('widgetsUI.sheetSub')}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close widget previews"
+            aria-label={tx('widgetsUI.closeAria')}
             className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center"
           >
             <X className="w-4 h-4" />
@@ -38,28 +40,30 @@ export const WidgetShowcaseSheet: React.FC<{ open: boolean; onClose: () => void 
 
         <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5 flex gap-2.5 text-[12px] text-[var(--ef-ink-secondary)]">
           <Info className="w-4 h-4 text-[var(--ef-coral)] shrink-0 mt-0.5" />
-          <p>
-            Web PWAs cannot install true OS lock-screen widgets directly. These live previews mirror the exact privacy-safe JSON contract prepared for <strong>iOS WidgetKit / App Intents</strong> and <strong>Android App Widgets</strong> (see <code>NATIVE_ARCHITECTURE.md</code>).
-          </p>
+          <p>{tx('widgetsUI.honestPwaNote')}</p>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           {/* Daily Progress */}
           <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5 space-y-2">
-            <span className="text-[11px] text-[var(--ef-ink-secondary)]">Daily progress</span>
+            <span className="text-[11px] text-[var(--ef-ink-secondary)]">{tx('widgetsUI.dailyProgress')}</span>
             <div className="font-editorial text-[28px] font-semibold tabular-nums leading-none">
-              {dailyProgress.percentage !== null ? `${dailyProgress.percentage}%` : '—'}
+              {dailyProgress.percentage !== null ? `${formatNumber(dailyProgress.percentage)}%` : '—'}
             </div>
             <p className="text-[11px] text-[var(--ef-ink-secondary)] tabular-nums">
-              {dailyProgress.completed}/{dailyProgress.total} · {dailyProgress.currentStreak}d streak
+              {tx('widgetsUI.dailyStreakCount', {
+                done: formatNumber(dailyProgress.completed),
+                total: formatNumber(dailyProgress.total),
+                streak: formatNumber(dailyProgress.currentStreak),
+              })}
             </p>
           </div>
 
           {/* Water (interactive preview!) */}
           <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5 space-y-2">
             <div className="flex items-center justify-between text-[11px] text-[var(--ef-ink-secondary)]">
-              <span className="inline-flex items-center gap-1"><Droplets className="w-3 h-3 text-[var(--ef-coral)]" />Water</span>
-              <span className="tabular-nums">{water.pct}%</span>
+              <span className="inline-flex items-center gap-1"><Droplets className="w-3 h-3 text-[var(--ef-coral)]" />{tx('widgetsUI.water')}</span>
+              <span className="tabular-nums">{formatNumber(water.pct)}%</span>
             </div>
             <div className="font-editorial text-[22px] font-semibold tabular-nums leading-none">
               {formatWaterVolume(water.loggedMl)}
@@ -67,41 +71,46 @@ export const WidgetShowcaseSheet: React.FC<{ open: boolean; onClose: () => void 
             <button
               type="button"
               onClick={() => void logWater(250)}
-              className="tap-press w-full min-h-[28px] rounded-full border border-[var(--ef-border)] text-[11px] font-medium"
+              className="tap-press w-full min-h-[28px] rounded-full border border-[var(--ef-border)] text-[11px] font-medium tabular-nums"
             >
-              +250 ml
+              +{formatNumber(250)} ml
             </button>
           </div>
 
           {/* Steps */}
           <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5 space-y-1.5">
             <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ef-ink-secondary)]">
-              <Footprints className="w-3 h-3 text-[var(--ef-coral)]" />Steps
+              <Footprints className="w-3 h-3 text-[var(--ef-coral)]" />{tx('widgetsUI.steps')}
             </span>
             <div className="font-editorial text-[24px] font-semibold tabular-nums leading-none">
-              {steps.count.toLocaleString()}
+              {formatNumber(steps.count)}
             </div>
             <p className="text-[10px] text-[var(--ef-ink-muted)] truncate">
-              of {steps.goal.toLocaleString()} · {formatStepSourceLabel(steps.source)}
+              {tx('widgetsUI.ofGoalSteps', {
+                goal: formatNumber(steps.goal),
+                source: formatStepSourceLabel(steps.source, language),
+              })}
             </p>
           </div>
 
           {/* Medication (privacy-safe lock-screen card) */}
           <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-3.5 space-y-1.5">
             <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ef-ink-secondary)]">
-              <Lock className="w-3 h-3 text-[var(--ef-coral)]" />Health
+              <Lock className="w-3 h-3 text-[var(--ef-coral)]" />{tx('widgetsUI.health')}
             </span>
-            <div className="font-editorial text-[18px] font-semibold leading-tight capitalize">
+            <div className="font-editorial text-[18px] font-semibold leading-tight">
               {medication.status === 'due'
-                ? 'Reminder due'
+                ? tx('widgetsUI.statusDue')
                 : medication.status === 'upcoming'
-                ? 'Upcoming'
+                ? tx('widgetsUI.statusUpcoming')
                 : medication.status === 'done'
-                ? 'All logged'
-                : 'No reminders'}
+                ? tx('widgetsUI.statusDone')
+                : tx('widgetsUI.statusNone')}
             </div>
             <p className="text-[10px] text-[var(--ef-ink-muted)]">
-              {medication.nextTimeLabel ? `Next · ${medication.nextTimeLabel} · private` : 'Names hidden on lock screen'}
+              {medication.nextTimeLabel
+                ? tx('widgetsUI.nextPrivate', { time: medication.nextTimeLabel })
+                : tx('widgetsUI.namesHidden')}
             </p>
           </div>
         </div>
@@ -109,11 +118,11 @@ export const WidgetShowcaseSheet: React.FC<{ open: boolean; onClose: () => void 
         {/* Today's Habits Medium Widget */}
         <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-2">
           <div className="flex items-center justify-between text-[11px] text-[var(--ef-ink-secondary)]">
-            <span>Today’s habits</span>
-            <span>{nextHabits.length} shown</span>
+            <span>{tx('widgetsUI.todaysHabits')}</span>
+            <span>{tx('widgetsUI.shownCount', { count: formatNumber(nextHabits.length) })}</span>
           </div>
           {nextHabits.length === 0 ? (
-            <p className="text-[12px] text-[var(--ef-ink-muted)]">No habits scheduled today.</p>
+            <p className="text-[12px] text-[var(--ef-ink-muted)]">{tx('widgetsUI.noHabitsToday')}</p>
           ) : (
             <div className="space-y-1.5">
               {nextHabits.map((h) => (
@@ -133,9 +142,9 @@ export const WidgetShowcaseSheet: React.FC<{ open: boolean; onClose: () => void 
           <div className="flex items-center gap-2.5">
             <Moon className="w-4 h-4 text-[var(--ef-coral)]" />
             <div>
-              <p className="text-[13px] font-medium">Sleep target · {sleep.targetBedtime}</p>
+              <p className="text-[13px] font-medium">{tx('widgetsUI.sleepTargetTime', { time: sleep.targetBedtime })}</p>
               <p className="text-[11px] text-[var(--ef-ink-secondary)]">
-                {sleep.windDownDone ? 'Wind-down logged today' : 'Wind-down routine pending'}
+                {sleep.windDownDone ? tx('widgetsUI.windDownLoggedToday') : tx('widgetsUI.windDownPending')}
               </p>
             </div>
           </div>

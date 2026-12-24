@@ -4,6 +4,7 @@
  */
 
 import { diffDays, getWeekday, getWeekDates } from './dates';
+import { getLocalizedWeekdayShort, translate, type AppLanguage } from './i18n';
 import type { Habit, HabitEntry, WeekdayNumber } from './types';
 
 export function isHabitScheduledOnDate(habit: Habit, dateKey: string): boolean {
@@ -71,10 +72,10 @@ export function isEntryProtected(entry: HabitEntry | undefined): boolean {
   return entry?.completionStatus === 'protected';
 }
 
-export function formatHabitTargetLabel(habit: Habit): string {
+export function formatHabitTargetLabel(habit: Habit, lang: AppLanguage = 'English'): string {
   if (habit.frequencyType === 'times_per_week') {
     const count = habit.scheduleConfig.timesPerWeek ?? 3;
-    const base = `${count}× a week`;
+    const base = translate(lang, 'habitsx.timesAWeekShort', { count });
     if (habit.habitType === 'check') return base;
     return `${habit.targetValue} ${habit.targetUnit} · ${base}`;
   }
@@ -82,43 +83,41 @@ export function formatHabitTargetLabel(habit: Habit): string {
     if (habit.frequencyType === 'specific_days') {
       const days = habit.scheduleConfig.daysOfWeek ?? [];
       if (days.length === 5 && [1, 2, 3, 4, 5].every((d) => days.includes(d as WeekdayNumber))) {
-        return 'weekdays';
+        return translate(lang, 'habitsx.weekdaysLabel');
       }
       if (days.length === 2 && days.includes(0) && days.includes(6)) {
-        return 'weekends';
+        return translate(lang, 'habitsx.weekendsLabel');
       }
-      const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-      return days.map((d) => names[d]).join(', ');
+      return days.map((d) => getLocalizedWeekdayShort(lang, d).toLowerCase()).join(', ');
     }
     if (habit.frequencyType === 'interval') {
       const n = Math.max(1, habit.scheduleConfig.intervalDays ?? 2);
-      return `every ${n} days`;
+      return translate(lang, 'habitsx.everyNDaysShort', { count: n });
     }
-    if (habit.frequencyType === 'one_time') return 'once';
-    return 'daily';
+    if (habit.frequencyType === 'one_time') return translate(lang, 'habitsx.onceLabel');
+    return translate(lang, 'habitsx.dailyLabel');
   }
   return `${habit.targetValue} ${habit.targetUnit}`;
 }
 
-export function formatFrequencySummary(habit: Habit): string {
+export function formatFrequencySummary(habit: Habit, lang: AppLanguage = 'English'): string {
   switch (habit.frequencyType) {
     case 'daily':
-      return 'Every day';
+      return translate(lang, 'habitsx.everyDay');
     case 'times_per_week':
-      return `${habit.scheduleConfig.timesPerWeek ?? 3} times per week`;
+      return translate(lang, 'habitsx.timesPerWeekFull', { count: habit.scheduleConfig.timesPerWeek ?? 3 });
     case 'specific_days': {
-      const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
       const days = (habit.scheduleConfig.daysOfWeek ?? []).slice().sort((a, b) => a - b);
-      if (days.length === 0) return 'No days selected';
-      if (days.length === 7) return 'Every day';
-      return days.map((d) => names[d]).join(', ');
+      if (days.length === 0) return translate(lang, 'habitsx.noDaysSelected');
+      if (days.length === 7) return translate(lang, 'habitsx.everyDay');
+      return days.map((d) => getLocalizedWeekdayShort(lang, d)).join(', ');
     }
     case 'interval':
-      return `Every ${habit.scheduleConfig.intervalDays ?? 2} days`;
+      return translate(lang, 'habitsx.everyNDaysShort', { count: habit.scheduleConfig.intervalDays ?? 2 });
     case 'one_time':
-      return `One time on ${habit.startDate}`;
+      return translate(lang, 'habitsx.oneTimeOn', { date: habit.startDate });
     default:
-      return 'Every day';
+      return translate(lang, 'habitsx.everyDay');
   }
 }
 

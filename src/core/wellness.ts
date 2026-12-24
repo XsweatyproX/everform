@@ -100,84 +100,282 @@ export interface WellnessGuidance {
   isYouth: boolean;
 }
 
+import { formatLocaleNumber, type AppLanguage } from './i18n_types';
+
+type GuidanceCopyEntry = {
+  stepRationale: string;
+  waterRationale: string;
+  sleepWindow: string;
+  movementTone: string;
+};
+
+const WELLNESS_GUIDANCE_COPY: Record<AppLanguage, Record<'child_6_12' | 'teen_13_17' | 'senior_65_plus' | 'young_adult_18_25' | 'adult', GuidanceCopyEntry>> = {
+  English: {
+    child_6_12: {
+      stepRationale: 'Children thrive on varied active play rather than rigid step targets. Public-health guidance focuses on joyful daily movement and rest.',
+      waterRationale: 'A gentle reminder starting point — actual hydration needs vary with active play, weather, and thirst.',
+      sleepWindow: '9–11 hours nightly (consistent wind-down)',
+      movementTone: 'Playful, varied, and fun movement with zero pressure.',
+    },
+    teen_13_17: {
+      stepRationale: 'Teen movement works best when it is enjoyable and varied (walking, sports, dancing, stretching) — not measured as a strict quota.',
+      waterRationale: 'Optional reference goal — listen to thirst and adjust for sports, heat, and school days.',
+      sleepWindow: '8–10 hours nightly (dim screens before bed)',
+      movementTone: 'Enjoyable everyday movement and recovery — no extreme challenges.',
+    },
+    senior_65_plus: {
+      stepRationale: 'Research in older adults supports steady, comfortable walking and gentle mobility. Any increase in daily movement is meaningful.',
+      waterRationale: 'Gentle hydration cue — needs depend on climate, activity, and personal health guidance from your clinician.',
+      sleepWindow: '7–8 hours nightly (steady wake time)',
+      movementTone: 'Joint-friendly mobility, balance, walking, and unhurried recovery.',
+    },
+    young_adult_18_25: {
+      stepRationale: 'A realistic, flexible everyday baseline that leaves room for rest days, study, and varied schedules.',
+      waterRationale: 'Optional everyday reference — hydration needs change with activity level, temperature, and body size.',
+      sleepWindow: '7–9 hours nightly',
+      movementTone: 'Sustainable movement, posture breaks, and consistent recovery.',
+    },
+    adult: {
+      stepRationale: 'Moderate, repeatable daily walking and movement breaks offer meaningful benefits without chasing arbitrary 10k quotas.',
+      waterRationale: 'Customizable baseline only — adjust freely for climate, exertion, and personal comfort. Drink to thirst.',
+      sleepWindow: '7–9 hours nightly',
+      movementTone: 'Balanced mobility, walking, light strength, and recovery.',
+    },
+  },
+  Español: {
+    child_6_12: {
+      stepRationale: 'En la infancia importa el juego activo variado más que metas rígidas de pasos, priorizando movimiento alegre y descanso.',
+      waterRationale: 'Punto de partida suave — la hidratación real varía según el juego, el clima y la sed.',
+      sleepWindow: '9–11 horas por noche (rutina constante)',
+      movementTone: 'Movimiento divertido y variado sin presión.',
+    },
+    teen_13_17: {
+      stepRationale: 'En la adolescencia funciona mejor el movimiento variado y agradable (caminar, deporte, baile, estiramiento) sin cuotas estrictas.',
+      waterRationale: 'Meta de referencia opcional — atiende a la sed y ajusta según deporte, calor y estudios.',
+      sleepWindow: '8–10 horas por noche (menos pantallas antes de dormir)',
+      movementTone: 'Movimiento diario agradable y descanso — sin retos extremos.',
+    },
+    senior_65_plus: {
+      stepRationale: 'Para personas mayores se recomienda caminar con comodidad y movilidad suave. Cada avance diario cuenta.',
+      waterRationale: 'Recordatorio suave — tus necesidades dependen del clima, actividad y consejo médico personal.',
+      sleepWindow: '7–8 horas por noche (horario fijo al despertar)',
+      movementTone: 'Movilidad amable para articulaciones, equilibrio y calma.',
+    },
+    young_adult_18_25: {
+      stepRationale: 'Base diaria realista y flexible que deja espacio para descanso, estudio y agendas variables.',
+      waterRationale: 'Referencia opcional — las necesidades cambian según actividad y temperatura.',
+      sleepWindow: '7–9 horas por noche',
+      movementTone: 'Movimiento sostenible, pausas posturales y recuperación constante.',
+    },
+    adult: {
+      stepRationale: 'Caminatas moderadas y pausas activas constantes aportan grandes beneficios sin perseguir cifras arbitrarias.',
+      waterRationale: 'Base personalizable — ajusta según clima y esfuerzo. Bebe cuando tengas sed.',
+      sleepWindow: '7–9 horas por noche',
+      movementTone: 'Movilidad equilibrada, caminata, fuerza suave y descanso.',
+    },
+  },
+  Français: {
+    child_6_12: {
+      stepRationale: 'Les enfants s’épanouissent par le jeu actif varié plutôt que par des quotas de pas stricts.',
+      waterRationale: 'Point de départ doux — l’hydratation réelle varie selon le jeu, la météo et la soif.',
+      sleepWindow: '9–11 heures par nuit (retour au calme régulier)',
+      movementTone: 'Mouvement ludique et varié sans pression.',
+    },
+    teen_13_17: {
+      stepRationale: 'À l’adolescence, le mouvement varié et plaisant (marche, sport, danse, étirements) reste le meilleur équilibre.',
+      waterRationale: 'Repère optionnel — écoutez votre soif selon le sport, la chaleur et les cours.',
+      sleepWindow: '8–10 heures par nuit (réduire les écrans)',
+      movementTone: 'Mouvement quotidien agréable et récupération sans excès.',
+    },
+    senior_65_plus: {
+      stepRationale: 'Une marche régulière et une mobilité douce soutiennent durablement le confort articulaire.',
+      waterRationale: 'Repère doux — selon le climat, l’activité et l’avis de votre médecin.',
+      sleepWindow: '7–8 heures par nuit (réveil régulier)',
+      movementTone: 'Mobilité douce, équilibre, marche et récupération tranquille.',
+    },
+    young_adult_18_25: {
+      stepRationale: 'Une base réaliste et flexible qui respecte les jours de repos, les études et les imprévus.',
+      waterRationale: 'Repère quotidien optionnel — varie selon l’effort et la chaleur.',
+      sleepWindow: '7–9 heures par nuit',
+      movementTone: 'Mouvement durable, pauses posture et récupération régulière.',
+    },
+    adult: {
+      stepRationale: 'Des marches modérées et pauses actives régulières suffisent pour de vrais bienfaits, sans quota arbitraire.',
+      waterRationale: 'Base ajustable librement selon l’effort et le climat. Buvez à votre soif.',
+      sleepWindow: '7–9 heures par nuit',
+      movementTone: 'Mobilité équilibrée, marche, renforcement léger et repos.',
+    },
+  },
+  Deutsch: {
+    child_6_12: {
+      stepRationale: 'Kinder profitieren von abwechslungsreichem aktivem Spiel statt starren Schrittzielen.',
+      waterRationale: 'Sanfter Richtwert — der Bedarf hängt von Spiel, Wetter und Durst ab.',
+      sleepWindow: '9–11 Stunden pro Nacht (feste Abendruhe)',
+      movementTone: 'Spielerische, vielfältige Bewegung ohne Druck.',
+    },
+    teen_13_17: {
+      stepRationale: 'Abwechslungsreiche Bewegung mit Freude (Gehen, Sport, Tanzen, Dehnen) wirkt besser als strenge Vorgaben.',
+      waterRationale: 'Optionaler Richtwert — auf Durst achten und bei Sport oder Hitze anpassen.',
+      sleepWindow: '8–10 Stunden pro Nacht (abends weniger Bildschirm)',
+      movementTone: 'Angenehme Alltagsbewegung ohne extreme Vorgaben.',
+    },
+    senior_65_plus: {
+      stepRationale: 'Regelmäßiges, angenehmes Gehen und sanfte Mobilität fördern Beweglichkeit und Wohlbefinden.',
+      waterRationale: 'Sanfte Orientierung — abhängig von Klima, Aktivität und ärztlichem Rat.',
+      sleepWindow: '7–8 Stunden pro Nacht (konstante Aufwachzeit)',
+      movementTone: 'Gelenkschonende Mobilität, Balance, Gehen und Ruhe.',
+    },
+    young_adult_18_25: {
+      stepRationale: 'Ein realistischer, flexibler Richtwert mit Raum für Ruhetage, Studium und wechselnde Termine.',
+      waterRationale: 'Optionaler Alltagsrichtwert — abhängig von Aktivität und Temperatur.',
+      sleepWindow: '7–9 Stunden pro Nacht',
+      movementTone: 'Nachhaltige Bewegung, Haltungspausen und regelmäßige Erholung.',
+    },
+    adult: {
+      stepRationale: 'Moderates tägliches Gehen und Bewegungspausen bringen spürbare Vorteile ohne starre 10k-Pflicht.',
+      waterRationale: 'Frei anpassbarer Richtwert nach Wetter und Belastung. Nach Durst trinken.',
+      sleepWindow: '7–9 Stunden pro Nacht',
+      movementTone: 'Ausgewogene Mobilität, Gehen, leichte Kraft und Erholung.',
+    },
+  },
+  Hausa: {
+    child_6_12: {
+      stepRationale: 'Yara suna amfana da wasa mai motsa jiki iri-iri fiye da tsauraran ƙa’idojin taku.',
+      waterRationale: 'Farawa mai sauƙi — bukatar ruwa tana bambanta da wasa, zafi da ƙishirwa.',
+      sleepWindow: 'Awanni 9–11 a dare (hutawa akai-akai)',
+      movementTone: 'Motsi mai daɗi da nishaɗi ba tare da matsi ba.',
+    },
+    teen_13_17: {
+      stepRationale: 'Motsa jiki mai daɗi da bambanci (tafiya, wasanni, miƙewa) ya fi dacewa da matasa.',
+      waterRationale: 'Manufar tunatarwa — sha ruwa idan kana jin ƙishirwa ko bayan wasa.',
+      sleepWindow: 'Awanni 8–10 a dare (rage waya kafin barci)',
+      movementTone: 'Motsi na yau da kullum mai daɗi da hutu.',
+    },
+    senior_65_plus: {
+      stepRationale: 'Tafiya cikin nutsuwa da motsa gaɓoɓi a hankali na taimakawa lafiya sosai.',
+      waterRationale: 'Tunatarwa mai sauƙi — ya dogara da yanayi da shawarar likita.',
+      sleepWindow: 'Awanni 7–8 a dare (daidaitaccen lokacin tashi)',
+      movementTone: 'Sassauƙan gaɓoɓi, daidaito, tafiya da hutu.',
+    },
+    young_adult_18_25: {
+      stepRationale: 'Daidaitaccen tsari mai sassauci wanda ke barin sarari don hutu da karatu.',
+      waterRationale: 'Ma’aunin yau da kullum — yana canzawa da aiki da yanayin zafi.',
+      sleepWindow: 'Awanni 7–9 a dare',
+      movementTone: 'Motsi mai ɗorewa, hutun zama da kyawawan dabi’u.',
+    },
+    adult: {
+      stepRationale: 'Tafiya ta yau da kullum da gajerun hutun motsa jiki suna da amfani sosai ba tare da matsi ba.',
+      waterRationale: 'Ana iya daidaitawa da yanayi da aiki. Sha ruwa gwargwadon ƙishirwa.',
+      sleepWindow: 'Awanni 7–9 a dare',
+      movementTone: 'Daidaitaccen motsi, tafiya, ƙarfi mai sauƙi da hutu.',
+    },
+  },
+  العربية: {
+    child_6_12: {
+      stepRationale: 'يستفيد الأطفال من اللعب النشط المتنوع أكثر من أهداف الخطوات الصارمة، مع التركيز على الحركة الممتعة والراحة.',
+      waterRationale: 'نقطة بداية لطيفة — تختلف احتياجات الماء حسب النشاط والطقس والعطش.',
+      sleepWindow: '9–11 ساعة ليلاً (روتين استرخاء منتظم)',
+      movementTone: 'حركة مرحة ومتنوعة دون أي ضغط.',
+    },
+    teen_13_17: {
+      stepRationale: 'الحركة المتنوعة والممتعة (المشي، الرياضة، الإطالة) هي الأنسب للمراهقين دون قيود صارمة.',
+      waterRationale: 'هدف مرجعي اختياري — استمع لعطشك وعدّله حسب الرياضة والطقس.',
+      sleepWindow: '8–10 ساعات ليلاً (تقليل الشاشات قبل النوم)',
+      movementTone: 'حركة يومية ممتعة واستشفاء متوازن دون مبالغة.',
+    },
+    senior_65_plus: {
+      stepRationale: 'المشي المنتظم والمريح والمرونة اللطيفة تدعم صحة المفاصل والتوازن. كل حركة يومية ذات قيمة.',
+      waterRationale: 'تذكير لطيف — تعتمد الاحتياجات على المناخ والنشاط وإرشادات طبيبك.',
+      sleepWindow: '7–8 ساعات ليلاً (وقت استيقاظ ثابت)',
+      movementTone: 'مرونة مريحة للمفاصل، توازن، مشي واستشفاء هادئ.',
+    },
+    young_adult_18_25: {
+      stepRationale: 'أساس يومي واقعي ومرن يترك مساحة لأيام الراحة والدراسة والجداول المتغيرة.',
+      waterRationale: 'مرجع يومي اختياري — يتغير الاحتياج حسب النشاط ودرجة الحرارة.',
+      sleepWindow: '7–9 ساعات ليلاً',
+      movementTone: 'حركة مستدامة واستراحات للوضعية واستشفاء منتظم.',
+    },
+    adult: {
+      stepRationale: 'المشي اليومي المعتدل واستراحات الحركة المنتظمة تمنح فوائد كبيرة دون مطاردة أرقام عشوائية.',
+      waterRationale: 'أساس قابل للتخصيص بحرية حسب الطقس والمجهود. اشرب عند العطش.',
+      sleepWindow: '7–9 ساعات ليلاً',
+      movementTone: 'مرونة متوازنة، مشي، قوة خفيفة واستشفاء.',
+    },
+  },
+};
+
+const RECENT_STEP_RATIONALE: Record<AppLanguage, (avgStr: string) => string> = {
+  English: (avg) => `Suggested gently around your recent average (~${avg} steps/day) so it stays realistic and sustainable.`,
+  Español: (avg) => `Sugerencia suave basada en tu promedio reciente (~${avg} pasos/día) para mantenerlo realista.`,
+  Français: (avg) => `Suggestion douce basée sur votre moyenne récente (~${avg} pas/jour) pour rester réaliste.`,
+  Deutsch: (avg) => `Sanft an deinem letzten Schnitt (~${avg} Schritte/Tag) orientiert, damit es realistisch bleibt.`,
+  Hausa: (avg) => `An ba da shawara gwargwadon matsakaicinka na baya (~taku ${avg}/rana) don ya zama mai sauƙin cimmawa.`,
+  العربية: (avg) => `مقترح بلطف وفق متوسطك الأخير (~${avg} خطوة/يوم) ليبقى واقعياً وقابلاً للاستمرار.`,
+};
+
 /**
  * Generates gentle, customizable wellness suggestions informed by age range and
  * recent patterns. Never prescribes medical targets or auto-escalates daily.
  */
 export function getPersonalizedWellnessGuidance(
   profile: Pick<WellnessProfile, 'ageRange' | 'activityLevel'>,
-  recentAvgSteps: number | null = null
+  recentAvgSteps: number | null = null,
+  lang: AppLanguage = 'English'
 ): WellnessGuidance {
   const { ageRange, activityLevel } = profile;
   const levelOffset = activityLevel === 'gentle' ? -1200 : activityLevel === 'active' ? 1200 : 0;
 
   let baseRange: [number, number];
   let baseSteps: number;
-  let stepRationale: string;
   let waterMl: number;
-  let waterRationale: string;
-  let sleepWindow: string;
-  let movementTone: string;
   let recIds: string[];
   let isYouth = false;
+  let copyBucket: 'child_6_12' | 'teen_13_17' | 'senior_65_plus' | 'young_adult_18_25' | 'adult' = 'adult';
 
   switch (ageRange) {
     case 'child_6_12':
       isYouth = true;
       baseRange = [6000, 10000];
       baseSteps = 8000;
-      stepRationale = 'Children thrive on varied active play rather than rigid step targets. Public-health guidance focuses on joyful daily movement and rest.';
       waterMl = 1400;
-      waterRationale = 'A gentle reminder starting point — actual hydration needs vary with active play, weather, and thirst.';
-      sleepWindow = '9–11 hours nightly (consistent wind-down)';
-      movementTone = 'Playful, varied, and fun movement with zero pressure.';
       recIds = ['act_morning_mobility', 'act_movement_break', 'act_evening_relax'];
+      copyBucket = 'child_6_12';
       break;
     case 'teen_13_17':
       isYouth = true;
       baseRange = [6500, 10000];
       baseSteps = 8000;
-      stepRationale = 'Teen movement works best when it is enjoyable and varied (walking, sports, dancing, stretching) — not measured as a strict quota.';
       waterMl = 1800;
-      waterRationale = 'Optional reference goal — listen to thirst and adjust for sports, heat, and school days.';
-      sleepWindow = '8–10 hours nightly (dim screens before bed)';
-      movementTone = 'Enjoyable everyday movement and recovery — no extreme challenges.';
       recIds = ['act_morning_mobility', 'act_beginner_stretch', 'act_movement_break', 'act_evening_relax'];
+      copyBucket = 'teen_13_17';
       break;
     case 'senior_65_plus':
       baseRange = [3500, 7000];
       baseSteps = 5000;
-      stepRationale = 'Research in older adults supports steady, comfortable walking and gentle mobility. Any increase in daily movement is meaningful.';
       waterMl = 1600;
-      waterRationale = 'Gentle hydration cue — needs depend on climate, activity, and personal health guidance from your clinician.';
-      sleepWindow = '7–8 hours nightly (steady wake time)';
-      movementTone = 'Joint-friendly mobility, balance, walking, and unhurried recovery.';
       recIds = ['act_morning_mobility', 'act_beginner_stretch', 'act_evening_relax'];
+      copyBucket = 'senior_65_plus';
       break;
     case 'young_adult_18_25':
       baseRange = [5500, 9000];
       baseSteps = 7500;
-      stepRationale = 'A realistic, flexible everyday baseline that leaves room for rest days, study, and varied schedules.';
       waterMl = 2000;
-      waterRationale = 'Optional everyday reference — hydration needs change with activity level, temperature, and body size.';
-      sleepWindow = '7–9 hours nightly';
-      movementTone = 'Sustainable movement, posture breaks, and consistent recovery.';
       recIds = ['act_morning_mobility', 'act_beginner_stretch', 'act_movement_break', 'act_evening_relax'];
+      copyBucket = 'young_adult_18_25';
       break;
     case 'adult_26_64':
     case 'prefer_not':
     default:
       baseRange = [5000, 8500];
       baseSteps = 7000;
-      stepRationale = 'Moderate, repeatable daily walking and movement breaks offer meaningful benefits without chasing arbitrary 10k quotas.';
       waterMl = 2000;
-      waterRationale = 'Customizable baseline only — adjust freely for climate, exertion, and personal comfort. Drink to thirst.';
-      sleepWindow = '7–9 hours nightly';
-      movementTone = 'Balanced mobility, walking, light strength, and recovery.';
       recIds = ['act_morning_mobility', 'act_beginner_stretch', 'act_movement_break', 'act_evening_relax'];
+      copyBucket = 'adult';
       break;
   }
 
+  const copy = (WELLNESS_GUIDANCE_COPY[lang] ?? WELLNESS_GUIDANCE_COPY.English)[copyBucket];
+  let stepRationale = copy.stepRationale;
   let suggested = Math.max(2000, baseSteps + levelOffset);
 
   // Anchor gently near recent actual habit (never force a big jump!)
@@ -185,7 +383,9 @@ export function getPersonalizedWellnessGuidance(
     const gentleNext = Math.round((recentAvgSteps + 500) / 250) * 250;
     if (recentAvgSteps < suggested * 0.6) {
       suggested = Math.max(2000, Math.min(suggested, gentleNext));
-      stepRationale = `Suggested gently around your recent average (~${recentAvgSteps.toLocaleString()} steps/day) so it stays realistic and sustainable.`;
+      stepRationale = (RECENT_STEP_RATIONALE[lang] ?? RECENT_STEP_RATIONALE.English)(
+        formatLocaleNumber(lang, recentAvgSteps)
+      );
     }
   }
 
@@ -194,9 +394,9 @@ export function getPersonalizedWellnessGuidance(
     suggestedStepGoal: suggested,
     stepRationale,
     suggestedWaterMl: Math.max(1000, Math.min(3500, waterMl + (activityLevel === 'active' ? 250 : 0))),
-    waterRationale,
-    suggestedSleepWindow: sleepWindow,
-    movementTone,
+    waterRationale: copy.waterRationale,
+    suggestedSleepWindow: copy.sleepWindow,
+    movementTone: copy.movementTone,
     recommendedActivityIds: recIds,
     isYouth,
   };

@@ -54,7 +54,7 @@ export const InsightsScreen: React.FC<{
   requestedToken,
 }) => {
   const { user, profile, habits, entries, todayKey } = useApp();
-  const { t } = useI18n();
+  const { t, tx, formatNumber } = useI18n();
   const { journalEntries, goals, focusSessions } = useFeatures();
   const { adherence7d } = useHealth();
   const {
@@ -148,7 +148,7 @@ export const InsightsScreen: React.FC<{
           <button
             type="button"
             onClick={onOpenSettings}
-            aria-label="Settings"
+            aria-label={tx('views.settings')}
             className="tap-press w-[38px] h-[38px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center overflow-hidden text-[var(--ef-ink-secondary)]"
           >
             {profile?.avatarUrl && /^https:\/\//.test(profile.avatarUrl) ? (
@@ -192,12 +192,12 @@ export const InsightsScreen: React.FC<{
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <Sparkles className="w-4 h-4 text-[#D9B675] shrink-0" />
-            <div className="text-left min-w-0">
-              <div className="text-sm font-semibold truncate">Weekly Fitness Wrap</div>
-              <div className="text-[11px] text-white/60 truncate">Shareable 7-day scorecard: workouts, PRs, steps &amp; sleep</div>
+            <div className="text-start min-w-0">
+              <div className="text-sm font-semibold truncate">{tx('screens.weeklyWrap')}</div>
+              <div className="text-[11px] text-white/60 truncate">{tx('c.insScorecardSub')}</div>
             </div>
           </div>
-          <span className="text-[11px] font-semibold text-[#D9B675] shrink-0">View</span>
+          <span className="text-[11px] font-semibold text-[#D9B675] shrink-0">{tx('c.view')}</span>
         </button>
 
         {subTab === 'recap' && <RecapView />}
@@ -225,7 +225,7 @@ export const InsightsScreen: React.FC<{
               <BentoCard className="space-y-1.5">
                 <div className="flex items-center gap-1.5 text-[12px] text-[var(--ef-slate)]">
                   <OnyxIcon icon={Droplets} size={14} />
-                  <span>Hydration today</span>
+                  <span>{tx('screens.hydrationToday')}</span>
                 </div>
                 <p className="text-[22px] font-semibold tabular-nums">
                   {todayWater?.totalMl ?? 0} <span className="text-[12px] text-[var(--ef-ink-muted)]">/ {wellnessProfile.dailyWaterGoalMl} ml</span>
@@ -238,19 +238,21 @@ export const InsightsScreen: React.FC<{
               <BentoCard className="space-y-1.5">
                 <div className="flex items-center gap-1.5 text-[12px] text-[var(--ef-sage)]">
                   <OnyxIcon icon={Footprints} size={14} />
-                  <span>Steps today</span>
+                  <span>{tx('wellnessUI.tabSteps')}</span>
                 </div>
                 <p className="text-[22px] font-semibold tabular-nums">
-                  {(todaySteps?.steps ?? 0).toLocaleString()}
+                  {formatNumber(todaySteps?.steps ?? 0)}
                 </p>
                 <p className="text-[11px] text-[var(--ef-ink-secondary)] tabular-nums">
-                  7d avg: {weeklySteps.averageSteps !== null ? `${weeklySteps.averageSteps.toLocaleString()} / day` : '—'}
+                  {weeklySteps.averageSteps !== null
+                    ? `${tx('wChart.avg')}: ${formatNumber(weeklySteps.averageSteps)}`
+                    : '—'}
                 </p>
               </BentoCard>
               <BentoCard className="space-y-1.5">
                 <div className="flex items-center gap-1.5 text-[12px] text-[var(--ef-amber)]">
                   <OnyxIcon icon={Moon} size={14} />
-                  <span>Sleep target</span>
+                  <span>{tx('screens.sleepTarget')}</span>
                 </div>
                 <p className="text-[22px] font-semibold tabular-nums">
                   {todaySleep
@@ -299,9 +301,9 @@ export const InsightsScreen: React.FC<{
             <BentoCard className="space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-[18px] font-semibold tracking-tight">Muscle Involvement</h2>
+                  <h2 className="text-[18px] font-semibold tracking-tight">{tx('f.insMuscleInvolvement')}</h2>
                   <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-                    Derived strictly from your logged workouts
+                    {tx('c.insDerivedWorkouts')}
                   </p>
                 </div>
                 <button
@@ -357,11 +359,11 @@ export const InsightsScreen: React.FC<{
                   </div>
                   {selectedMuscleEntry.exerciseNames.length > 0 ? (
                     <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-                      Exercises: {selectedMuscleEntry.exerciseNames.join(', ')}
+                      {tx('c.insExercisesList', { list: selectedMuscleEntry.exerciseNames.join(', ') })}
                     </p>
                   ) : (
                     <p className="text-[12px] text-[var(--ef-ink-muted)]">
-                      No sets logged targeting {selectedMuscleEntry.label.toLowerCase()} in this window.
+                      {tx('c.insNoSetsMuscle', { muscle: selectedMuscleEntry.label.toLowerCase() })}
                     </p>
                   )}
                 </div>
@@ -390,7 +392,7 @@ export const InsightsScreen: React.FC<{
             <BentoCard className="space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-[16px] font-semibold">Volume & Consistency</h2>
+                  <h2 className="text-[16px] font-semibold">{tx('f.insVolumeConsistency')}</h2>
                   <p className="text-[11px] text-[var(--ef-ink-secondary)]">
                     {getShortDateLabel(fitnessWindow.start)} – {getShortDateLabel(fitnessWindow.end)}
                   </p>
@@ -423,14 +425,14 @@ export const InsightsScreen: React.FC<{
                     type="date"
                     value={customStart}
                     onChange={(e) => setCustomStart(e.target.value)}
-                    aria-label="Start date"
+                    aria-label={tx('f.insStartDateAria')}
                     className="min-h-[36px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] px-2.5 text-[12px]"
                   />
                   <input
                     type="date"
                     value={customEnd}
                     onChange={(e) => setCustomEnd(e.target.value)}
-                    aria-label="End date"
+                    aria-label={tx('f.insEndDateAria')}
                     className="min-h-[36px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] px-2.5 text-[12px]"
                   />
                 </div>
@@ -439,15 +441,15 @@ export const InsightsScreen: React.FC<{
               <div className="grid grid-cols-3 gap-2 text-center pt-1">
                 <div className="rounded-xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] py-2">
                   <p className="text-[16px] font-semibold tabular-nums">{workoutStats.workoutCount}</p>
-                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Workouts</p>
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">{tx('c.insWorkouts')}</p>
                 </div>
                 <div className="rounded-xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] py-2">
                   <p className="text-[16px] font-semibold tabular-nums">{workoutStats.totalSets}</p>
-                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Sets</p>
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">{tx('c.insSets')}</p>
                 </div>
                 <div className="rounded-xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] py-2">
                   <p className="text-[16px] font-semibold tabular-nums">{workoutStats.totalMinutes}m</p>
-                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Time</p>
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--ef-ink-muted)]">{tx('c.insTime')}</p>
                 </div>
               </div>
 
@@ -477,7 +479,7 @@ export const InsightsScreen: React.FC<{
                 <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-4 text-center space-y-1">
                   <OnyxIcon icon={Dumbbell} size={18} className="mx-auto text-[var(--ef-ink-muted)]" />
                   <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-                    Complete workouts inside Activity → Workouts to populate volume charts and muscle highlights.
+                    {tx('c.insWorkoutsEmpty')}
                   </p>
                 </div>
               )}
@@ -493,7 +495,7 @@ export const InsightsScreen: React.FC<{
                 <div className="divide-y divide-[var(--ef-border)]/60">
                   {prList.slice(0, 8).map((pr) => (
                     <div key={pr.exerciseId} className="py-2 flex items-center justify-between text-[13px] tabular-nums">
-                      <span className="font-medium truncate pr-2">{pr.exerciseName}</span>
+                      <span className="font-medium truncate pe-2">{pr.exerciseName}</span>
                       <span className="text-[var(--ef-ink-secondary)] shrink-0">
                         {pr.maxWeightKg !== null
                           ? formatWeight(pr.maxWeightKg, weightUnit)
@@ -547,17 +549,17 @@ export const InsightsScreen: React.FC<{
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-[var(--ef-ink-secondary)]">Current streak</div>
+                  <div className="text-xs text-[var(--ef-ink-secondary)]">{tx('f.insCurrentStreak')}</div>
                   <div className="font-editorial text-2xl font-semibold tabular-nums mt-0.5">
                     {stats.currentDailyStreak}
-                    <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ml-1">days</span>
+                    <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ms-1">{tx('c.days')}</span>
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-[var(--ef-ink-secondary)]">Longest streak</div>
+                  <div className="text-xs text-[var(--ef-ink-secondary)]">{tx('f.insLongestStreak')}</div>
                   <div className="font-editorial text-2xl font-semibold tabular-nums mt-0.5">
                     {stats.longestDailyStreak}
-                    <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ml-1">days</span>
+                    <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ms-1">{tx('c.days')}</span>
                   </div>
                 </div>
               </div>
@@ -571,10 +573,10 @@ export const InsightsScreen: React.FC<{
             </section>
 
             <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-4">
-              <h2 className="font-editorial text-xl font-semibold">Completion rhythm</h2>
+              <h2 className="font-editorial text-xl font-semibold">{tx('f.insCompletionRhythm')}</h2>
               {habits.filter((h) => h.status !== 'archived').length === 0 ? (
                 <p className="text-sm text-[var(--ef-ink-secondary)]">
-                  Add a habit and log your first day to see your real trend chart.
+                  {tx('c.insHabitsEmpty')}
                 </p>
               ) : (
                 <div className="flex items-end gap-1.5 h-[132px] pt-2">
@@ -617,8 +619,8 @@ export const InsightsScreen: React.FC<{
 
             <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
               <div className="flex items-baseline justify-between">
-                <h2 className="font-editorial text-xl font-semibold">Activity heatmap</h2>
-                <span className="text-[11px] text-[var(--ef-ink-secondary)]">Last 16 weeks</span>
+                <h2 className="font-editorial text-xl font-semibold">{tx('f.insHeatmap')}</h2>
+                <span className="text-[11px] text-[var(--ef-ink-secondary)]">{tx('f.insLast16Weeks')}</span>
               </div>
               <div className="grid grid-cols-16 gap-1">
                 {stats.heatmap.map((cell) => (
@@ -650,7 +652,7 @@ export const InsightsScreen: React.FC<{
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--ef-sage)]">
                     <Target className="w-4 h-4" />
-                    <span>Goals progress</span>
+                    <span>{tx('f.insGoalsProgress')}</span>
                   </span>
                   <span className="text-[11px] text-[var(--ef-ink-secondary)] tabular-nums">
                     {goals.length} total
@@ -660,7 +662,7 @@ export const InsightsScreen: React.FC<{
                   <>
                     <p className="font-editorial text-2xl font-semibold tabular-nums">
                       {goals.filter((g) => g.status === 'completed' || calculateGoalProgress(g) >= 100).length}/{goals.length}
-                      <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ml-1.5">completed</span>
+                      <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ms-1.5">{tx('c.completed')}</span>
                     </p>
                     <p className="text-[11px] text-[var(--ef-ink-secondary)]">
                       Avg progress:{' '}
@@ -672,7 +674,7 @@ export const InsightsScreen: React.FC<{
                   </>
                 ) : (
                   <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-                    Set milestone-based goals in Activity → Plan → Goals to track progress here.
+                    {tx('c.insGoalsEmpty')}
                   </p>
                 )}
               </BentoCard>
@@ -681,7 +683,7 @@ export const InsightsScreen: React.FC<{
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--ef-slate)]">
                     <Timer className="w-4 h-4" />
-                    <span>Focus timer</span>
+                    <span>{tx('f.insFocusTimer')}</span>
                   </span>
                   <span className="text-[11px] text-[var(--ef-ink-secondary)] tabular-nums">
                     {focusSessions.filter((s) => s.status === 'completed' && (s.mode === 'focus' || s.mode === 'custom')).length} sessions
@@ -689,10 +691,10 @@ export const InsightsScreen: React.FC<{
                 </div>
                 <p className="font-editorial text-2xl font-semibold tabular-nums">
                   {calculateTotalFocusMinutes(focusSessions)}
-                  <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ml-1">min</span>
+                  <span className="text-xs font-sans font-normal text-[var(--ef-ink-secondary)] ms-1">{tx('c.min')}</span>
                 </p>
                 <p className="text-[11px] text-[var(--ef-ink-secondary)]">
-                  Completed deep-focus blocks
+                  {tx('c.insDeepFocusSub')}
                 </p>
               </BentoCard>
             </section>
@@ -701,14 +703,14 @@ export const InsightsScreen: React.FC<{
               <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {stats.mostConsistentHabit && (
                   <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-1">
-                    <div className="text-xs text-[var(--ef-ink-secondary)]">Most consistent</div>
+                    <div className="text-xs text-[var(--ef-ink-secondary)]">{tx('f.insMostConsistent')}</div>
                     <div className="font-editorial text-xl font-semibold truncate">{stats.mostConsistentHabit.name}</div>
                     <div className="text-xs text-[var(--ef-coral)] tabular-nums">{stats.mostConsistentHabit.rate}% · past 14d</div>
                   </div>
                 )}
                 {stats.needsAttentionHabit && (
                   <div className="rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-1">
-                    <div className="text-xs text-[var(--ef-ink-secondary)]">Needs attention</div>
+                    <div className="text-xs text-[var(--ef-ink-secondary)]">{tx('f.insNeedsAttention')}</div>
                     <div className="font-editorial text-xl font-semibold truncate">{stats.needsAttentionHabit.name}</div>
                     <div className="text-xs text-[var(--ef-ink-secondary)] tabular-nums">{stats.needsAttentionHabit.rate}% · past 14d</div>
                   </div>
@@ -718,7 +720,7 @@ export const InsightsScreen: React.FC<{
 
             {stats.categoryBreakdown.length > 0 && (
               <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
-                <h2 className="font-editorial text-xl font-semibold">By category</h2>
+                <h2 className="font-editorial text-xl font-semibold">{tx('f.insByCategory')}</h2>
                 <div className="space-y-3">
                   {stats.categoryBreakdown.map((c) => (
                     <div key={c.categoryId} className="space-y-1.5">
@@ -744,11 +746,11 @@ export const InsightsScreen: React.FC<{
                   void trackEvent('feature_discovered', { target: 'journal_from_insights' });
                   setSubTab('journal');
                 }}
-                className="tap-press w-full rounded-[20px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 flex items-center gap-3 text-left"
+                className="tap-press w-full rounded-[20px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 flex items-center gap-3 text-start"
               >
                 <BookOpen className="w-4 h-4 text-[var(--ef-coral)] shrink-0" aria-hidden="true" />
                 <div className="text-xs text-[var(--ef-ink-secondary)]">
-                  <span className="font-medium text-[var(--ef-ink)] block">Pair stats with private reflection</span>
+                  <span className="font-medium text-[var(--ef-ink)] block">{tx('f.insPairReflection')}</span>
                   Capture a quick mood & energy check inside Journal anytime.
                 </div>
               </button>

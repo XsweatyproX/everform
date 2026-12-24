@@ -27,6 +27,7 @@ import type {
   UserSubscription,
 } from '../core';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { getCurrentStoredLanguage, translate } from '../core';
 import {
   serverDeleteJson,
   serverGetJson,
@@ -360,7 +361,7 @@ export async function unblockUser(userId: string, blockedUserId: string): Promis
 
 export async function submitSafetyReport(report: SafetyReport): Promise<void> {
   if (!auth.currentUser) {
-    throw new Error('Link a Google account in Settings to submit community moderation reports.');
+    throw new Error(translate(getCurrentStoredLanguage(), 'errx.googleRequiredReport'));
   }
   const path = `reports/${report.id}`;
   try {
@@ -446,7 +447,7 @@ export async function loadConnectionRequests(userId: string): Promise<Connection
 
 export async function createConnectionRequest(req: ConnectionRequest): Promise<void> {
   if (!auth.currentUser) {
-    throw new Error('Connect Google sign-in in Settings to send peer connection requests.');
+    throw new Error(translate(getCurrentStoredLanguage(), 'errx.googleRequiredConnect'));
   }
   const path = `connectionRequests/${req.id}`;
   try {
@@ -461,7 +462,7 @@ export async function respondToConnectionRequest(
   status: 'accepted' | 'declined'
 ): Promise<void> {
   if (!auth.currentUser) {
-    throw new Error('Connect Google sign-in in Settings to manage connection requests.');
+    throw new Error(translate(getCurrentStoredLanguage(), 'errx.googleRequiredConnect'));
   }
   const path = `connectionRequests/${requestId}`;
   try {
@@ -499,7 +500,7 @@ export async function loadMyGroups(userId: string): Promise<AccountabilityGroup[
 
 export async function createGroupWithInvite(group: AccountabilityGroup): Promise<void> {
   if (shouldUseServerBackend(group.ownerId)) {
-    throw new Error('Link a Google account in Settings to create shared accountability groups.');
+    throw new Error(translate(getCurrentStoredLanguage(), 'errx.googleRequiredGroupCreate'));
   }
   const path = `groups/${group.id}`;
   try {
@@ -521,13 +522,14 @@ export async function joinGroupByInviteCode(
   inviteCodeRaw: string,
   _userId: string
 ): Promise<AccountabilityGroup> {
+  const lang = getCurrentStoredLanguage();
   const code = inviteCodeRaw.trim().toUpperCase();
   if (!/^[A-Z0-9]{6,10}$/.test(code)) {
-    throw new Error('Invite codes are 6 to 10 letters or numbers.');
+    throw new Error(translate(lang, 'errx.inviteCodeInvalid'));
   }
   const currentUser = auth.currentUser;
   if (!currentUser) {
-    throw new Error('Link a Google account in Settings to join shared accountability groups.');
+    throw new Error(translate(lang, 'errx.googleRequiredGroupJoin'));
   }
   const idToken = await currentUser.getIdToken();
   const resp = await fetch('/api/groups/join', {
@@ -540,13 +542,13 @@ export async function joinGroupByInviteCode(
   });
   const payload = (await resp.json().catch(() => ({}))) as { groupId?: string; error?: string };
   if (!resp.ok || !payload.groupId) {
-    throw new Error(payload.error || 'No active private group matches that invite code.');
+    throw new Error(payload.error || translate(lang, 'errx.inviteCodeNotFound'));
   }
   const groupPath = `groups/${payload.groupId}`;
   try {
     const groupSnap = await getDoc(doc(db, 'groups', payload.groupId));
     if (!groupSnap.exists()) {
-      throw new Error('This group no longer exists.');
+      throw new Error(translate(lang, 'errx.groupNotFound'));
     }
     return groupSnap.data() as AccountabilityGroup;
   } catch (error) {
@@ -599,7 +601,7 @@ export async function loadGroupMessages(groupId: string): Promise<GroupMessage[]
 
 export async function sendGroupMessage(msg: GroupMessage): Promise<void> {
   if (shouldUseServerBackend(msg.senderId)) {
-    throw new Error('Link a Google account in Settings to post group messages.');
+    throw new Error(translate(getCurrentStoredLanguage(), 'errx.googleRequiredGroupMsg'));
   }
   const path = `groups/${msg.groupId}/messages/${msg.id}`;
   try {

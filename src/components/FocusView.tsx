@@ -1,17 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pause, Play, RotateCcw, Square } from 'lucide-react';
-import { calculateTotalFocusMinutes, type FocusMode } from '../core';
+import { calculateTotalFocusMinutes, type FocusMode, type TranslationKey } from '../core';
 import { useApp } from '../context/AppContext';
 import { useCelebration } from '../context/CelebrationContext';
 import { useFeatures } from '../context/FeaturesContext';
+import { useI18n } from '../context/I18nContext';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { trackEvent } from '../services/analytics';
 
-const PRESETS: Array<{ mode: FocusMode; label: string; minutes: number }> = [
-  { mode: 'focus', label: 'Focus', minutes: 25 },
-  { mode: 'short_break', label: 'Short break', minutes: 5 },
-  { mode: 'long_break', label: 'Long break', minutes: 15 },
-  { mode: 'custom', label: 'Custom', minutes: 45 },
+const PRESETS: Array<{ mode: FocusMode; labelKey: TranslationKey; minutes: number }> = [
+  { mode: 'focus', labelKey: 'focus.modeFocus', minutes: 25 },
+  { mode: 'short_break', labelKey: 'focus.modeShortBreak', minutes: 5 },
+  { mode: 'long_break', labelKey: 'focus.modeLongBreak', minutes: 15 },
+  { mode: 'custom', labelKey: 'focus.modeCustom', minutes: 45 },
 ];
 
 interface FocusTimerDraft {
@@ -38,6 +39,7 @@ const DEFAULT_FOCUS_DRAFT: FocusTimerDraft = {
 
 export const FocusView: React.FC = () => {
   const { user, habits } = useApp();
+  const { t, tx, formatDate, formatNumber } = useI18n();
   const { triggerCelebration } = useCelebration();
   const { focusSessions, recordFocusSession } = useFeatures();
 
@@ -196,12 +198,14 @@ export const FocusView: React.FC = () => {
     <div className="space-y-5">
       <div className="flex items-end justify-between">
         <div>
-          <h2 className="font-editorial text-[24px] font-semibold leading-tight">Focus timer</h2>
+          <h2 className="font-editorial text-[24px] font-semibold leading-tight">{tx('focusUI.title')}</h2>
           <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
-            Calm, timestamp-accurate sessions.
+            {tx('focusUI.subtitle')}
           </p>
         </div>
-        <span className="text-[12px] tabular-nums text-[var(--ef-coral)]">{totalFocusMins}m total</span>
+        <span className="text-[12px] tabular-nums text-[var(--ef-coral)]">
+          {tx('focusUI.totalMins', { min: formatNumber(totalFocusMins) })}
+        </span>
       </div>
 
       {/* Mode selector */}
@@ -218,14 +222,14 @@ export const FocusView: React.FC = () => {
                 : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
             }`}
           >
-            {p.label}
+            {t(p.labelKey)}
           </button>
         ))}
       </div>
 
       {timer.mode === 'custom' && !timer.running && (
         <div className="flex items-center justify-center gap-3 text-[13px]">
-          <span className="text-[var(--ef-ink-secondary)]">Duration (min):</span>
+          <span className="text-[var(--ef-ink-secondary)]">{tx('focusUI.durationMin')}</span>
           <input
             type="number"
             min={1}
@@ -275,7 +279,7 @@ export const FocusView: React.FC = () => {
               {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
             </span>
             <span className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)] mt-2">
-              {timer.running ? 'In session' : remainingSec === 0 ? 'Complete' : timer.mode.replace('_', ' ')}
+              {timer.running ? tx('focusUI.inSession') : remainingSec === 0 ? tx('views.complete') : timer.mode.replace('_', ' ')}
             </span>
           </div>
         </div>
@@ -287,9 +291,9 @@ export const FocusView: React.FC = () => {
             onChange={(e) => setTimer((prev) => ({ ...prev, linkedHabitId: e.target.value }))}
             className="w-full max-w-[260px] min-h-[40px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-canvas)] px-3 text-[12px] text-[var(--ef-ink-secondary)]"
           >
-            <option value="">No linked habit</option>
+            <option value="">{tx('focusUI.noLinkedHabit')}</option>
             {habits.filter((h) => h.status !== 'archived').map((h) => (
-              <option key={h.id} value={h.id}>Focus on: {h.name}</option>
+              <option key={h.id} value={h.id}>{tx('focusUI.focusOnHabit', { name: h.name })}</option>
             ))}
           </select>
         )}
@@ -298,7 +302,7 @@ export const FocusView: React.FC = () => {
           <button
             type="button"
             onClick={resetTimer}
-            aria-label="Reset timer"
+            aria-label={tx('focusUI.resetAria')}
             className="tap-press w-12 h-12 rounded-full border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-ink-secondary)]"
           >
             <RotateCcw className="w-4 h-4" />
@@ -309,13 +313,13 @@ export const FocusView: React.FC = () => {
             className="tap-press min-w-[140px] min-h-[50px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center gap-2"
           >
             {timer.running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-            {timer.running ? 'Pause' : 'Start'}
+            {timer.running ? tx('views.pause') : tx('views.start')}
           </button>
           {remainingSec < timer.totalSec && (
             <button
               type="button"
               onClick={stopAndLog}
-              aria-label="Stop and save"
+              aria-label={tx('focusUI.stopSaveAria')}
               className="tap-press w-12 h-12 rounded-full border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-coral)]"
             >
               <Square className="w-4 h-4" />
@@ -327,7 +331,7 @@ export const FocusView: React.FC = () => {
       {/* Session history */}
       {focusSessions.length > 0 && (
         <div className="space-y-2">
-          <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Recent sessions</p>
+          <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">{tx('focusUI.recentSessions')}</p>
           <div className="rounded-[20px] border border-[var(--ef-border)] bg-[var(--ef-surface)] divide-y divide-[var(--ef-border)]/50">
             {focusSessions.slice(0, 6).map((s) => (
               <div key={s.id} className="px-4 py-3 flex items-center justify-between text-[13px]">
@@ -336,10 +340,10 @@ export const FocusView: React.FC = () => {
                     {s.mode.replace('_', ' ')}
                     {s.habitId ? ` · ${habits.find((h) => h.id === s.habitId)?.name ?? ''}` : ''}
                   </p>
-                  <p className="text-[11px] text-[var(--ef-ink-muted)]">{s.startedAt.slice(0, 10)}</p>
+                  <p className="text-[11px] text-[var(--ef-ink-muted)]">{formatDate(s.startedAt)}</p>
                 </div>
-                <span className="tabular-nums text-[12px] text-[var(--ef-coral)] shrink-0 ml-2">
-                  {Math.round(s.durationSec / 60)}m · {s.status}
+                <span className="tabular-nums text-[12px] text-[var(--ef-coral)] shrink-0 ms-2">
+                  {formatNumber(Math.round(s.durationSec / 60))}m · {s.status}
                 </span>
               </div>
             ))}

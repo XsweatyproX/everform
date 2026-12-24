@@ -3,10 +3,12 @@ import { Award, Download } from 'lucide-react';
 import { calculateHabitStreak, calculateYearlyRecap } from '../core';
 import { useApp } from '../context/AppContext';
 import { useFeatures } from '../context/FeaturesContext';
+import { useI18n } from '../context/I18nContext';
 
 export const RecapView: React.FC = () => {
   const { habits, entries, todayKey, showToast } = useApp();
   const { goals, focusSessions } = useFeatures();
+  const { language, isRtl, tx, formatNumber } = useI18n();
   const currentYear = todayKey.slice(0, 4);
   const [selectedYear, setSelectedYear] = useState(currentYear);
   const [exporting, setExporting] = useState(false);
@@ -21,8 +23,8 @@ export const RecapView: React.FC = () => {
   }, [entries, habits, todayKey]);
 
   const recap = useMemo(
-    () => calculateYearlyRecap(selectedYear, habits, entries, goals, focusSessions, longestStreak),
-    [entries, focusSessions, goals, habits, longestStreak, selectedYear]
+    () => calculateYearlyRecap(selectedYear, habits, entries, goals, focusSessions, longestStreak, language),
+    [entries, focusSessions, goals, habits, language, longestStreak, selectedYear]
   );
 
   const handleExportCard = async () => {
@@ -43,21 +45,26 @@ export const RecapView: React.FC = () => {
       ctx.lineWidth = 3;
       ctx.strokeRect(64, 64, canvas.width - 128, canvas.height - 128);
 
+      ctx.textAlign = isRtl ? 'right' : 'left';
+      const anchorX = isRtl ? canvas.width - 112 : 112;
+      const labelX = isRtl ? canvas.width - 148 : 148;
+      const valueX = isRtl ? 148 : canvas.width - 148;
+
       ctx.fillStyle = '#D18E78';
       ctx.font = '600 28px DM Sans, sans-serif';
-      ctx.fillText('HABIMORA · YEARLY RECAP', 112, 160);
+      ctx.fillText(tx('recap.canvasBanner'), anchorX, 160);
 
       ctx.fillStyle = '#F1EFE6';
       ctx.font = '700 120px Fraunces, Georgia, serif';
-      ctx.fillText(recap.year, 112, 300);
+      ctx.fillText(recap.year, anchorX, 300);
 
       const rows: Array<[string, string]> = [
-        ['Completions logged', String(recap.totalCompletions)],
-        ['Active days', String(recap.activeDays)],
-        ['Longest streak', `${recap.longestStreak} days`],
-        ['Focus time', `${recap.totalFocusMinutes} min`],
-        ['Goals achieved', String(recap.goalsAchieved)],
-        ['Best month', recap.mostConsistentMonth ?? '—'],
+        [tx('recap.completions'), formatNumber(recap.totalCompletions)],
+        [tx('recap.activeDays'), formatNumber(recap.activeDays)],
+        [tx('recap.longestStreak'), tx('recap.canvasDaysUnit', { n: formatNumber(recap.longestStreak) })],
+        [tx('recap.focusTime'), tx('recap.canvasMinUnit', { n: formatNumber(recap.totalFocusMinutes) })],
+        [tx('recap.goalsAchieved'), formatNumber(recap.goalsAchieved)],
+        [tx('recap.bestMonth'), recap.mostConsistentMonth ?? '—'],
       ];
 
       let y = 440;
@@ -66,34 +73,39 @@ export const RecapView: React.FC = () => {
         ctx.fillRect(112, y - 56, canvas.width - 224, 96);
         ctx.fillStyle = '#A8A69E';
         ctx.font = '400 30px DM Sans, sans-serif';
-        ctx.fillText(label, 148, y + 2);
+        ctx.textAlign = isRtl ? 'right' : 'left';
+        ctx.fillText(label, labelX, y + 2);
         ctx.fillStyle = '#F1EFE6';
         ctx.font = '600 42px Fraunces, Georgia, serif';
-        const metrics = ctx.measureText(val);
-        ctx.fillText(val, canvas.width - 148 - metrics.width, y + 4);
+        ctx.textAlign = isRtl ? 'left' : 'right';
+        ctx.fillText(val, valueX, y + 4);
         y += 120;
       }
 
+      ctx.textAlign = isRtl ? 'right' : 'left';
       if (recap.mostCompletedHabit) {
         ctx.fillStyle = '#D18E78';
         ctx.font = '500 28px DM Sans, sans-serif';
         ctx.fillText(
-          `Most consistent: ${recap.mostCompletedHabit.name} (${recap.mostCompletedHabit.count})`,
-          112,
+          tx('recap.canvasMostConsistent', {
+            name: recap.mostCompletedHabit.name,
+            count: formatNumber(recap.mostCompletedHabit.count),
+          }),
+          anchorX,
           1210
         );
       }
 
       ctx.fillStyle = '#8F8D85';
       ctx.font = '400 24px DM Sans, sans-serif';
-      ctx.fillText('habimora — build better, every day', 112, 1255);
+      ctx.fillText(tx('recap.canvasFooter'), anchorX, 1255);
 
       const url = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = url;
       a.download = `habimora-recap-${recap.year}.png`;
       a.click();
-      showToast('Exported yearly recap image.');
+      showToast(tx('recap.exportedToast'));
     } finally {
       setExporting(false);
     }
@@ -103,9 +115,9 @@ export const RecapView: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-editorial text-[24px] font-semibold leading-tight">Yearly recap</h2>
+          <h2 className="font-editorial text-[24px] font-semibold leading-tight">{tx('recap.yearlyRecapTitle')}</h2>
           <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-0.5">
-            Shareable summary (journals & spaces excluded).
+            {tx('recap.yearlyRecapSub')}
           </p>
         </div>
         <select
@@ -125,9 +137,9 @@ export const RecapView: React.FC = () => {
           <div>
             <p className="text-[11px] uppercase tracking-wider text-[var(--ef-coral)]">Habimora {recap.year}</p>
             <p className="font-editorial text-[42px] font-semibold leading-none tabular-nums mt-1">
-              {recap.totalCompletions}
+              {formatNumber(recap.totalCompletions)}
             </p>
-            <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-1">completions logged</p>
+            <p className="text-[12px] text-[var(--ef-ink-secondary)] mt-1">{tx('recap.completionsLogged')}</p>
           </div>
           <button
             type="button"
@@ -136,26 +148,30 @@ export const RecapView: React.FC = () => {
             className="tap-press min-h-[40px] px-3.5 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[12px] font-semibold flex items-center gap-1.5 disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
-            {exporting ? 'Saving…' : 'Export PNG'}
+            {exporting ? tx('recap.savingBtn') : tx('recap.exportPng')}
           </button>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[var(--ef-border)]/60">
           <div className="rounded-2xl bg-[var(--ef-elevated)] p-3">
-            <p className="text-[11px] text-[var(--ef-ink-muted)]">Active days</p>
-            <p className="font-editorial text-[24px] tabular-nums">{recap.activeDays}</p>
+            <p className="text-[11px] text-[var(--ef-ink-muted)]">{tx('recap.activeDays')}</p>
+            <p className="font-editorial text-[24px] tabular-nums">{formatNumber(recap.activeDays)}</p>
           </div>
           <div className="rounded-2xl bg-[var(--ef-elevated)] p-3">
-            <p className="text-[11px] text-[var(--ef-ink-muted)]">Longest streak</p>
-            <p className="font-editorial text-[24px] tabular-nums">{recap.longestStreak}d</p>
+            <p className="text-[11px] text-[var(--ef-ink-muted)]">{tx('recap.longestStreak')}</p>
+            <p className="font-editorial text-[24px] tabular-nums">
+              {tx('recap.dayUnitShort', { n: formatNumber(recap.longestStreak) })}
+            </p>
           </div>
           <div className="rounded-2xl bg-[var(--ef-elevated)] p-3">
-            <p className="text-[11px] text-[var(--ef-ink-muted)]">Focus time</p>
-            <p className="font-editorial text-[24px] tabular-nums">{recap.totalFocusMinutes}m</p>
+            <p className="text-[11px] text-[var(--ef-ink-muted)]">{tx('recap.focusTime')}</p>
+            <p className="font-editorial text-[24px] tabular-nums">
+              {tx('recap.minUnitShort', { n: formatNumber(recap.totalFocusMinutes) })}
+            </p>
           </div>
           <div className="rounded-2xl bg-[var(--ef-elevated)] p-3">
-            <p className="text-[11px] text-[var(--ef-ink-muted)]">Goals achieved</p>
-            <p className="font-editorial text-[24px] tabular-nums">{recap.goalsAchieved}</p>
+            <p className="text-[11px] text-[var(--ef-ink-muted)]">{tx('recap.goalsAchieved')}</p>
+            <p className="font-editorial text-[24px] tabular-nums">{formatNumber(recap.goalsAchieved)}</p>
           </div>
         </div>
 
@@ -163,14 +179,14 @@ export const RecapView: React.FC = () => {
           <div className="space-y-1 text-[13px] pt-1">
             {recap.mostConsistentMonth && (
               <p className="text-[var(--ef-ink-secondary)]">
-                Best month: <span className="text-[var(--ef-ink)] font-medium">{recap.mostConsistentMonth}</span>
+                {tx('recap.bestMonth')}: <span className="text-[var(--ef-ink)] font-medium">{recap.mostConsistentMonth}</span>
               </p>
             )}
             {recap.mostCompletedHabit && (
               <p className="text-[var(--ef-ink-secondary)]">
-                Most completed habit:{' '}
+                {tx('recap.mostCompletedHabit')}{' '}
                 <span className="text-[var(--ef-ink)] font-medium">{recap.mostCompletedHabit.name}</span>{' '}
-                <span className="tabular-nums text-[var(--ef-coral)]">({recap.mostCompletedHabit.count})</span>
+                <span className="tabular-nums text-[var(--ef-coral)]">({formatNumber(recap.mostCompletedHabit.count)})</span>
               </p>
             )}
           </div>
@@ -179,10 +195,10 @@ export const RecapView: React.FC = () => {
 
       {/* Earned Milestones */}
       <div className="space-y-2">
-        <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Achievements</p>
+        <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">{tx('recap.achievementsHeading')}</p>
         {recap.unlockedAchievements.length === 0 ? (
           <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 text-[13px] text-[var(--ef-ink-secondary)]">
-            Complete your first habit to unlock geometric milestones here.
+            {tx('recap.achievementsEmpty')}
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-2.5">

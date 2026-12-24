@@ -3,8 +3,11 @@ import {
   DEFAULT_REMINDER_SETTINGS,
   generateInviteCode,
   generateSafeId,
+  getCurrentStoredLanguage,
   normalizeAppError,
   sanitizeText,
+  tr,
+  translate,
   SUBSCRIPTION_PLANS,
   type AccountabilityGroup,
   type ConnectionRequest,
@@ -90,7 +93,7 @@ function defaultSubscription(userId: string): UserSubscription {
     currency: 'USD',
     renewsAt: null,
     cancelAtPeriodEnd: false,
-    provider: 'web_sandbox',
+    provider: 'free_release',
     updatedAt: new Date().toISOString(),
   };
 }
@@ -460,7 +463,9 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSpaces(next);
         writeJson(key(user.uid, 'spaces'), next);
         queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'save_space', item });
-        showToast(prev ? `Updated "${item.name}"` : `Saved "${item.name}"`);
+        showToast(
+          tr(getCurrentStoredLanguage(), prev ? 'ctx.spaceUpdated' : 'ctx.spaceSaved', { name: item.name })
+        );
         return true;
       });
       return Boolean(res.executed && res.value);
@@ -477,7 +482,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSpaces(next);
         writeJson(key(user.uid, 'spaces'), next);
         queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'delete_space', id });
-        showToast('Item removed from My Spaces.');
+        showToast(tr(getCurrentStoredLanguage(), 'ctx.spaceRemoved'));
       });
     },
     [queueFeatureOp, runGuarded, showToast, user]
@@ -508,7 +513,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setRoutines(next);
         writeJson(key(user.uid, 'routines'), next);
         queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'save_routine', routine });
-        showToast(prev ? `Updated "${routine.name}"` : `Created "${routine.name}"`);
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.routineSaved', { name: routine.name }));
         return true;
       });
       return Boolean(res.executed && res.value);
@@ -535,7 +540,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         writeJson(key(user.uid, 'routines'), next);
         queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'save_routine', routine: updated });
         void trackEvent('routine_completed', { timeOfDay: updated.timeOfDay });
-        showToast(`Completed routine "${updated.name}"`);
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.routineCompleted', { name: updated.name }));
       });
     },
     [queueFeatureOp, runGuarded, showToast, todayKey, user]
@@ -550,7 +555,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setRoutines(next);
         writeJson(key(user.uid, 'routines'), next);
         queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'delete_routine', id });
-        showToast('Routine deleted.');
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.routineDeleted'));
       });
     },
     [queueFeatureOp, runGuarded, showToast, user]
@@ -581,7 +586,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setGoals(next);
         writeJson(key(user.uid, 'goals'), next);
         queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'save_goal', goal });
-        showToast(prev ? `Updated "${goal.name}"` : `Added goal "${goal.name}"`);
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.goalSaved', { name: goal.name }));
         return true;
       });
       return Boolean(res.executed && res.value);
@@ -598,7 +603,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setGoals(next);
         writeJson(key(user.uid, 'goals'), next);
         queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'delete_goal', id });
-        showToast('Goal deleted.');
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.goalDeleted'));
       });
     },
     [queueFeatureOp, runGuarded, showToast, user]
@@ -622,7 +627,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'save_focus', session });
         if (session.status === 'completed' && (session.mode === 'focus' || session.mode === 'custom')) {
           void trackEvent('focus_session_completed', { mode: session.mode, minutes: Math.round(session.durationSec / 60) });
-          showToast(`Saved ${Math.round(session.durationSec / 60)}m focus session.`);
+          showToast(translate(getCurrentStoredLanguage(), 'toastx.focusSaved', { minutes: Math.round(session.durationSec / 60) }));
         }
       });
     },
@@ -658,7 +663,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (!prev) {
           void trackEvent('journal_entry_created', { mood: entry.mood, energy: entry.energy });
         }
-        showToast(prev ? 'Journal entry updated.' : 'Private journal entry saved.');
+        showToast(translate(getCurrentStoredLanguage(), prev ? 'toastx.journalUpdated' : 'toastx.journalSaved'));
         return true;
       });
       return Boolean(res.executed && res.value);
@@ -675,7 +680,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setJournalEntries(next);
         writeJson(key(user.uid, 'journal'), next);
         queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'delete_journal', id });
-        showToast('Journal entry deleted.');
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.journalDeleted'));
       });
     },
     [queueFeatureOp, runGuarded, showToast, user]
@@ -695,76 +700,66 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [user]
   );
 
-  /* ---- Subscriptions (Web Sandbox Preview Mode) ---- */
+  /* ---- Membership (All Features Free — Billing Inactive) ---- */
   const changeSubscriptionPlan = useCallback(
-    async (planId: SubscriptionPlanId) => {
+    async (_planId: SubscriptionPlanId) => {
       if (!user) return;
       await runGuarded('sub_change', async () => {
-        const plan = SUBSCRIPTION_PLANS.find((p) => p.id === planId);
-        if (!plan) return;
-        const now = new Date();
-        const renewDate = new Date(now);
-        if (planId === 'pro_monthly') renewDate.setMonth(renewDate.getMonth() + 1);
-        else if (planId === 'pro_yearly') renewDate.setFullYear(renewDate.getFullYear() + 1);
         const next: UserSubscription = {
           userId: user.uid,
-          planId,
+          planId: 'free',
           status: 'active',
-          priceAmount: plan.priceAmount,
+          priceAmount: 0,
           currency: 'USD',
-          renewsAt: planId === 'free' ? null : renewDate.toISOString(),
+          renewsAt: null,
           cancelAtPeriodEnd: false,
-          provider: 'web_sandbox',
-          updatedAt: now.toISOString(),
+          provider: 'free_release',
+          updatedAt: new Date().toISOString(),
         };
         subscriptionRef.current = next;
         setSubscription(next);
         writeJson(key(user.uid, 'subscription'), next);
         queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'save_subscription', subscription: next });
-        showToast(planId === 'free' ? 'Switched to Habimora Free.' : `Activated ${plan.name} (preview mode).`);
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.membershipFree'));
       });
     },
     [queueFeatureOp, runGuarded, showToast, user]
   );
 
   const cancelSubscription = useCallback(async () => {
-    const currentSub = subscriptionRef.current;
-    if (!user || !currentSub) return;
+    if (!user) return;
     await runGuarded('sub_cancel', async () => {
-      const next: UserSubscription = {
-        ...currentSub,
-        status: currentSub.planId === 'free' ? 'canceled' : 'canceling',
-        cancelAtPeriodEnd: true,
-        updatedAt: new Date().toISOString(),
-      };
-      subscriptionRef.current = next;
-      setSubscription(next);
-      writeJson(key(user.uid, 'subscription'), next);
-      queueFeatureOp(user.uid, { opId: generateSafeId('fop'), type: 'save_subscription', subscription: next });
-      showToast('Subscription cancellation scheduled. You keep access through the current period.');
+      showToast(tr(getCurrentStoredLanguage(), 'ctx.subNoPaid'));
     });
-  }, [queueFeatureOp, runGuarded, showToast, user]);
+  }, [runGuarded, showToast, user]);
 
   const restoreSubscription = useCallback(async () => {
     if (!user) return;
     await runGuarded('sub_restore', async () => {
+      const lang = getCurrentStoredLanguage();
       let remote: UserSubscription | null = null;
       if (navigator.onLine) {
         try {
           remote = await loadSubscription(user.uid);
         } catch {
-          showToast('Could not reach billing records right now. Showing cached subscription status.');
+          showToast(tr(lang, 'ctx.subCached'));
         }
       }
-      const resolved = remote ?? readJson<UserSubscription>(key(user.uid, 'subscription'), defaultSubscription(user.uid));
+      const resolved: UserSubscription = {
+        ...(remote ?? readJson<UserSubscription>(key(user.uid, 'subscription'), defaultSubscription(user.uid))),
+        userId: user.uid,
+        planId: 'free',
+        status: 'active',
+        priceAmount: 0,
+        currency: 'USD',
+        renewsAt: null,
+        cancelAtPeriodEnd: false,
+        provider: 'free_release',
+      };
       subscriptionRef.current = resolved;
       setSubscription(resolved);
       writeJson(key(user.uid, 'subscription'), resolved);
-      showToast(
-        resolved.planId === 'free'
-          ? 'No active paid subscription found for this account.'
-          : `Restored ${resolved.planId.replace('_', ' ')} status.`
-      );
+      showToast(tr(lang, 'ctx.subVerified'));
     });
   }, [runGuarded, showToast, user]);
 
@@ -784,7 +779,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (myGroups.status === 'fulfilled') setGroups(myGroups.value);
         if (blocks.status === 'fulfilled') setBlockedUsers(blocks.value);
       } catch {
-        showToast('Could not refresh community data.');
+        showToast(tr(getCurrentStoredLanguage(), 'ctx.socialRefreshFail'));
       }
     });
   }, [runGuarded, showToast, user]);
@@ -793,6 +788,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (input: Omit<PublicProfile, 'userId' | 'updatedAt'>) => {
       if (!user) return;
       await runGuarded('public_profile_save', async () => {
+        const lang = getCurrentStoredLanguage();
         const next: PublicProfile = {
           userId: user.uid,
           displayName: sanitizeText(input.displayName, 60) || 'Habimora Member',
@@ -807,9 +803,9 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (navigator.onLine) await savePublicProfile(next);
           setMyPublicProfile(next);
           writeJson(key(user.uid, 'public_profile'), next);
-          showToast(next.discoverable ? 'Public discovery profile updated.' : 'Discovery profile hidden.');
+          showToast(translate(lang, next.discoverable ? 'toastx.profileUpdated' : 'toastx.profileHidden'));
         } catch {
-          showToast('Could not save discovery profile. Please try again.');
+          showToast(tr(lang, 'ctx.publicProfileSaveFail'));
         }
       });
     },
@@ -819,13 +815,14 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const removeMyPublicProfile = useCallback(async () => {
     if (!user) return;
     await runGuarded('public_profile_del', async () => {
+      const lang = getCurrentStoredLanguage();
       try {
         if (navigator.onLine) await deletePublicProfile(user.uid);
         setMyPublicProfile(null);
         writeJson(key(user.uid, 'public_profile'), null);
-        showToast('Public profile removed.');
+        showToast(tr(lang, 'ctx.publicProfileRemove'));
       } catch {
-        showToast('Could not remove public profile. Please try again.');
+        showToast(tr(lang, 'ctx.publicProfileRemoveFail'));
       }
     });
   }, [runGuarded, showToast, user]);
@@ -833,13 +830,14 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const sendConnection = useCallback(
     async (targetUserId: string) => {
       if (!user || !targetUserId || targetUserId === user.uid) return;
+      const lang = getCurrentStoredLanguage();
       const existing = connectionRequests.find(
         (r) =>
           (r.fromUserId === user.uid && r.toUserId === targetUserId) ||
           (r.toUserId === user.uid && r.fromUserId === targetUserId)
       );
       if (existing) {
-        showToast(existing.status === 'accepted' ? 'Already connected.' : 'Connection request already exists.');
+        showToast(tr(lang, existing.status === 'accepted' ? 'ctx.alreadyConnected' : 'ctx.connectionExists'));
         return;
       }
       await runGuarded(`conn_send_${targetUserId}`, async () => {
@@ -856,9 +854,9 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         try {
           await createConnectionRequest(req);
           setConnectionRequests((prev) => [req, ...prev]);
-          showToast('Connection request sent.');
+          showToast(translate(lang, 'toastx.connectionSent'));
         } catch {
-          showToast('Could not send connection request.');
+          showToast(tr(lang, 'ctx.connectionSendFail'));
         }
       });
     },
@@ -868,14 +866,15 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const respondConnection = useCallback(
     async (requestId: string, status: 'accepted' | 'declined') => {
       await runGuarded(`conn_resp_${requestId}`, async () => {
+        const lang = getCurrentStoredLanguage();
         try {
           await respondToConnectionRequest(requestId, status);
           setConnectionRequests((prev) =>
             prev.map((r) => (r.id === requestId ? { ...r, status, updatedAt: new Date().toISOString() } : r))
           );
-          showToast(status === 'accepted' ? 'Connection accepted.' : 'Request declined.');
+          showToast(translate(lang, status === 'accepted' ? 'toastx.connectionAccepted' : 'toastx.connectionDeclined'));
         } catch {
-          showToast('Could not update connection request.');
+          showToast(tr(lang, 'ctx.connectionUpdateFail'));
         }
       });
     },
@@ -885,12 +884,13 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const cancelConnection = useCallback(
     async (requestId: string) => {
       await runGuarded(`conn_del_${requestId}`, async () => {
+        const lang = getCurrentStoredLanguage();
         try {
           await deleteConnectionRequest(requestId);
           setConnectionRequests((prev) => prev.filter((r) => r.id !== requestId));
-          showToast('Connection removed.');
+          showToast(translate(lang, 'toastx.connectionRemoved'));
         } catch {
-          showToast('Could not remove connection.');
+          showToast(tr(lang, 'ctx.connectionRemoveFail'));
         }
       });
     },
@@ -901,13 +901,14 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (blockedUserId: string, displayName: string) => {
       if (!user) return;
       await runGuarded(`block_${blockedUserId}`, async () => {
+        const lang = getCurrentStoredLanguage();
         try {
           const rec = await blockUser(user.uid, blockedUserId, displayName);
           setBlockedUsers((prev) => [rec, ...prev.filter((b) => b.blockedUserId !== blockedUserId)]);
           setDiscoverableProfiles((prev) => prev.filter((p) => p.userId !== blockedUserId));
-          showToast(`Blocked ${displayName}.`);
+          showToast(translate(lang, 'toastx.userBlocked', { name: displayName }));
         } catch {
-          showToast('Could not block user right now.');
+          showToast(tr(lang, 'ctx.blockFail'));
         }
       });
     },
@@ -918,12 +919,13 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (blockedUserId: string) => {
       if (!user) return;
       await runGuarded(`unblock_${blockedUserId}`, async () => {
+        const lang = getCurrentStoredLanguage();
         try {
           await unblockUser(user.uid, blockedUserId);
           setBlockedUsers((prev) => prev.filter((b) => b.blockedUserId !== blockedUserId));
-          showToast('User unblocked.');
+          showToast(translate(lang, 'toastx.userUnblocked'));
         } catch {
-          showToast('Could not unblock user right now.');
+          showToast(tr(lang, 'ctx.unblockFail'));
         }
       });
     },
@@ -934,6 +936,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (targetType: SafetyReport['targetType'], targetId: string, reason: string, details: string) => {
       if (!user) return;
       await runGuarded(`report_${targetType}_${targetId}`, async () => {
+        const lang = getCurrentStoredLanguage();
         const report: SafetyReport = {
           id: generateSafeId('rpt'),
           reporterId: user.uid,
@@ -945,9 +948,9 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         };
         try {
           await submitSafetyReport(report);
-          showToast('Report submitted for moderation review.');
+          showToast(translate(lang, 'toastx.reportSubmitted'));
         } catch {
-          showToast('Could not submit report right now.');
+          showToast(tr(lang, 'ctx.reportFail'));
         }
       });
     },
@@ -959,6 +962,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (input: { name: string; description: string; challengeName: string; challengeDays: number }) => {
       if (!user) return null;
       const res = await runGuarded('group_create', async () => {
+        const lang = getCurrentStoredLanguage();
         const group: AccountabilityGroup = {
           id: generateSafeId('grp'),
           ownerId: user.uid,
@@ -973,10 +977,10 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         try {
           await createGroupWithInvite(group);
           setGroups((prev) => [group, ...prev]);
-          showToast(`Created group "${group.name}".`);
+          showToast(translate(lang, 'toastx.groupCreated', { name: group.name }));
           return group;
         } catch {
-          showToast('Could not create group. Check your connection.');
+          showToast(tr(lang, 'ctx.groupCreateFail'));
           return null;
         }
       });
@@ -991,7 +995,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const res = await runGuarded('group_join', async () => {
         const group = await joinGroupByInviteCode(inviteCode, user.uid);
         setGroups((prev) => (prev.some((g) => g.id === group.id) ? prev : [group, ...prev]));
-        showToast(`Joined "${group.name}".`);
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.groupJoined', { name: group.name }));
         return group;
       });
       return res.executed ? (res.value ?? null) : null;
@@ -1003,6 +1007,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (groupId: string) => {
       if (!user) return;
       await runGuarded(`group_leave_${groupId}`, async () => {
+        const lang = getCurrentStoredLanguage();
         try {
           await leaveGroup(groupId, user.uid);
           setGroups((prev) => prev.filter((g) => g.id !== groupId));
@@ -1011,9 +1016,9 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             delete copy[groupId];
             return copy;
           });
-          showToast('Left group.');
+          showToast(translate(lang, 'toastx.groupLeft'));
         } catch {
-          showToast('Could not leave group right now.');
+          showToast(tr(lang, 'ctx.groupLeaveFail'));
         }
       });
     },
@@ -1023,6 +1028,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const deleteGroupById = useCallback(
     async (group: AccountabilityGroup) => {
       await runGuarded(`group_del_${group.id}`, async () => {
+        const lang = getCurrentStoredLanguage();
         try {
           await deleteGroupWithInvite(group);
           setGroups((prev) => prev.filter((g) => g.id !== group.id));
@@ -1031,9 +1037,9 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             delete copy[group.id];
             return copy;
           });
-          showToast(`Deleted "${group.name}".`);
+          showToast(translate(lang, 'toastx.groupDeleted', { name: group.name }));
         } catch {
-          showToast('Could not delete group right now.');
+          showToast(tr(lang, 'ctx.groupDeleteFail'));
         }
       });
     },
@@ -1047,7 +1053,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const msgs = await loadGroupMessages(groupId);
         setGroupMessages((prev) => ({ ...prev, [groupId]: msgs }));
       } catch {
-        showToast('Could not load group messages.');
+        showToast(tr(getCurrentStoredLanguage(), 'ctx.groupMessagesFail'));
       }
     },
     [showToast]
@@ -1072,7 +1078,7 @@ export const FeaturesProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setGroupMessages((prev) => ({ ...prev, [groupId]: [...(prev[groupId] ?? []), msg] }));
           return true;
         } catch {
-          showToast('Could not send message. Please check your connection.');
+          showToast(tr(getCurrentStoredLanguage(), 'ctx.groupSendFail'));
           return false;
         }
       });

@@ -6,12 +6,12 @@ import {
   GoogleAuthProvider,
   indexedDBLocalPersistence,
   initializeAuth,
-  OAuthProvider,
   type Auth,
 } from 'firebase/auth';
 import {
   doc,
   getDocFromServer,
+  getFirestore,
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
@@ -23,19 +23,28 @@ const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 
 let dbInstance: Firestore;
 try {
-  // Enable offline IndexedDB persistence for seamless offline habit logging across tabs
+  // Enable offline IndexedDB persistence + auto long polling for sandboxed/iframe environments
   dbInstance = initializeFirestore(
     app,
     {
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager(),
       }),
+      experimentalAutoDetectLongPolling: true,
     },
     firebaseConfig.firestoreDatabaseId
   );
 } catch {
-  // Fallback if Firestore was already initialized during reload
-  dbInstance = initializeFirestore(app, {}, firebaseConfig.firestoreDatabaseId);
+  try {
+    dbInstance = initializeFirestore(
+      app,
+      { experimentalForceLongPolling: true },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    // Fallback if Firestore was already initialized during reload
+    dbInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
 }
 
 let authInstance: Auth;
@@ -53,10 +62,6 @@ export const auth = authInstance;
 export const popupResolver = browserPopupRedirectResolver;
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
-
-export const appleProvider = new OAuthProvider('apple.com');
-appleProvider.addScope('email');
-appleProvider.addScope('name');
 
 export enum OperationType {
   CREATE = 'create',
@@ -111,11 +116,28 @@ export function handleFirestoreError(
 }
 
 export async function testConnection(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
+      // In iframe/proxied previews, WebChannel may time out even when Firestore REST & config are valid.
+      try {
+        const probeUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+          firebaseConfig.projectId
+        )}/databases/${encodeURIComponent(
+          firebaseConfig.firestoreDatabaseId || '(default)'
+        )}/documents/test/connection?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
+        const resp = await fetch(probeUrl, { method: 'GET', cache: 'no-store' });
+        if (resp.status === 200 || resp.status === 401 || resp.status === 403) {
+          return true;
+        }
+      } catch {
+        // Fall through to configuration error log
+      }
       console.error('Firebase client is offline. Please verify your Firebase configuration.');
       return false;
     }

@@ -14,6 +14,7 @@ import type { AccountabilityGroup } from '../core';
 import { useApp } from '../context/AppContext';
 import { useCelebration } from '../context/CelebrationContext';
 import { useFeatures } from '../context/FeaturesContext';
+import { useI18n } from '../context/I18nContext';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ConnectionsView } from '../components/ConnectionsView';
@@ -27,6 +28,7 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
 }) => {
   const { user, profile, showToast } = useApp();
   const { triggerCelebration } = useCelebration();
+  const { t, tx } = useI18n();
   const {
     groups,
     groupMessages,
@@ -104,9 +106,9 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
   const copyCode = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
-      showToast(`Copied invite code ${code}`);
+      showToast(tx('c.grpCopiedCode', { code }));
     } catch {
-      showToast(`Invite code: ${code}`);
+      showToast(tx('c.grpInviteCodeVal', { code }));
     }
   };
 
@@ -115,11 +117,11 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
       {!embedded && (
         <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/92 backdrop-blur-md pt-safe">
           <div className="max-w-md lg:max-w-4xl mx-auto px-5 h-[56px] flex items-center justify-between">
-            <h1 className="font-editorial text-[26px] font-semibold tracking-tight">Groups</h1>
+            <h1 className="font-editorial text-[26px] font-semibold tracking-tight">{t('groups.title')}</h1>
             <button
               type="button"
               onClick={onOpenSettings}
-              aria-label="Settings"
+              aria-label={tx('views.settings')}
               className="tap-press w-[38px] h-[38px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center overflow-hidden text-[var(--ef-ink-secondary)]"
             >
               {profile?.avatarUrl && /^https:\/\//.test(profile.avatarUrl) ? (
@@ -135,8 +137,8 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
       <main className={embedded ? 'space-y-4' : 'max-w-md lg:max-w-4xl mx-auto px-5 pt-2 space-y-5'}>
         <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)]">
           {([
-            ['groups', 'Private groups'],
-            ['discover', 'Discover'],
+            ['groups', t('groups.myGroups')],
+            ['discover', t('groups.discover')],
           ] as Array<[GroupSubTab, string]>).map(([id, label]) => (
             <button
               key={id}
@@ -190,7 +192,7 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
               <div className="rounded-xl bg-[var(--ef-elevated)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-[12px]">
                 <div className="min-w-0">
                   <span>Challenge: <strong className="font-medium">{selectedGroup.challengeName}</strong></span>
-                  <span className="tabular-nums text-[var(--ef-coral)] ml-2">{selectedGroup.challengeDays} days</span>
+                  <span className="tabular-nums text-[var(--ef-coral)] ms-2">{selectedGroup.challengeDays} days</span>
                 </div>
                 <button
                   type="button"
@@ -206,7 +208,7 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
                   }}
                   className="tap-press px-3 py-1 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[11px] font-semibold shrink-0"
                 >
-                  Complete Challenge
+                  {tx('c.grpCompleteChallenge')}
                 </button>
               </div>
 
@@ -243,11 +245,11 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
 
             {/* Encouragement Feed */}
             <div className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-3">
-              <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">Encouragement</p>
+              <p className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">{tx('c.grpEncouragement')}</p>
               <div className="space-y-2.5 max-h-[280px] overflow-y-auto">
                 {(groupMessages[selectedGroup.id] ?? []).length === 0 ? (
                   <p className="text-[13px] text-[var(--ef-ink-secondary)] py-4 text-center">
-                    No messages yet. Share a quick word of encouragement.
+                    {tx('c.grpNoMessages')}
                   </p>
                 ) : (
                   (groupMessages[selectedGroup.id] ?? []).map((m) => (
@@ -268,13 +270,13 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
                   maxLength={500}
                   value={messageDraft}
                   onChange={(e) => setMessageDraft(e.target.value)}
-                  placeholder="Write an encouraging note…"
+                  placeholder={tx('screens.encouragingNote')}
                   className="flex-1 min-h-[42px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-canvas)] px-4 text-[13px]"
                 />
                 <button
                   type="submit"
                   disabled={isPending(`group_msg_${selectedGroup.id}`) || !messageDraft.trim()}
-                  aria-label="Send message"
+                  aria-label={tx('f.sendMessageAria')}
                   className="tap-press w-11 h-11 rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] flex items-center justify-center disabled:opacity-40 shrink-0"
                 >
                   <Send className="w-4 h-4" />
@@ -292,7 +294,7 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
                   maxLength={10}
                   value={inviteInput}
                   onChange={(e) => setInviteInput(e.target.value.toUpperCase())}
-                  placeholder="Invite code"
+                  placeholder={tx('f.inviteCodePlaceholder')}
                   className="flex-1 min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-4 text-[13px] font-mono tracking-widest uppercase"
                 />
                 <button
@@ -314,13 +316,13 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
               className="tap-press w-full min-h-[48px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold flex items-center justify-center gap-2"
             >
               <Plus className="w-4 h-4" />
-              Create private group
+              {tx('c.grpCreateBtn')}
             </button>
 
             {groups.length === 0 ? (
               <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-6 text-center space-y-2">
                 <Users className="w-6 h-6 text-[var(--ef-coral)] mx-auto" />
-                <h2 className="font-editorial text-[20px] font-semibold">No private groups yet</h2>
+                <h2 className="font-editorial text-[20px] font-semibold">{tx('screens.noGroupsYet')}</h2>
                 <p className="text-[12px] text-[var(--ef-ink-secondary)]">
                   Create an invite-only circle for a 7, 14, or 30-day shared challenge. Private habits, journals, and
                   spaces are never shared.
@@ -333,7 +335,7 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
                     key={g.id}
                     type="button"
                     onClick={() => void openGroup(g)}
-                    className="tap-press w-full rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 text-left space-y-1.5"
+                    className="tap-press w-full rounded-[22px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 text-start space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="font-editorial text-[19px] font-semibold truncate">{g.name}</h3>
@@ -358,7 +360,7 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
             className="w-full max-w-md rounded-t-[28px] sm:rounded-[28px] border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-5 pb-safe space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-editorial text-[22px] font-semibold">New private group</h3>
+              <h3 className="font-editorial text-[22px] font-semibold">{tx('f.newPrivateGroup')}</h3>
               <button type="button" onClick={() => setShowCreate(false)} className="p-1">
                 <X className="w-4 h-4" />
               </button>
@@ -369,7 +371,7 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
               maxLength={60}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Group name (e.g. Morning readers)"
+              placeholder={tx('f.groupNamePlaceholder')}
               className="w-full min-h-[44px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-[14px]"
             />
             <input
@@ -377,7 +379,7 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
               maxLength={200}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Description (optional)"
+              placeholder={tx('f.groupDescPlaceholder')}
               className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-[13px]"
             />
             <input
@@ -386,7 +388,7 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
               maxLength={80}
               value={challengeName}
               onChange={(e) => setChallengeName(e.target.value)}
-              placeholder="Shared challenge name"
+              placeholder={tx('f.groupChallengePlaceholder')}
               className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-[13px]"
             />
             <div className="grid grid-cols-3 gap-2">
@@ -418,9 +420,9 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Delete group?"
+        title={tx('f.groupDeleteTitle')}
         description={deleteTarget ? `Delete "${deleteTarget.name}" and its messages for all members?` : ''}
-        confirmLabel="Delete"
+        confirmLabel={tx('c.delete')}
         destructive
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => {
@@ -434,9 +436,9 @@ export const GroupsScreen: React.FC<{ onOpenSettings: () => void; embedded?: boo
 
       <ConfirmDialog
         open={Boolean(leaveTarget)}
-        title="Leave group?"
+        title={tx('f.groupLeaveTitle')}
         description={leaveTarget ? `Leave "${leaveTarget.name}"? You will need an invite code to rejoin.` : ''}
-        confirmLabel="Leave"
+        confirmLabel={tx('c.leave')}
         destructive
         onCancel={() => setLeaveTarget(null)}
         onConfirm={() => {

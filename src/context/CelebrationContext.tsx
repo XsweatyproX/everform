@@ -3,8 +3,10 @@ import {
   DEFAULT_CELEBRATION_PREFS,
   generateSafeId,
   getCelebrationCopy,
+  getCurrentStoredLanguage,
   getDefaultCelebrationLevel,
   shouldTriggerCelebration,
+  translate,
   type CelebrationEvent,
   type CelebrationLevel,
   type CelebrationOrigin,
@@ -105,10 +107,12 @@ export const CelebrationProvider: React.FC<{ children: React.ReactNode }> = ({ c
       if (!shouldTriggerCelebration(sig, now, recentMapRef.current, 1400)) {
         return;
       }
+      const lang = getCurrentStoredLanguage();
       const level = opts.level ?? getDefaultCelebrationLevel(opts.trigger);
       const copy = getCelebrationCopy(opts.trigger, {
         label: opts.subtitle,
         streakDays: opts.streakDays,
+        lang,
       });
       const origin = opts.origin ?? getElementCenterOrigin(opts.element);
 
@@ -134,6 +138,7 @@ export const CelebrationProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const previewCelebration = useCallback(
     (level: CelebrationLevel = 'standard') => {
+      const lang = getCurrentStoredLanguage();
       dispatchEvent(
         {
           id: generateSafeId('cel_prev'),
@@ -141,11 +146,11 @@ export const CelebrationProvider: React.FC<{ children: React.ReactNode }> = ({ c
           trigger: level === 'major' ? 'streak_milestone' : level === 'standard' ? 'all_daily_habits' : 'habit_completed',
           title:
             level === 'major'
-              ? 'Major celebration preview'
+              ? translate(lang, 'celebratex.previewMajor')
               : level === 'standard'
-                ? 'Standard celebration preview'
-                : 'Micro celebration preview',
-          subtitle: 'Smooth 60fps confetti calibrated to your preference',
+                ? translate(lang, 'celebratex.previewStandard')
+                : translate(lang, 'celebratex.previewMicro'),
+          subtitle: translate(lang, 'celebratex.previewSub'),
           createdAt: Date.now(),
         },
         true

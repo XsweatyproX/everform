@@ -21,10 +21,15 @@ import {
   User as UserIcon,
   Users,
 } from 'lucide-react';
-import { calculateOverallDailyStreak, calculateSleepDurationMinutes } from '../core';
+import {
+  calculateOverallDailyStreak,
+  calculateSleepDurationMinutes,
+  type TranslationKey,
+} from '../core';
 import { useApp } from '../context/AppContext';
 import { useFeatures } from '../context/FeaturesContext';
 import { useHealth } from '../context/HealthContext';
+import { useI18n } from '../context/I18nContext';
 import { useWellness } from '../context/WellnessContext';
 import { useWorkouts } from '../context/WorkoutContext';
 import { useUserDraft } from '../hooks/useUserDraft';
@@ -63,13 +68,13 @@ interface ActivityScreenProps {
   onOpenReminders?: () => void;
 }
 
-const SECTIONS: Array<{ id: ActivitySection; label: string; icon: typeof LayoutGrid }> = [
-  { id: 'overview', label: 'All Hub', icon: LayoutGrid },
-  { id: 'plan', label: 'Plan & Flow', icon: CalendarDays },
-  { id: 'health', label: 'Health', icon: HeartPulse },
-  { id: 'workouts', label: 'Workouts', icon: Dumbbell },
-  { id: 'coach', label: 'AI Coach', icon: MessageSquareText },
-  { id: 'groups', label: 'Groups', icon: Users },
+const SECTIONS: Array<{ id: ActivitySection; labelKey: TranslationKey; icon: typeof LayoutGrid }> = [
+  { id: 'overview', labelKey: 'hub.all', icon: LayoutGrid },
+  { id: 'plan', labelKey: 'hub.planFlow', icon: CalendarDays },
+  { id: 'health', labelKey: 'hub.health', icon: HeartPulse },
+  { id: 'workouts', labelKey: 'hub.gym', icon: Dumbbell },
+  { id: 'coach', labelKey: 'hub.coach', icon: MessageSquareText },
+  { id: 'groups', labelKey: 'hub.groups', icon: Users },
 ];
 
 export const ActivityScreen: React.FC<ActivityScreenProps> = ({
@@ -86,6 +91,7 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
   const { items: healthItems, todaySlots, adherence7d } = useHealth();
   const { wellnessProfile, todayWater, todaySteps, todaySleep } = useWellness();
   const { activeSession, sessions, getPlannedForDate } = useWorkouts();
+  const { t, tx, formatNumber } = useI18n();
 
   const [section, setSection] = useUserDraft<ActivitySection>(user?.uid, 'activity_section', 'overview', 'ui');
   const [activeSub, setActiveSub] = useState<ActivitySection>(section);
@@ -151,15 +157,15 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
       <header className="sticky top-0 z-30 bg-[var(--ef-canvas)]/95 backdrop-blur-md pt-safe border-b border-[var(--ef-border)]/50">
         <div className="max-w-md lg:max-w-5xl mx-auto px-4 sm:px-5 h-[54px] flex items-center justify-between gap-2">
           <div>
-            <h1 className="font-editorial text-[24px] font-semibold tracking-tight leading-none">Activity</h1>
+            <h1 className="font-editorial text-[24px] font-semibold tracking-tight leading-none">{tx('c.actTitle')}</h1>
           </div>
           <div className="flex items-center gap-1.5">
             {onOpenReminders && (
               <button
                 type="button"
                 onClick={onOpenReminders}
-                aria-label="Notification centre"
-                title="Notifications & reminders"
+                aria-label={tx('screens.notificationCentre')}
+                title={tx('f.notifTitle')}
                 className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center text-[var(--ef-ink-secondary)] hover:text-[var(--ef-coral)]"
               >
                 <OnyxIcon icon={Bell} size={16} />
@@ -168,7 +174,7 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
             <button
               type="button"
               onClick={onOpenSettings}
-              aria-label="Profile and settings"
+              aria-label={tx('f.profileSettingsAria')}
               className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center overflow-hidden text-[var(--ef-ink-secondary)]"
             >
               {profile?.avatarUrl && /^https:\/\//.test(profile.avatarUrl) ? (
@@ -202,7 +208,7 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                   }`}
                 >
                   <OnyxIcon icon={s.icon} size={14} active={isActive} />
-                  <span>{s.label}</span>
+                  <span>{t(s.labelKey)}</span>
                 </button>
               );
             })}
@@ -215,9 +221,9 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
           <div className="space-y-4">
             <div className="flex items-baseline justify-between gap-2">
               <div>
-                <h2 className="font-editorial text-[20px] font-semibold">All Habimora Tools</h2>
+                <h2 className="font-editorial text-[20px] font-semibold">{tx('screens.allTools')}</h2>
                 <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-                  Every module in one place — tap any card to open directly
+                  {tx('c.actSub')}
                 </p>
               </div>
               <span className="text-[11px] font-medium text-[var(--ef-coral)] tabular-nums shrink-0">
@@ -234,9 +240,9 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                       <CalendarDays className="w-5 h-5" />
                     </span>
                     <div>
-                      <h3 className="font-editorial text-[18px] font-semibold">Planner, Daily Flow & Goals</h3>
+                      <h3 className="font-editorial text-[18px] font-semibold">{tx('f.plannerFlowGoals')}</h3>
                       <p className="text-[12px] text-[var(--ef-ink-secondary)]">
-                        Weekly calendar, guided routines, goals, focus timer, and private spaces
+                        {tx('c.actPlanSub')}
                       </p>
                     </div>
                   </div>
@@ -264,7 +270,7 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                         key={item.id}
                         type="button"
                         onClick={() => selectSection('plan', item.id)}
-                        className="tap-press rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] p-3 text-left hover:border-[var(--ef-coral)]/50 transition-colors"
+                        className="tap-press rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] p-3 text-start hover:border-[var(--ef-coral)]/50 transition-colors"
                       >
                         <div className="flex items-center justify-between gap-1.5">
                           <Icon className={`w-4 h-4 ${item.accent}`} />
@@ -286,7 +292,7 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                       <HeartPulse className="w-5 h-5" />
                     </span>
                     <div>
-                      <h3 className="font-editorial text-[17px] font-semibold">Health &amp; Wellness</h3>
+                      <h3 className="font-editorial text-[17px] font-semibold">{tx('c.tdHealthWellness')}</h3>
                       <p className="text-[11px] text-[var(--ef-ink-secondary)]">
                         {healthItems.length} tracked ·{' '}
                         {dueMedsCount > 0
@@ -302,11 +308,11 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                 <div className="grid grid-cols-3 gap-2 text-[11px] pt-1 border-t border-[var(--ef-border)]/50">
                   <div className="flex items-center gap-1 text-[var(--ef-ink-secondary)] tabular-nums truncate">
                     <Droplets className="w-3.5 h-3.5 text-[var(--ef-slate)] shrink-0" />
-                    <span>{todayWater?.totalMl ?? 0}ml</span>
+                    <span>{formatNumber(todayWater?.totalMl ?? 0)}ml</span>
                   </div>
                   <div className="flex items-center gap-1 text-[var(--ef-ink-secondary)] tabular-nums truncate">
                     <Footprints className="w-3.5 h-3.5 text-[var(--ef-sage)] shrink-0" />
-                    <span>{(todaySteps?.steps ?? 0).toLocaleString()}</span>
+                    <span>{formatNumber(todaySteps?.steps ?? 0)}</span>
                   </div>
                   <div className="flex items-center gap-1 text-[var(--ef-ink-secondary)] tabular-nums truncate">
                     <Moon className="w-3.5 h-3.5 text-[var(--ef-amber)] shrink-0" />
@@ -346,7 +352,7 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                       <Users className="w-5 h-5" />
                     </span>
                     <div>
-                      <h3 className="font-editorial text-[17px] font-semibold">Groups & Community</h3>
+                      <h3 className="font-editorial text-[17px] font-semibold">{tx('f.groupsCommunity')}</h3>
                       <p className="text-[11px] text-[var(--ef-ink-secondary)] tabular-nums">
                         {groups.length} accountability group{groups.length === 1 ? '' : 's'}
                       </p>
@@ -367,7 +373,7 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                       <Dumbbell className="w-5 h-5" />
                     </span>
                     <div>
-                      <h3 className="font-editorial text-[17px] font-semibold">Gym & Workouts</h3>
+                      <h3 className="font-editorial text-[17px] font-semibold">{tx('f.gymWorkouts')}</h3>
                       <p className="text-[11px] text-[var(--ef-ink-secondary)] tabular-nums">
                         {activeSession
                           ? `In progress: ${activeSession.routineNameSnapshot}`
@@ -390,7 +396,7 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
               <BentoCard className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[12px] font-semibold uppercase tracking-[0.1em] text-[var(--ef-ink-muted)]">
-                    Analytics & Reflection
+                    {tx('c.actAnalytics')}
                   </span>
                   <button
                     type="button"
@@ -404,15 +410,15 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenInsights('stats')}
-                    className="tap-press rounded-xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3 py-2.5 text-left flex items-center gap-2"
+                    className="tap-press rounded-xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3 py-2.5 text-start flex items-center gap-2"
                   >
                     <BarChart3 className="w-4 h-4 text-[var(--ef-coral)] shrink-0" />
-                    <span className="text-[12px] font-medium truncate">Habit Stats</span>
+                    <span className="text-[12px] font-medium truncate">{tx('f.habitStats')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenInsights('journal')}
-                    className="tap-press rounded-xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3 py-2.5 text-left flex items-center gap-2"
+                    className="tap-press rounded-xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3 py-2.5 text-start flex items-center gap-2"
                   >
                     <BookOpen className="w-4 h-4 text-[var(--ef-sage)] shrink-0" />
                     <span className="text-[12px] font-medium truncate">Journal ({journalEntries.length})</span>
@@ -420,18 +426,18 @@ export const ActivityScreen: React.FC<ActivityScreenProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenInsights('recap')}
-                    className="tap-press rounded-xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3 py-2.5 text-left flex items-center gap-2"
+                    className="tap-press rounded-xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3 py-2.5 text-start flex items-center gap-2"
                   >
                     <Sparkles className="w-4 h-4 text-[var(--ef-amber)] shrink-0" />
-                    <span className="text-[12px] font-medium truncate">Yearly Recap</span>
+                    <span className="text-[12px] font-medium truncate">{tx('f.yearlyRecap')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenInsights('fitness')}
-                    className="tap-press rounded-xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3 py-2.5 text-left flex items-center gap-2"
+                    className="tap-press rounded-xl border border-[var(--ef-border)] bg-[var(--ef-bg)] px-3 py-2.5 text-start flex items-center gap-2"
                   >
                     <Dumbbell className="w-4 h-4 text-[var(--ef-slate)] shrink-0" />
-                    <span className="text-[12px] font-medium truncate">Muscle Map</span>
+                    <span className="text-[12px] font-medium truncate">{tx('f.muscleMap')}</span>
                   </button>
                 </div>
               </BentoCard>

@@ -17,10 +17,13 @@ const TrendBarChart: React.FC<{
   points: TrendBarPoint[];
   goal: number;
   unit: string;
+  isHours?: boolean;
   barColor: string;
   avgLabel: string;
+  goalLabel: string;
+  formatNumber: (n: number) => string;
   emptyText: string;
-}> = ({ title, icon, points, goal, unit, barColor, avgLabel, emptyText }) => {
+}> = ({ title, icon, points, goal, unit, isHours, barColor, avgLabel, goalLabel, formatNumber, emptyText }) => {
   const maxVal = Math.max(goal * 1.05, ...points.map((p) => p.value), 1);
   const logged = points.filter((p) => p.value > 0);
   const avg = logged.length > 0 ? logged.reduce((sum, p) => sum + p.value, 0) / logged.length : 0;
@@ -34,7 +37,7 @@ const TrendBarChart: React.FC<{
         </div>
         {logged.length > 0 && (
           <span className="text-[11px] font-medium text-[var(--ef-ink-secondary)] tabular-nums">
-            {avgLabel}: {unit === 'h' ? `${avg.toFixed(1)}h` : `${Math.round(avg).toLocaleString()} ${unit}`}
+            {avgLabel}: {isHours ? `${avg.toFixed(1)} ${unit}` : `${formatNumber(Math.round(avg))} ${unit}`}
           </span>
         )}
       </div>
@@ -58,7 +61,7 @@ const TrendBarChart: React.FC<{
                 <div
                   key={p.date}
                   className="flex-1 h-full flex flex-col justify-end group relative"
-                  title={`${p.date}: ${unit === 'h' ? p.value.toFixed(1) : p.value.toLocaleString()} ${unit}`}
+                  title={`${p.date}: ${isHours ? p.value.toFixed(1) : formatNumber(p.value)} ${unit}`}
                 >
                   <div
                     className={`w-full rounded-t-md transition-all duration-300 ${
@@ -84,7 +87,7 @@ const TrendBarChart: React.FC<{
           ) : (
             <div className="flex justify-between text-[10px] text-[var(--ef-ink-muted)] tabular-nums">
               <span>{points[0]?.date.slice(5)}</span>
-              <span>Goal: {unit === 'h' ? `${goal}h` : `${goal.toLocaleString()} ${unit}`}</span>
+              <span>{goalLabel}</span>
               <span>{points[points.length - 1]?.date.slice(5)}</span>
             </div>
           )}
@@ -103,7 +106,7 @@ export const WellnessTrendCharts: React.FC<{
   stepGoal: number;
   sleepGoalHours: number;
 }> = ({ todayKey, waterLogs, stepLogs, sleepLogs, waterGoalMl, stepGoal, sleepGoalHours }) => {
-  const { t } = useI18n();
+  const { t, tx, language, formatNumber } = useI18n();
   const [days, setDays] = useState<7 | 30>(7);
 
   const dateKeys = useMemo(() => {
@@ -118,31 +121,34 @@ export const WellnessTrendCharts: React.FC<{
     const map = new Map(waterLogs.map((l) => [l.entryDate, l.totalMl]));
     return dateKeys.map((d) => {
       const val = map.get(d) ?? 0;
-      return { date: d, label: getWeekdayLetter(d), value: val, goalMet: val >= waterGoalMl };
+      return { date: d, label: getWeekdayLetter(d, language), value: val, goalMet: val >= waterGoalMl };
     });
-  }, [dateKeys, waterGoalMl, waterLogs]);
+  }, [dateKeys, language, waterGoalMl, waterLogs]);
 
   const stepPoints = useMemo<TrendBarPoint[]>(() => {
     const map = new Map(stepLogs.map((l) => [l.entryDate, l.steps]));
     return dateKeys.map((d) => {
       const val = map.get(d) ?? 0;
-      return { date: d, label: getWeekdayLetter(d), value: val, goalMet: val >= stepGoal };
+      return { date: d, label: getWeekdayLetter(d, language), value: val, goalMet: val >= stepGoal };
     });
-  }, [dateKeys, stepGoal, stepLogs]);
+  }, [dateKeys, language, stepGoal, stepLogs]);
 
   const sleepPoints = useMemo<TrendBarPoint[]>(() => {
     const map = new Map(sleepLogs.map((l) => [l.entryDate, l.durationMinutes / 60]));
     return dateKeys.map((d) => {
       const val = map.get(d) ?? 0;
-      return { date: d, label: getWeekdayLetter(d), value: val, goalMet: val >= sleepGoalHours };
+      return { date: d, label: getWeekdayLetter(d, language), value: val, goalMet: val >= sleepGoalHours };
     });
-  }, [dateKeys, sleepGoalHours, sleepLogs]);
+  }, [dateKeys, language, sleepGoalHours, sleepLogs]);
+
+  const stepsUnit = tx('wellnessUI.tabSteps').toLowerCase();
+  const hoursUnit = tx('ui.hoursShort');
 
   return (
     <div className="space-y-3.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ef-ink-muted)]">
-          Real logged trends
+          {tx('wChart.subtitle')}
         </span>
         <div className="flex gap-1 p-0.5 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)]">
           {([7, 30] as const).map((d) => (
@@ -156,7 +162,7 @@ export const WellnessTrendCharts: React.FC<{
                   : 'text-[var(--ef-ink-secondary)]'
               }`}
             >
-              {d}d
+              {formatNumber(d)}{tx('habitDetail.dayUnitShort')}
             </button>
           ))}
         </div>
@@ -169,7 +175,9 @@ export const WellnessTrendCharts: React.FC<{
         goal={waterGoalMl}
         unit="ml"
         barColor="bg-[var(--ef-slate)]"
-        avgLabel="Avg"
+        avgLabel={tx('wChart.avg')}
+        goalLabel={tx('wChart.goal', { val: `${formatNumber(waterGoalMl)} ml` })}
+        formatNumber={formatNumber}
         emptyText={t('stats.noDataYet')}
       />
 
@@ -178,9 +186,11 @@ export const WellnessTrendCharts: React.FC<{
         icon={<Footprints className="w-4 h-4 text-[var(--ef-sage)]" />}
         points={stepPoints}
         goal={stepGoal}
-        unit="steps"
+        unit={stepsUnit}
         barColor="bg-[var(--ef-sage)]"
-        avgLabel="Avg"
+        avgLabel={tx('wChart.avg')}
+        goalLabel={tx('wChart.goal', { val: `${formatNumber(stepGoal)} ${stepsUnit}` })}
+        formatNumber={formatNumber}
         emptyText={t('stats.noDataYet')}
       />
 
@@ -189,9 +199,12 @@ export const WellnessTrendCharts: React.FC<{
         icon={<Moon className="w-4 h-4 text-[var(--ef-amber)]" />}
         points={sleepPoints}
         goal={sleepGoalHours}
-        unit="h"
+        unit={hoursUnit}
+        isHours
         barColor="bg-[var(--ef-amber)]"
-        avgLabel="Avg"
+        avgLabel={tx('wChart.avg')}
+        goalLabel={tx('wChart.goal', { val: `${formatNumber(sleepGoalHours)} ${hoursUnit}` })}
+        formatNumber={formatNumber}
         emptyText={t('stats.noDataYet')}
       />
     </div>

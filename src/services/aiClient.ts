@@ -1,4 +1,4 @@
-import type { AIChatRequest, AIChatResponse, AIReviewRequest, AIReviewResponse, AISuggestedAction } from '../core';
+import { getCurrentStoredLanguage, tr, type AIChatRequest, type AIChatResponse, type AIReviewRequest, type AIReviewResponse, type AISuggestedAction } from '../core';
 import { apiUrl, safeParseJson } from './apiBase';
 import { getLocalSessionToken } from './authClient';
 import { auth } from './firebase';
@@ -26,13 +26,14 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
 }
 
 function sanitizeSuggestedActions(raw: unknown): AISuggestedAction[] {
+  const lang = getCurrentStoredLanguage();
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
     .map((item, idx) => ({
       ...(item as unknown as AISuggestedAction),
       id: typeof item.id === 'string' && item.id.trim() ? item.id : `act_${Date.now()}_${idx}`,
-      title: typeof item.title === 'string' ? item.title : 'Suggested habit adjustment',
+      title: typeof item.title === 'string' ? item.title : tr(lang, 'ai.defaultActionTitle'),
       summary: typeof item.summary === 'string' ? item.summary : '',
       reason: typeof item.reason === 'string' ? item.reason : '',
       proposedChanges:
@@ -47,6 +48,7 @@ function sanitizeSuggestedActions(raw: unknown): AISuggestedAction[] {
  * Supports both Firebase (Google/Apple) and Habimora username/password sessions.
  */
 export async function requestAIReview(req: AIReviewRequest): Promise<AIReviewResponse> {
+  const lang = getCurrentStoredLanguage();
   const headers = await getAuthHeaders();
   const res = await fetch(apiUrl('/api/ai/review'), {
     method: 'POST',
@@ -56,10 +58,10 @@ export async function requestAIReview(req: AIReviewRequest): Promise<AIReviewRes
   });
   const data = await safeParseJson<Partial<AIReviewResponse> & { error?: string }>(res);
   if (!res.ok || !data) {
-    throw new Error(data?.error || 'Could not generate your review right now.');
+    throw new Error(data?.error || tr(lang, 'ai.reviewError'));
   }
   return {
-    title: typeof data.title === 'string' && data.title.trim() ? data.title : 'Habimora review',
+    title: typeof data.title === 'string' && data.title.trim() ? data.title : tr(lang, 'ai.defaultReviewTitle'),
     summary: typeof data.summary === 'string' ? data.summary : '',
     observations: Array.isArray(data.observations) ? data.observations.map(String) : [],
     recommendations: Array.isArray(data.recommendations) ? data.recommendations.map(String) : [],
@@ -70,6 +72,7 @@ export async function requestAIReview(req: AIReviewRequest): Promise<AIReviewRes
 }
 
 export async function requestAIChat(req: AIChatRequest): Promise<AIChatResponse> {
+  const lang = getCurrentStoredLanguage();
   const headers = await getAuthHeaders();
   const res = await fetch(apiUrl('/api/ai/chat'), {
     method: 'POST',
@@ -79,13 +82,13 @@ export async function requestAIChat(req: AIChatRequest): Promise<AIChatResponse>
   });
   const data = await safeParseJson<Partial<AIChatResponse> & { error?: string }>(res);
   if (!res.ok || !data) {
-    throw new Error(data?.error || 'Could not reach Habimora AI right now.');
+    throw new Error(data?.error || tr(lang, 'ai.chatError'));
   }
   return {
     reply:
       typeof data.reply === 'string' && data.reply.trim()
         ? data.reply
-        : 'I received an empty response. Please try asking again.',
+        : tr(lang, 'ai.emptyReply'),
     suggestedActions: sanitizeSuggestedActions(data.suggestedActions),
     source: 'gemini',
   };
@@ -100,6 +103,7 @@ export async function requestSpacesAISearch(
   query: string,
   items: Array<{ id: string; name: string; room: string; location: string; category: string; notes: string }>
 ): Promise<SpacesAISearchResponse> {
+  const lang = getCurrentStoredLanguage();
   const headers = await getAuthHeaders();
   const res = await fetch(apiUrl('/api/ai/spaces-search'), {
     method: 'POST',
@@ -109,7 +113,7 @@ export async function requestSpacesAISearch(
   });
   const data = await safeParseJson<{ matchedIds?: unknown; answer?: unknown; error?: string }>(res);
   if (!res.ok || !data) {
-    throw new Error(data?.error || 'AI item search is unavailable right now.');
+    throw new Error(data?.error || tr(lang, 'ai.spacesSearchError'));
   }
   return {
     matchedIds: Array.isArray(data.matchedIds) ? data.matchedIds.filter((id): id is string => typeof id === 'string') : [],

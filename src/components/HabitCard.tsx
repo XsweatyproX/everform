@@ -10,6 +10,7 @@ import {
   type HabitEntry,
 } from '../core';
 import { triggerHaptic } from '../services/nativeBridge';
+import { useI18n } from '../context/I18nContext';
 import { HabitIcon } from './AppIcons';
 import { HexDot } from './HexDot';
 
@@ -86,6 +87,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   onMoveDown,
   onTogglePause,
 }) => {
+  const { language, t, tx } = useI18n();
   const entriesById = indexEntriesById(entries);
   const entry = entriesById.get(`${habit.id}_${selectedDate}`);
   const isCompleted = entry?.completionStatus === 'completed';
@@ -93,9 +95,9 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   const isPartial = entry?.completionStatus === 'partial' && (entry.recordedValue ?? 0) > 0;
   const isFuture = selectedDate > todayKey;
 
-  const weekStrip = buildWeekStrip(habit, entriesById, selectedDate, todayKey, weekStartsOn);
+  const weekStrip = buildWeekStrip(habit, entriesById, selectedDate, todayKey, weekStartsOn, language);
   const streak = calculateHabitStreak(habit, entries, selectedDate, weekStartsOn);
-  const targetLabel = formatHabitTargetLabel(habit);
+  const targetLabel = formatHabitTargetLabel(habit, language);
   const isMeasurable = habit.habitType !== 'check' && habit.targetValue > 1;
   const recorded = entry?.recordedValue ?? 0;
   const pct = isMeasurable ? Math.min(100, Math.round((recorded / habit.targetValue) * 100)) : isCompleted ? 100 : 0;
@@ -104,8 +106,8 @@ export const HabitCard: React.FC<HabitCardProps> = ({
   const streakLabel =
     streak.currentStreak > 0
       ? streak.unit === 'weeks'
-        ? `${streak.currentStreak}w`
-        : `${streak.currentStreak}d`
+        ? `${streak.currentStreak}${tx('habitDetail.wkUnit')}`
+        : `${streak.currentStreak}${tx('habitDetail.dayUnitShort')}`
       : null;
 
   return (
@@ -119,8 +121,8 @@ export const HabitCard: React.FC<HabitCardProps> = ({
         <button
           type="button"
           onClick={onOpenDetail}
-          className="tap-press flex items-center gap-3 flex-1 min-w-0 text-left min-h-[40px]"
-          aria-label={`Open ${habit.name} details`}
+          className="tap-press flex items-center gap-3 flex-1 min-w-0 text-start min-h-[40px]"
+          aria-label={tx('habitCard.openDetailsAria', { name: habit.name })}
         >
           <span className={`w-9 h-9 rounded-[10px] border flex items-center justify-center shrink-0 ${accentStyle.well}`}>
             <HabitIcon name={habit.icon} className="w-[17px] h-[17px]" strokeWidth={1.6} />
@@ -132,7 +134,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
             <span className="flex items-center gap-1.5 text-[12px] text-[var(--ef-ink-secondary)] leading-snug mt-0.5 truncate">
               <span className="truncate">{targetLabel}</span>
               {habit.status === 'paused' && (
-                <span className="text-[11px] text-[var(--ef-coral)] shrink-0">· paused</span>
+                <span className="text-[11px] text-[var(--ef-coral)] shrink-0">· {t('planx.pausedTag')}</span>
               )}
               {isPartial && !isCompleted && (
                 <span className={`text-[11px] tabular-nums shrink-0 ${accentStyle.text}`}>
@@ -146,7 +148,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               )}
               {habit.frequencyType === 'times_per_week' && habit.status === 'active' && (
                 <span className="text-[11px] text-[var(--ef-ink-muted)] tabular-nums shrink-0">
-                  · {streak.weeklyCompletedCount}/{streak.weeklyTargetCount} wk
+                  · {streak.weeklyCompletedCount}/{streak.weeklyTargetCount} {tx('habitDetail.wkUnit')}
                 </span>
               )}
             </span>
@@ -159,7 +161,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               type="button"
               onClick={onMoveUp}
               disabled={!canMoveUp}
-              aria-label={`Move ${habit.name} up`}
+              aria-label={tx('habitCard.moveUpAria', { name: habit.name })}
               className="tap-press w-8 h-8 rounded-full border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-ink-secondary)] disabled:opacity-30"
             >
               <ArrowUp className="w-3.5 h-3.5" />
@@ -168,7 +170,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               type="button"
               onClick={onMoveDown}
               disabled={!canMoveDown}
-              aria-label={`Move ${habit.name} down`}
+              aria-label={tx('habitCard.moveDownAria', { name: habit.name })}
               className="tap-press w-8 h-8 rounded-full border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-ink-secondary)] disabled:opacity-30"
             >
               <ArrowDown className="w-3.5 h-3.5" />
@@ -176,7 +178,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
             <button
               type="button"
               onClick={onTogglePause}
-              aria-label={habit.status === 'paused' ? `Resume ${habit.name}` : `Pause ${habit.name}`}
+              aria-label={habit.status === 'paused' ? `${t('habitsx.resume')} ${habit.name}` : `${t('habitsx.pause')} ${habit.name}`}
               className="tap-press w-8 h-8 rounded-full border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-ink-secondary)]"
             >
               {habit.status === 'paused' ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
@@ -184,7 +186,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
             <button
               type="button"
               onClick={onEdit}
-              aria-label={`Edit ${habit.name}`}
+              aria-label={`${t('habitsx.edit')} ${habit.name}`}
               className="tap-press w-8 h-8 rounded-full bg-[var(--ef-elevated)] border border-[var(--ef-border)] flex items-center justify-center text-[var(--ef-ink)]"
             >
               <Pencil className="w-3 h-3" />
@@ -198,7 +200,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
               onToggleComplete(e.currentTarget);
             }}
             disabled={isFuture || habit.status === 'paused'}
-            aria-label={isCompleted ? `Mark ${habit.name} incomplete` : `Complete ${habit.name}`}
+            aria-label={isCompleted ? `${t('habitsx.markIncomplete')}: ${habit.name}` : `${t('habitsx.markComplete')}: ${habit.name}`}
             aria-pressed={isCompleted}
             className={`tap-press relative w-11 h-11 rounded-full flex items-center justify-center shrink-0 border transition-[background-color,border-color,color,transform] duration-200 disabled:opacity-35 ${
               isCompleted
@@ -224,10 +226,10 @@ export const HabitCard: React.FC<HabitCardProps> = ({
 
       {/* Subtle inline bar for measurable habits not yet completed (compositor-only scaleX) */}
       {!editMode && isMeasurable && !isCompleted && !isFuture && habit.status === 'active' && (
-        <div className="mt-2 flex items-center gap-2 pl-12">
+        <div className="mt-2 flex items-center gap-2 ps-12">
           <div className="h-[3px] flex-1 rounded-full bg-[var(--ef-bar-track)] overflow-hidden">
             <div
-              className={`h-full w-full origin-left rounded-full ${accentStyle.bar} transition-transform duration-250 ease-out`}
+              className={`h-full w-full origin-left rtl:origin-right rounded-full ${accentStyle.bar} transition-transform duration-250 ease-out`}
               style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
             />
           </div>
@@ -250,7 +252,7 @@ export const HabitCard: React.FC<HabitCardProps> = ({
           type="button"
           onClick={onOpenDetail}
           className="w-full mt-2 pt-2 border-t border-[var(--ef-border)]/45 flex items-center justify-between px-0.5"
-          aria-label={`View weekly history for ${habit.name}`}
+          aria-label={tx('habitCard.weeklyHistoryAria', { name: habit.name })}
         >
           {weekStrip.map((cell) => (
             <HexDot key={cell.date} cell={cell} compact />

@@ -6,10 +6,13 @@ import {
   detectDuplicateHealthItem,
   formatMedicationLogId,
   generateSafeId,
+  getCurrentStoredLanguage,
   getLocalTimeHHMM,
   getScheduledSlotsForDate,
   normalizeAppError,
   sanitizeText,
+  tr,
+  translate,
   HEALTH_LIMITS,
   type DoseLogStatus,
   type HealthAdherenceSummary,
@@ -418,16 +421,17 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const upsertHealthItem = useCallback(
     async (input: SaveHealthItemInput, existingId?: string) => {
-      if (!user) return { ok: false, error: 'Please sign in first.' };
+      const lang = getCurrentStoredLanguage();
+      if (!user) return { ok: false, error: tr(lang, 'ctx.healthSignInFirst') };
       if (vaultEnabled && !vaultKey) {
-        return { ok: false, error: 'Unlock your Health Vault before saving sensitive changes.' };
+        return { ok: false, error: tr(lang, 'ctx.healthUnlockSave') };
       }
 
       const duplicate = detectDuplicateHealthItem(rawItemsRef.current, { kind: input.kind, name: input.name }, existingId);
       if (duplicate && input.status === 'active') {
         return {
           ok: false,
-          error: `An active ${input.kind} named "${duplicate.name}" already exists. Edit it instead to avoid duplicates.`,
+          error: tr(lang, 'ctx.healthDuplicate', { name: duplicate.name }),
         };
       }
 
@@ -497,16 +501,14 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         );
         showToast(
           navigator.onLine
-            ? prev
-              ? `Updated "${item.name}"`
-              : `Added "${item.name}"`
-            : `Saved "${item.name}" offline — will sync when reconnected.`
+            ? translate(lang, prev ? 'toastx.habitUpdated' : 'toastx.habitAdded', { name: item.name })
+            : tr(lang, 'ctx.healthSavedOffline', { name: item.name })
         );
         return { ok: true, item };
       });
 
-      if (!res.executed) return { ok: false, error: 'Already saving…' };
-      return res.value ?? { ok: false, error: 'Could not save health item.' };
+      if (!res.executed) return { ok: false, error: tr(lang, 'ctx.healthAlreadySaving') };
+      return res.value ?? { ok: false, error: tr(lang, 'ctx.healthCouldNotSave') };
     },
     [appendAudit, queueHealthOp, runGuarded, showToast, user, vaultEnabled, vaultKey]
   );
@@ -545,8 +547,18 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           itemId,
           `Marked ${prev.kind} as ${status}`
         );
+        const lang = getCurrentStoredLanguage();
         showToast(
-          navigator.onLine ? `Marked as ${status}.` : `Saved offline — will sync when reconnected.`
+          navigator.onLine
+            ? tr(
+                lang,
+                status === 'active'
+                  ? 'ctx.healthStatusActive'
+                  : status === 'completed'
+                    ? 'ctx.healthStatusCompleted'
+                    : 'ctx.healthStatusDiscontinued'
+              )
+            : tr(lang, 'ctx.healthSavedOfflineGeneric')
         );
       });
     },
@@ -596,10 +608,9 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           itemId,
           `Deleted ${target?.kind ?? 'health'} record and ${relatedLogs.length} log(s)`
         );
+        const lang = getCurrentStoredLanguage();
         showToast(
-          navigator.onLine
-            ? 'Health record deleted permanently.'
-            : 'Deletion queued offline — will sync when reconnected.'
+          tr(lang, navigator.onLine ? 'ctx.healthDeletedPerm' : 'ctx.healthDeleteQueued')
         );
       });
     },
@@ -669,12 +680,18 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
           try { navigator.vibrate(10); } catch { /* noop */ }
         }
+        const lang = getCurrentStoredLanguage();
         showToast(
           navigator.onLine
-            ? status === 'taken'
-              ? 'Dose logged as taken.'
-              : `Dose marked ${status}.`
-            : 'Saved offline — will sync when reconnected.'
+            ? tr(
+                lang,
+                status === 'taken'
+                  ? 'ctx.healthDoseTaken'
+                  : status === 'skipped'
+                    ? 'ctx.healthDoseSkipped'
+                    : 'ctx.healthDoseMissed'
+              )
+            : tr(lang, 'ctx.healthSavedOfflineGeneric')
         );
       });
     },
@@ -702,7 +719,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setRawLogs(nextLogs);
         writeJson(hKey(user.uid, 'health_logs'), nextLogs);
         appendAudit(user.uid, 'dose_cleared', item.id, `Cleared ${item.kind} dose log (${entryDate} ${scheduledTime})`);
-        showToast('Dose status cleared.');
+        showToast(translate(getCurrentStoredLanguage(), 'toastx.doseCleared'));
       });
     },
     [appendAudit, queueHealthOp, runGuarded, showToast, user]
@@ -721,7 +738,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       writeJson(hKey(user.uid, 'health_items'), nextRaw);
       queueHealthOp(user.uid, { opId: generateSafeId('hop'), type: 'save_item', item: updated });
       appendAudit(user.uid, 'habit_linked', itemId, habitId ? 'Linked health routine to habit' : 'Unlinked habit');
-      showToast(habitId ? 'Linked to habit.' : 'Habit unlinked.');
+      showToast(tr(getCurrentStoredLanguage(), habitId ? 'ctx.healthLinked' : 'ctx.healthUnlinked'));
     },
     [appendAudit, queueHealthOp, showToast, user]
   );
@@ -783,7 +800,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       a.download = `habimora-${item.kind}-reminder.ics`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Calendar reminder (.ics) downloaded for OS-level alerts.');
+      showToast(translate(getCurrentStoredLanguage(), 'toastx.icsDownloaded'));
     },
     [showToast]
   );
@@ -809,15 +826,16 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       for (const k of ['health_items', 'health_logs', 'health_audit', 'health_vault', 'health_queue']) {
         webStorage.removeItem(hKey(uid, k));
       }
-      showToast('All health records permanently deleted.');
+      showToast(translate(getCurrentStoredLanguage(), 'toastx.healthCleared'));
     });
   }, [runGuarded, showToast, user]);
 
   /* ---- Optional AES-256-GCM Health Vault ---- */
   const enableHealthVault = useCallback(
     async (passphrase: string) => {
-      if (!user) return { ok: false, error: 'Please sign in first.' };
-      if (passphrase.trim().length < 8) return { ok: false, error: 'Use a passphrase of at least 8 characters.' };
+      const lang = getCurrentStoredLanguage();
+      if (!user) return { ok: false, error: tr(lang, 'ctx.healthSignInFirst') };
+      if (passphrase.trim().length < 8) return { ok: false, error: tr(lang, 'ctx.healthPassTooShort') };
       try {
         const creds = await createVaultCredentials(passphrase);
         const meta: HealthVaultMeta = {
@@ -872,10 +890,10 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         writeJson(hKey(user.uid, 'health_logs'), updatedLogs);
 
         appendAudit(user.uid, 'health_vault_enabled', null, 'Enabled client-side AES-256-GCM health vault');
-        showToast('Health Vault encryption enabled.');
+        showToast(translate(lang, 'toastx.vaultEnabled'));
         return { ok: true };
       } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : 'Could not enable encryption.' };
+        return { ok: false, error: err instanceof Error ? err.message : tr(lang, 'ctx.healthVaultEncryptFail') };
       }
     },
     [appendAudit, queueHealthOp, showToast, user]
@@ -883,8 +901,9 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const unlockHealthVault = useCallback(
     async (passphrase: string) => {
+      const lang = getCurrentStoredLanguage();
       if (!vaultMeta?.saltB64 || !vaultMeta?.verifier) {
-        return { ok: false, error: 'Vault metadata is missing.' };
+        return { ok: false, error: tr(lang, 'ctx.healthVaultMissing') };
       }
       const key = await unlockVaultWithPassphrase(
         passphrase,
@@ -892,9 +911,9 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         vaultMeta.verifier,
         vaultMeta.iterations ?? 210_000
       );
-      if (!key) return { ok: false, error: 'Incorrect passphrase. Please try again.' };
+      if (!key) return { ok: false, error: tr(lang, 'ctx.healthVaultIncorrect') };
       setVaultKey(key);
-      showToast('Health Vault unlocked for this session.');
+      showToast(translate(lang, 'toastx.vaultUnlocked'));
       return { ok: true };
     },
     [showToast, vaultMeta]
@@ -902,16 +921,17 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const lockHealthVault = useCallback(() => {
     setVaultKey(null);
-    showToast('Health Vault locked.');
+    showToast(translate(getCurrentStoredLanguage(), 'toastx.vaultLocked'));
   }, [showToast]);
 
   const disableHealthVault = useCallback(async () => {
-    if (!user) return { ok: false, error: 'Please sign in first.' };
+    const lang = getCurrentStoredLanguage();
+    if (!user) return { ok: false, error: tr(lang, 'ctx.healthSignInFirst') };
     if (
       !vaultKey &&
       (rawItemsRef.current.some((i) => i.isEncrypted) || rawLogsRef.current.some((l) => l.isEncrypted))
     ) {
-      return { ok: false, error: 'Unlock your Health Vault first so encrypted fields can be safely decrypted.' };
+      return { ok: false, error: tr(lang, 'ctx.healthVaultUnlockFirst') };
     }
     const updatedRaw: HealthItem[] = [];
     for (const item of rawItemsRef.current) {
@@ -955,7 +975,7 @@ export const HealthProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setVaultKey(null);
     webStorage.removeItem(hKey(user.uid, 'health_vault'));
     appendAudit(user.uid, 'health_vault_disabled', null, 'Disabled client-side health vault encryption');
-    showToast('Health Vault encryption turned off.');
+    showToast(translate(lang, 'toastx.vaultDisabled'));
     return { ok: true };
   }, [appendAudit, queueHealthOp, showToast, user, vaultKey]);
 

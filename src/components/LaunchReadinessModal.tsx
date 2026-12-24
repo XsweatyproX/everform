@@ -10,6 +10,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 
 export type VerificationState =
   | 'verified'
@@ -17,153 +18,93 @@ export type VerificationState =
   | 'partial'
   | 'blocked';
 
-interface ReadinessItem {
-  id: string;
-  name: string;
-  state: VerificationState;
-  summary: string;
-  details: string;
-}
-
-const STATE_META: Record<
-  VerificationState,
-  { label: string; colorClass: string; bgClass: string; icon: React.ReactNode }
-> = {
-  verified: {
-    label: 'Verified',
-    colorClass: 'text-[#8EC79F]',
-    bgClass: 'border-[#8EC79F]/35 bg-[#8EC79F]/10',
-    icon: <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />,
-  },
-  awaiting_manual: {
-    label: 'Manual QA',
-    colorClass: 'text-[var(--ef-coral)]',
-    bgClass: 'border-[var(--ef-coral)]/40 bg-[var(--ef-coral)]/10',
-    icon: <Clock className="w-3.5 h-3.5 shrink-0" />,
-  },
-  partial: {
-    label: 'Partial',
-    colorClass: 'text-[#D9B675]',
-    bgClass: 'border-[#D9B675]/35 bg-[#D9B675]/10',
-    icon: <Wrench className="w-3.5 h-3.5 shrink-0" />,
-  },
-  blocked: {
-    label: 'Blocker',
-    colorClass: 'text-[#E07A6B]',
-    bgClass: 'border-[#E07A6B]/40 bg-[#E07A6B]/10',
-    icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0" />,
-  },
-};
-
-const READINESS_ITEMS: ReadinessItem[] = [
-  {
-    id: 'habits',
-    name: 'Habits & Core Sync',
-    state: 'verified',
-    summary: 'Scheduling, streaks, offline sync queue, timezone rollovers, and double-tap guards tested.',
-    details:
-      'Pure domain engine verified with automated Vitest tests plus cross-account Firestore rules isolation checks and ActionLock concurrency guards.',
-  },
-  {
-    id: 'ai_coach',
-    name: 'AI Coach',
-    state: 'verified',
-    summary: 'Authenticated server proxy routes enforce Firebase ID token verification and sliding-window rate limits.',
-    details:
-      'Server-side GEMINI_API_KEY stays isolated in server.ts. All /api/ai/* routes verify tokens cryptographically, enforce input allowlists, and apply IP + user limits.',
-  },
-  {
-    id: 'spaces_journal',
-    name: 'My Spaces, Journal & Health',
-    state: 'verified',
-    summary: 'Strictly owner-only Firestore isolation and AES-256-GCM Health Vault verified.',
-    details:
-      'Private user collections (/spaces, /journal, /medications, /medicationLogs, /healthAuditLogs, /healthSettings) reject cross-account reads, writes, and enumeration in emulator isolation tests.',
-  },
-  {
-    id: 'connections',
-    name: 'Habit Connections & Private Groups',
-    state: 'partial',
-    summary: 'Opt-in discovery, blocking, reporting, and owner-only invite storage active; server invite join needs Admin credentials.',
-    details:
-      'Direct /groupInvites reads are restricted to group owners. Joining by invite code via POST /api/groups/join fails closed (HTTP 503) until Firebase Admin service-account credentials are configured.',
-  },
-  {
-    id: 'routines_goals_focus',
-    name: 'Routines, Goals, Wellness & Recap',
-    state: 'verified',
-    summary: 'Guided routines, goals, focus timer, hydration, steps, sleep, and yearly recap verified.',
-    details:
-      'Unit-tested domain logic, responsive mobile viewports verified cleanly, and private journal/spaces excluded from exports and social profiles.',
-  },
-  {
-    id: 'workouts_and_celebrations',
-    name: 'Gym Workouts, Muscle Map & Confetti Engine',
-    state: 'verified',
-    summary: '42+ curated exercises, active workout overlay, timestamp rest timer, anatomical SVGs, and 3-tier celebration bursts verified.',
-    details:
-      'Strictly computed from real user sessions with local offline persistence, owner-only Firestore & Express API storage, snapshot preservation, and reduced-motion accessibility fallbacks.',
-  },
-  {
-    id: 'reminders',
-    name: 'Reminders & Quiet Hours',
-    state: 'partial',
-    summary: 'Open-tab/Service Worker notifications & .ics calendar exports work; closed-app OS push needs native builds.',
-    details:
-      'Permission is requested only on explicit user action. Reliable closed-app scheduled reminders require native iOS/Android notifications (Capacitor / local notifications) or server Web Push.',
-  },
-  {
-    id: 'subscriptions',
-    name: 'Subscriptions',
-    state: 'partial',
-    summary: 'Web preview runs in clearly labeled sandbox mode; real charges are blocked (HTTP 501) until billing is wired.',
-    details:
-      'No real payment is charged in web sandbox mode. Production launch requires Stripe (web) and StoreKit / Google Play Billing / RevenueCat (native) with server-side receipt verification.',
-  },
-  {
-    id: 'apple_auth',
-    name: 'Apple Sign-In & Multi-Instance Ops',
-    state: 'blocked',
-    summary: 'Continue with Apple & Upstash Redis hooks wired; blocked on external credentials.',
-    details:
-      'Requires Apple Developer credentials in Firebase Console, Firebase Admin service account for invite-code joins, and Upstash Redis credentials before scaling beyond one server instance.',
-  },
-];
-
-const LAUNCH_BLOCKERS: Array<{ icon: React.ReactNode; title: string; detail: string }> = [
-  {
-    icon: <KeyRound className="w-4 h-4 text-[#E07A6B] shrink-0 mt-0.5" />,
-    title: 'External credentials required',
-    detail:
-      'Configure Firebase Admin credentials for invite-code group joins, Apple Sign-In credentials in Firebase Console, Upstash Redis before multi-instance scaling, and Stripe/RevenueCat keys before charging.',
-  },
-  {
-    icon: <Smartphone className="w-4 h-4 text-[#D9B675] shrink-0 mt-0.5" />,
-    title: 'Platform-specific native builds',
-    detail:
-      'Wrap src/core/ in a native iOS/Android shell for App Store & Google Play distribution, OS lock-screen widgets, HealthKit/Health Connect step sync, and closed-app push alarms.',
-  },
-  {
-    icon: <Lock className="w-4 h-4 text-[var(--ef-coral)] shrink-0 mt-0.5" />,
-    title: 'Live physical device & OAuth QA',
-    detail:
-      'Run interactive Google & Apple Sign-In flows on physical iPhone and Android devices to verify keyboard behavior, push prompts, and share-card downloads.',
-  },
-  {
-    icon: <ShieldCheck className="w-4 h-4 text-[#8EC79F] shrink-0 mt-0.5" />,
-    title: 'Independent security review',
-    detail:
-      'Maintain regular rules testing and schedule an independent review of billing verification, teen safety protections, and moderation workflows before public release.',
-  },
-];
-
 interface LaunchReadinessModalProps {
   open: boolean;
   onClose: () => void;
 }
 
 export const LaunchReadinessModal: React.FC<LaunchReadinessModalProps> = ({ open, onClose }) => {
+  const { tx, formatNumber } = useI18n();
   const [filter, setFilter] = useState<'all' | VerificationState>('all');
+
+  const stateMeta = useMemo<
+    Record<VerificationState, { label: string; colorClass: string; bgClass: string; icon: React.ReactNode }>
+  >(
+    () => ({
+      verified: {
+        label: tx('ready.verified'),
+        colorClass: 'text-[#8EC79F]',
+        bgClass: 'border-[#8EC79F]/35 bg-[#8EC79F]/10',
+        icon: <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />,
+      },
+      awaiting_manual: {
+        label: tx('ready.manualQa'),
+        colorClass: 'text-[var(--ef-coral)]',
+        bgClass: 'border-[var(--ef-coral)]/40 bg-[var(--ef-coral)]/10',
+        icon: <Clock className="w-3.5 h-3.5 shrink-0" />,
+      },
+      partial: {
+        label: tx('ready.partial'),
+        colorClass: 'text-[#D9B675]',
+        bgClass: 'border-[#D9B675]/35 bg-[#D9B675]/10',
+        icon: <Wrench className="w-3.5 h-3.5 shrink-0" />,
+      },
+      blocked: {
+        label: tx('ready.blocker'),
+        colorClass: 'text-[#E07A6B]',
+        bgClass: 'border-[#E07A6B]/40 bg-[#E07A6B]/10',
+        icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0" />,
+      },
+    }),
+    [tx]
+  );
+
+  const readinessItems = useMemo(
+    () =>
+      [
+        { id: 'habits', state: 'verified' as const },
+        { id: 'ai_coach', state: 'verified' as const },
+        { id: 'spaces_journal', state: 'verified' as const },
+        { id: 'connections', state: 'partial' as const },
+        { id: 'routines_goals_focus', state: 'verified' as const },
+        { id: 'workouts_and_celebrations', state: 'verified' as const },
+        { id: 'reminders', state: 'partial' as const },
+        { id: 'subscriptions', state: 'verified' as const },
+        { id: 'multi_instance_ops', state: 'blocked' as const },
+      ].map((entry) => ({
+        ...entry,
+        name: tx(`ready.item.${entry.id}.name` as Parameters<typeof tx>[0]),
+        summary: tx(`ready.item.${entry.id}.summary` as Parameters<typeof tx>[0]),
+        details: tx(`ready.item.${entry.id}.details` as Parameters<typeof tx>[0]),
+      })),
+    [tx]
+  );
+
+  const launchBlockers = useMemo(
+    () => [
+      {
+        icon: <KeyRound className="w-4 h-4 text-[#E07A6B] shrink-0 mt-0.5" />,
+        title: tx('ready.blocker1.title'),
+        detail: tx('ready.blocker1.detail'),
+      },
+      {
+        icon: <Smartphone className="w-4 h-4 text-[#D9B675] shrink-0 mt-0.5" />,
+        title: tx('ready.blocker2.title'),
+        detail: tx('ready.blocker2.detail'),
+      },
+      {
+        icon: <Lock className="w-4 h-4 text-[var(--ef-coral)] shrink-0 mt-0.5" />,
+        title: tx('ready.blocker3.title'),
+        detail: tx('ready.blocker3.detail'),
+      },
+      {
+        icon: <ShieldCheck className="w-4 h-4 text-[#8EC79F] shrink-0 mt-0.5" />,
+        title: tx('ready.blocker4.title'),
+        detail: tx('ready.blocker4.detail'),
+      },
+    ],
+    [tx]
+  );
 
   const counts = useMemo(() => {
     const out: Record<VerificationState, number> = {
@@ -172,13 +113,13 @@ export const LaunchReadinessModal: React.FC<LaunchReadinessModalProps> = ({ open
       partial: 0,
       blocked: 0,
     };
-    for (const item of READINESS_ITEMS) out[item.state] += 1;
+    for (const item of readinessItems) out[item.state] += 1;
     return out;
-  }, []);
+  }, [readinessItems]);
 
   const visible = useMemo(
-    () => (filter === 'all' ? READINESS_ITEMS : READINESS_ITEMS.filter((i) => i.state === filter)),
-    [filter]
+    () => (filter === 'all' ? readinessItems : readinessItems.filter((i) => i.state === filter)),
+    [filter, readinessItems]
   );
 
   if (!open) return null;
@@ -199,16 +140,16 @@ export const LaunchReadinessModal: React.FC<LaunchReadinessModalProps> = ({ open
         <div className="sticky top-0 z-10 bg-[var(--ef-canvas)]/95 backdrop-blur-md px-5 pt-5 pb-3 border-b border-[var(--ef-border)]/70 flex items-start justify-between gap-3">
           <div>
             <p className="text-[11px] uppercase tracking-wider text-[var(--ef-coral)] font-semibold">
-              Final Verification Report
+              {tx('ready.reportEyebrow')}
             </p>
             <h2 id="launch-readiness-title" className="font-editorial text-[24px] font-semibold leading-tight mt-0.5">
-              Launch readiness
+              {tx('ready.titleHeading')}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close launch readiness report"
+            aria-label={tx('ready.closeAria')}
             className="tap-press w-10 h-10 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
@@ -220,17 +161,14 @@ export const LaunchReadinessModal: React.FC<LaunchReadinessModalProps> = ({ open
           <div className="rounded-[22px] border border-[var(--ef-coral)]/45 bg-[var(--ef-surface)] p-4 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] uppercase tracking-wider text-[var(--ef-ink-muted)]">
-                Closed beta recommendation
+                {tx('ready.betaRecLabel')}
               </span>
               <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-[#D9B675]/40 bg-[#D9B675]/10 text-[#D9B675]">
-                Conditional GO
+                {tx('ready.condGo')}
               </span>
             </div>
             <p className="text-[13px] text-[var(--ef-ink-secondary)] leading-relaxed">
-              Ready for a <strong className="text-[var(--ef-ink)] font-medium">small web closed beta</strong> with
-              Google Sign-In and sandbox billing after running the 2-account live walkthrough.{' '}
-              <strong className="text-[var(--ef-ink)] font-medium">NO-GO for public paid launch</strong> until Apple
-              credentials, real billing receipts, native builds, and an independent security review are complete.
+              {tx('ready.betaRecBody')}
             </p>
           </div>
 
@@ -245,7 +183,7 @@ export const LaunchReadinessModal: React.FC<LaunchReadinessModalProps> = ({ open
                   : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
               }`}
             >
-              All ({READINESS_ITEMS.length})
+              {tx('ready.filterAll', { count: formatNumber(readinessItems.length) })}
             </button>
             {(['verified', 'partial', 'blocked'] as VerificationState[]).map((st) => (
               <button
@@ -258,7 +196,7 @@ export const LaunchReadinessModal: React.FC<LaunchReadinessModalProps> = ({ open
                     : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
                 }`}
               >
-                {STATE_META[st].label} ({counts[st]})
+                {stateMeta[st].label} ({formatNumber(counts[st])})
               </button>
             ))}
           </div>
@@ -266,7 +204,7 @@ export const LaunchReadinessModal: React.FC<LaunchReadinessModalProps> = ({ open
           {/* Feature verification cards */}
           <section className="space-y-2.5">
             {visible.map((item) => {
-              const meta = STATE_META[item.state];
+              const meta = stateMeta[item.state];
               return (
                 <div
                   key={item.id}
@@ -290,9 +228,9 @@ export const LaunchReadinessModal: React.FC<LaunchReadinessModalProps> = ({ open
 
           {/* Remaining Launch Blockers */}
           <section className="space-y-2.5 pt-2 border-t border-[var(--ef-border)]/70">
-            <h3 className="font-editorial text-[19px] font-semibold">Remaining launch blockers</h3>
+            <h3 className="font-editorial text-[19px] font-semibold">{tx('ready.blockersTitle')}</h3>
             <div className="space-y-2.5">
-              {LAUNCH_BLOCKERS.map((b) => (
+              {launchBlockers.map((b) => (
                 <div
                   key={b.title}
                   className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-bg)] p-3.5 flex gap-3 items-start"
@@ -309,13 +247,13 @@ export const LaunchReadinessModal: React.FC<LaunchReadinessModalProps> = ({ open
 
           <section className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] p-4 space-y-1.5 text-[12px] text-[var(--ef-ink-secondary)]">
             <p className="text-[11px] uppercase tracking-wider text-[var(--ef-coral)] font-semibold">
-              Security & reliability hardening
+              {tx('ready.hardeningTitle')}
             </p>
-            <ul className="list-disc pl-4 space-y-1">
-              <li>Verified Firebase ID token authentication and sliding-window rate limits across all protected server endpoints.</li>
-              <li>Owner-only <span className="text-[var(--ef-ink)] font-mono">/groupInvites</span> rules with fail-closed server redemption until Firebase Admin credentials are provided.</li>
-              <li>Executable multi-account Firestore isolation tests across private health, wellness, journal, spaces, groups, and connection collections.</li>
-              <li>Atomic account deletion cleaning owned groups, invites, messages, memberships, connection requests, and local storage caches.</li>
+            <ul className="list-disc ps-4 space-y-1">
+              <li>{tx('ready.hardening1')}</li>
+              <li>{tx('ready.hardening2')}</li>
+              <li>{tx('ready.hardening3')}</li>
+              <li>{tx('ready.hardening4')}</li>
             </ul>
           </section>
 
@@ -324,7 +262,7 @@ export const LaunchReadinessModal: React.FC<LaunchReadinessModalProps> = ({ open
             onClick={onClose}
             className="tap-press w-full min-h-[48px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-[14px] font-semibold"
           >
-            Close report
+            {tx('ready.closeBtn')}
           </button>
         </div>
       </div>

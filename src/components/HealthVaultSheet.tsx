@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Lock, ShieldCheck, Unlock, X } from 'lucide-react';
 import { useHealth } from '../context/HealthContext';
+import { useI18n } from '../context/I18nContext';
 import { isWebCryptoAvailable } from '../services/healthCrypto';
 
 export const HealthVaultSheet: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
+  const { t, tx } = useI18n();
   const { vaultMeta, vaultUnlocked, enableHealthVault, unlockHealthVault, lockHealthVault, disableHealthVault } = useHealth();
   const [passphrase, setPassphrase] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -19,11 +21,11 @@ export const HealthVaultSheet: React.FC<{ open: boolean; onClose: () => void }> 
     e.preventDefault();
     if (busy) return;
     if (passphrase.length < 8) {
-      setError('Choose a passphrase of at least 8 characters.');
+      setError(t('vault.tooShort'));
       return;
     }
     if (passphrase !== confirm) {
-      setError('Passphrases do not match.');
+      setError(t('vault.mismatch'));
       return;
     }
     setBusy(true);
@@ -48,7 +50,7 @@ export const HealthVaultSheet: React.FC<{ open: boolean; onClose: () => void }> 
     setError(null);
     try {
       const res = await unlockHealthVault(passphrase);
-      if (!res.ok) setError(res.error || 'Incorrect passphrase.');
+      if (!res.ok) setError(res.error || t('vault.incorrect'));
       else {
         setPassphrase('');
         onClose();
@@ -81,12 +83,12 @@ export const HealthVaultSheet: React.FC<{ open: boolean; onClose: () => void }> 
             ) : (
               <ShieldCheck className="w-4 h-4 text-[var(--ef-coral)]" />
             )}
-            <h2 className="font-editorial text-[22px] font-semibold">Health Privacy Vault</h2>
+            <h2 className="font-editorial text-[22px] font-semibold">{t('vault.title')}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close vault"
+            aria-label={t('action.close')}
             className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center"
           >
             <X className="w-4 h-4" />
@@ -94,13 +96,12 @@ export const HealthVaultSheet: React.FC<{ open: boolean; onClose: () => void }> 
         </div>
 
         <p className="text-[12px] text-[var(--ef-ink-secondary)] leading-relaxed">
-          All health records are already protected by HTTPS, strict owner-only Firestore rules, and cloud storage encryption. Enabling the optional Health Vault adds client-side{' '}
-          <strong className="text-[var(--ef-ink)] font-medium">AES-256-GCM encryption</strong> for dosage, instructions, and private notes using a passphrase kept only in memory while unlocked.
+          {tx('vaultUI.desc')}
         </p>
 
         {!cryptoOk && (
           <div className="rounded-xl border border-[#A64236]/40 bg-[#A64236]/15 px-3 py-2 text-xs">
-            Web Crypto encryption is unavailable in this browser environment.
+            {tx('vaultUI.noCrypto')}
           </div>
         )}
 
@@ -110,7 +111,7 @@ export const HealthVaultSheet: React.FC<{ open: boolean; onClose: () => void }> 
               type="password"
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
-              placeholder="New passphrase (min 8 characters)"
+              placeholder={tx('vaultUI.newPassPlaceholder')}
               autoComplete="new-password"
               className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-sm"
             />
@@ -118,12 +119,12 @@ export const HealthVaultSheet: React.FC<{ open: boolean; onClose: () => void }> 
               type="password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
-              placeholder="Confirm passphrase"
+              placeholder={tx('vaultUI.confirmPassPlaceholder')}
               autoComplete="new-password"
               className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-sm"
             />
             <p className="text-[11px] text-[var(--ef-ink-muted)]">
-              Habimora never stores your passphrase. If forgotten, encrypted fields cannot be recovered.
+              {tx('vaultUI.neverStored')}
             </p>
             {error && <div className="text-xs text-[#D9776A]">{error}</div>}
             <button
@@ -131,7 +132,7 @@ export const HealthVaultSheet: React.FC<{ open: boolean; onClose: () => void }> 
               disabled={busy}
               className="tap-press w-full min-h-[46px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-sm font-semibold disabled:opacity-50"
             >
-              {busy ? 'Encrypting…' : 'Enable AES-256 encryption'}
+              {busy ? tx('vaultUI.encrypting') : tx('vaultUI.enableBtn')}
             </button>
           </form>
         )}
@@ -142,7 +143,7 @@ export const HealthVaultSheet: React.FC<{ open: boolean; onClose: () => void }> 
               type="password"
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
-              placeholder="Enter vault passphrase"
+              placeholder={tx('vaultUI.enterPassPlaceholder')}
               autoComplete="current-password"
               className="w-full min-h-[44px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-3.5 text-sm"
             />

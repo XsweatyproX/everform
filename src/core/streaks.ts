@@ -5,6 +5,7 @@
  */
 
 import { addDays, getWeekDates, getWeekStart, getWeekdayLetter } from './dates';
+import { translate, type AppLanguage } from './i18n';
 import {
   indexEntriesById,
   isEntryCompleted,
@@ -220,7 +221,8 @@ export function buildWeekStrip(
   entriesById: Map<string, HabitEntry>,
   selectedDate: string,
   todayKey: string,
-  weekStartsOn: 0 | 1 = 1
+  weekStartsOn: 0 | 1 = 1,
+  lang: AppLanguage = 'English'
 ): DayCellSummary[] {
   const dates = getWeekDates(selectedDate, weekStartsOn);
   return dates.map((date) => {
@@ -248,7 +250,7 @@ export function buildWeekStrip(
 
     return {
       date,
-      weekdayShort: getWeekdayLetter(date),
+      weekdayShort: getWeekdayLetter(date, lang),
       scheduled,
       status,
       recordedValue: entry?.recordedValue ?? 0,
@@ -379,7 +381,8 @@ export function detectHabitRecoveryCandidates(
   habits: Habit[],
   entries: HabitEntry[],
   todayKey: string,
-  maxItems = 3
+  maxItems = 3,
+  lang: AppLanguage = 'English'
 ): HabitRecoveryCandidate[] {
   const entriesById = indexEntriesById(entries);
   const candidates: HabitRecoveryCandidate[] = [];
@@ -410,8 +413,8 @@ export function detectHabitRecoveryCandidates(
       }
       const smallerText =
         habit.habitType === 'quantity' || habit.habitType === 'duration' || habit.habitType === 'repetition'
-          ? `Try half (${Math.max(1, Math.round(habit.targetValue / 2))} ${habit.targetUnit}) just to restart.`
-          : 'Do a 2-minute version today to rebuild momentum.';
+          ? `${translate(lang, 'action.smallerStep')} (${Math.max(1, Math.round(habit.targetValue / 2))} ${habit.targetUnit})`
+          : translate(lang, 'habits.recoverySubtitle');
       candidates.push({
         habit,
         missedCount: missed,

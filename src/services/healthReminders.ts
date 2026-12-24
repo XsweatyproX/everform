@@ -18,11 +18,14 @@
 
 import {
   buildReminderDedupeKey,
+  getCurrentStoredLanguage,
   getLocalDateKey,
   getLocalTimeHHMM,
   getScheduledSlotsForDate,
   isWithinQuietHours,
   timeToMinutes,
+  tr,
+  translate,
   type HealthItem,
   type MedicationLog,
   type ReminderSettings,
@@ -100,21 +103,23 @@ export async function checkAndFireDueHealthReminders(params: {
       const key = buildReminderDedupeKey(slot.item.id, dateKey, slot.scheduledTime);
       if (firedSet.has(key)) continue;
 
+      const lang = getCurrentStoredLanguage();
       const hideMedName = reminderSettings.privacyHideMedNames !== false;
-      const label = slot.item.kind === 'medication' ? 'Medication reminder' : 'Supplement reminder';
+      const label =
+        slot.item.kind === 'medication' ? tr(lang, 'hrem.medLabel') : tr(lang, 'hrem.suppLabel');
       const title = hideMedName ? `Habimora · ${label}` : `Habimora · ${slot.item.name}`;
       const body = hideMedName
-        ? `Scheduled for ${slot.scheduledTime}. Open Habimora privately to check details and log.`
-        : `${label} scheduled for ${slot.scheduledTime}.`;
+        ? tr(lang, 'hrem.bodyHidden', { time: slot.scheduledTime })
+        : tr(lang, 'hrem.bodyShown', { label, time: slot.scheduledTime });
       const sent = await dispatchLocalNotification(title, body, key);
       if (sent) {
         firedSet.add(key);
         newlyFired.push(key);
         firedCount += 1;
         appendNotificationHistory(userId, {
-          category: 'Health',
+          category: translate(lang, 'health.title'),
           title: `Habimora · ${label}`,
-          body: `Scheduled for ${slot.scheduledTime}`,
+          body: tr(lang, 'hrem.historyBody', { time: slot.scheduledTime }),
         });
       }
     }

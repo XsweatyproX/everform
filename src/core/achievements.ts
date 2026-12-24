@@ -3,6 +3,8 @@
  * Every unlocked badge is derived strictly from the user's recorded history.
  */
 
+import { getLocalizedAchievement, type AppLanguage } from './i18n';
+
 export interface AchievementItem {
   id: string;
   title: string;
@@ -26,7 +28,7 @@ export interface AchievementInputs {
   sleepLoggedNights: number;
 }
 
-export function calculateAchievements(input: AchievementInputs): AchievementItem[] {
+export function calculateAchievements(input: AchievementInputs, lang: AppLanguage = 'English'): AchievementItem[] {
   const make = (
     id: string,
     title: string,
@@ -35,16 +37,19 @@ export function calculateAchievements(input: AchievementInputs): AchievementItem
     accent: AchievementItem['accent'],
     rawProgress: number,
     target: number
-  ): AchievementItem => ({
-    id,
-    title,
-    description,
-    category,
-    accent,
-    progress: Math.min(target, Math.max(0, Math.round(rawProgress))),
-    target,
-    unlocked: rawProgress >= target,
-  });
+  ): AchievementItem => {
+    const loc = getLocalizedAchievement(lang, id, title, description);
+    return {
+      id,
+      title: loc.title,
+      description: loc.description,
+      category,
+      accent,
+      progress: Math.min(target, Math.max(0, Math.round(rawProgress))),
+      target,
+      unlocked: rawProgress >= target,
+    };
+  };
 
   return [
     make('first_habit', 'First seed', 'Create your first active habit.', 'habits', 'sage', input.activeHabitsCount, 1),

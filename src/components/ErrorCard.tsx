@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { normalizeAppError, type NormalizedAppError } from '../core/errors';
+import { useI18n } from '../context/I18nContext';
 
 interface ErrorCardProps {
   error: unknown;
@@ -17,12 +18,13 @@ export const ErrorCard: React.FC<ErrorCardProps> = ({
   onDismiss,
   compact = false,
 }) => {
+  const { language, t } = useI18n();
   if (!error) return null;
 
   const info: NormalizedAppError =
     typeof error === 'object' && error !== null && 'title' in error && 'message' in error && 'nextAction' in error
       ? (error as NormalizedAppError)
-      : normalizeAppError(error, context);
+      : normalizeAppError(error, context, language);
 
   return (
     <div
@@ -41,7 +43,7 @@ export const ErrorCard: React.FC<ErrorCardProps> = ({
       </div>
 
       {(onRetry || onDismiss) && (
-        <div className="flex items-center gap-2 pl-6">
+        <div className="flex items-center gap-2 ps-6">
           {onRetry && info.retryable && (
             <button
               type="button"
@@ -49,7 +51,7 @@ export const ErrorCard: React.FC<ErrorCardProps> = ({
               className="tap-press min-h-[36px] px-3.5 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[12px] font-medium inline-flex items-center gap-1.5"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-              Try again
+              {t('error.tryAgain')}
             </button>
           )}
           {onDismiss && (
@@ -58,7 +60,7 @@ export const ErrorCard: React.FC<ErrorCardProps> = ({
               onClick={onDismiss}
               className="tap-press min-h-[36px] px-3 rounded-full text-[12px] text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)]"
             >
-              Dismiss
+              {t('error.dismiss')}
             </button>
           )}
         </div>

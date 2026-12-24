@@ -29,6 +29,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Star,
   Sun,
   Trash2,
   UserCheck,
@@ -39,15 +40,17 @@ import {
   DEFAULT_CELEBRATION_PREFS,
   LEGAL_POLICY_VERSION,
   LIMITS,
-  SUBSCRIPTION_PLANS,
+  SUPPORTED_LANGUAGES,
   validatePasswordStrength,
   validateUsername,
+  type AppLanguage,
   type LegalDocId,
   type ThemePreference,
 } from '../core';
 import { useApp } from '../context/AppContext';
 import { useCelebration } from '../context/CelebrationContext';
 import { useFeatures } from '../context/FeaturesContext';
+import { useI18n } from '../context/I18nContext';
 import { useTheme } from '../context/ThemeContext';
 import { useWellness } from '../context/WellnessContext';
 import {
@@ -60,6 +63,7 @@ import { AdminDashboardSheet } from '../components/AdminDashboardSheet';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { LaunchReadinessModal } from '../components/LaunchReadinessModal';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { RateReviewSheet } from '../components/RateReviewSheet';
 import { RemindersSheet } from '../components/RemindersSheet';
 import { SettingsSkeleton } from '../components/Skeleton';
 import { SubscriptionSheet } from '../components/SubscriptionSheet';
@@ -117,13 +121,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const [readinessOpen, setReadinessOpen] = useState(false);
   const [adminDashboardOpen, setAdminDashboardOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [language, setLanguage] = useState<string>(() => {
-    try {
-      return window.localStorage.getItem('hbm_lang') || 'English';
-    } catch {
-      return 'English';
-    }
-  });
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const { language, setLanguage, t, tx, formatNumber } = useI18n();
 
   // Admin analytics (only populated for verified admin email on backend)
   const [adminAnalytics, setAdminAnalytics] = useState<AdminAnalyticsSummary | null>(null);
@@ -355,26 +354,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
   const activeUsername = profile?.username || user?.username || null;
   const hasPasswordCredentials = Boolean(activeUsername || user?.authProvider === 'password');
-  const activePlan = SUBSCRIPTION_PLANS.find((p) => p.id === subscription?.planId) ?? SUBSCRIPTION_PLANS[0];
   const providerLabel =
-    user?.authProvider === 'apple'
-      ? 'Apple ID'
-      : user?.authProvider === 'password'
-      ? 'Username & Password'
-      : 'Google Account';
+    user?.authProvider === 'password' ? 'Username & Password' : 'Google Account';
 
   const handleSaveName = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
     const trimmed = displayName.trim();
     if (!trimmed) {
-      showToast('Display name cannot be empty.');
+      showToast(tx('c.setNameEmptyErr'));
       return;
     }
     setSavingName(true);
     try {
       await updateProfile({ displayName: trimmed });
-      showToast('Display name updated.');
+      showToast(tx('c.setNameUpdated'));
     } finally {
       setSavingName(false);
     }
@@ -481,7 +475,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('Habimora backup exported.');
+    showToast(tx('c.setBackupExported'));
   };
 
   const copyRecoveryKey = (key: string) => {
@@ -505,7 +499,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Back to dashboard"
+                aria-label={tx('screens.backToDashboard')}
                 className="tap-press w-10 h-10 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center text-[var(--ef-ink)]"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -533,7 +527,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             className="tap-press inline-flex items-center gap-1.5 px-3.5 min-h-[36px] rounded-full border border-[var(--ef-border)] text-xs font-medium text-[var(--ef-ink-secondary)] hover:text-[var(--ef-coral)]"
           >
             <LogOut className="w-3.5 h-3.5" />
-            Sign out
+            {tx('c.signOut')}
           </button>
         </div>
       </header>
@@ -578,8 +572,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               maxLength={LIMITS.DISPLAY_NAME_MAX}
-              placeholder="Display name"
-              aria-label="Display name"
+              placeholder={tx('screens.displayName')}
+              aria-label={tx('screens.displayName')}
               className="flex-1 min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 text-sm text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
             />
             <button
@@ -597,7 +591,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[var(--ef-coral)]" />
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--ef-ink-secondary)]">
-                  Username & Password Login
+                  {tx('c.setLoginTitle')}
                 </h3>
               </div>
               {hasPasswordCredentials && (
@@ -623,14 +617,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   className="tap-press w-full min-h-[42px] rounded-full bg-[var(--ef-check-bg)] text-[var(--ef-check-fg)] text-xs font-semibold flex items-center justify-center gap-2"
                 >
                   <UserPlus className="w-4 h-4" />
-                  Create Username & Password for Login
+                  {tx('c.setCreateLogin')}
                 </button>
               </div>
             ) : (
               <div className="space-y-2">
                 {activeUsername && (
                   <div className="flex items-center justify-between rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5">
-                    <span className="text-xs text-[var(--ef-ink-secondary)]">Signed-in username</span>
+                    <span className="text-xs text-[var(--ef-ink-secondary)]">{tx('f.setSignedInUser')}</span>
                     <span className="text-xs font-semibold text-[var(--ef-ink)]">@{activeUsername}</span>
                   </div>
                 )}
@@ -646,7 +640,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     className="tap-press min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs font-medium text-[var(--ef-ink)] flex items-center justify-center gap-1.5 hover:border-[var(--ef-coral)]"
                   >
                     <UserCheck className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
-                    Change username
+                    {tx('c.setChangeUser')}
                   </button>
                   <button
                     type="button"
@@ -660,7 +654,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     className="tap-press min-h-[42px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs font-medium text-[var(--ef-ink)] flex items-center justify-center gap-1.5 hover:border-[var(--ef-coral)]"
                   >
                     <Lock className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
-                    Change password
+                    {tx('c.setChangePass')}
                   </button>
                 </div>
               </div>
@@ -675,7 +669,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </h2>
 
           <div className="space-y-2">
-            <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">Theme</span>
+            <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">{tx('c.setTheme')}</span>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
@@ -709,7 +703,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           <div className="grid grid-cols-2 gap-3 pt-1">
             <div className="space-y-1.5">
-              <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">Week starts on</span>
+              <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">{tx('f.setWeekStartsOn')}</span>
               <div className="grid grid-cols-2 gap-1.5">
                 {[
                   { value: 1 as const, label: 'Mon' },
@@ -755,7 +749,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </div>
 
           <div className="rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 flex items-center justify-between text-xs">
-            <span className="text-[var(--ef-ink-secondary)]">Streak protections remaining</span>
+            <span className="text-[var(--ef-ink-secondary)]">{tx('f.setStreakProtections')}</span>
             <span className="font-semibold text-[var(--ef-ink)] tabular-nums">
               {profile?.streakProtectionsRemaining ?? 0}
             </span>
@@ -773,7 +767,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           <label className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 cursor-pointer">
             <div className="min-w-0">
-              <span className="text-sm font-medium text-[var(--ef-ink)] block">Enable completion confetti</span>
+              <span className="text-sm font-medium text-[var(--ef-ink)] block">{tx('f.setEnableConfetti')}</span>
               <span className="text-[11px] text-[var(--ef-ink-secondary)] block">
                 Celebrates habits, streaks, workouts, goals, focus & PR milestones
               </span>
@@ -791,7 +785,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </label>
 
           <div className="space-y-1.5">
-            <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">Confetti Intensity</span>
+            <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">{tx('f.setConfettiIntensity')}</span>
             <div className="grid grid-cols-2 gap-2">
               {(['subtle', 'full'] as const).map((level) => (
                 <button
@@ -816,7 +810,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           <label className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 cursor-pointer">
             <div className="min-w-0">
-              <span className="text-xs font-medium text-[var(--ef-ink)] block">Subtle celebration chimes</span>
+              <span className="text-xs font-medium text-[var(--ef-ink)] block">{tx('f.setChimes')}</span>
               <span className="text-[11px] text-[var(--ef-ink-secondary)] block">
                 Soft harmonic Web Audio tones calibrated by achievement level
               </span>
@@ -841,7 +835,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 onClick={() => previewCelebration(lvl)}
                 className="tap-press flex-1 min-h-[36px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-[11px] font-medium capitalize"
               >
-                Preview {lvl}
+                {tx('c.setPreviewLvl', { level: lvl })}
               </button>
             ))}
           </div>
@@ -857,7 +851,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">Weight Unit</span>
+            <span className="text-xs font-medium text-[var(--ef-ink-secondary)] block">{tx('f.setWeightUnit')}</span>
             <div className="grid grid-cols-2 gap-2">
               {(['kg', 'lbs'] as const).map((u) => (
                 <button
@@ -907,7 +901,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 }
                 className="w-full min-h-[40px] rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs text-[var(--ef-ink)]"
               >
-                <option value="">Ask after workout (keep separate by default)</option>
+                <option value="">{tx('f.setAskWorkout')}</option>
                 {habits
                   .filter((h) => h.status === 'active')
                   .map((h) => (
@@ -923,54 +917,54 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         {/* Wellness, Reminders & Widgets */}
         <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-2.5">
           <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)] pb-1">
-            Wellness, Alerts & Widgets
+            {tx('screens.wellnessAlertsTitle')}
           </h2>
 
           <button
             type="button"
             onClick={() => setWellnessOpen(true)}
-            className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 flex items-center justify-between text-left"
+            className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 flex items-center justify-between text-start"
           >
             <div className="flex items-center gap-3 min-w-0">
               <HeartPulse className="w-4 h-4 text-[var(--ef-coral)] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-[var(--ef-ink)]">Wellness & daily targets</p>
+                <p className="text-sm font-medium text-[var(--ef-ink)]">{tx('screens.wellnessTargets')}</p>
                 <p className="text-[11px] text-[var(--ef-ink-secondary)] truncate">
-                  {wellnessProfile.dailyWaterGoalMl} ml water · {wellnessProfile.dailyStepGoal.toLocaleString()} steps
+                  {formatNumber(wellnessProfile.dailyWaterGoalMl)} ml {tx('wellnessUI.tabWater').toLowerCase()} · {formatNumber(wellnessProfile.dailyStepGoal)} {tx('wellnessUI.tabSteps').toLowerCase()}
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0 hm-rtl-flip" />
           </button>
 
           <button
             type="button"
             onClick={() => setRemindersOpen(true)}
-            className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 flex items-center justify-between text-left"
+            className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 flex items-center justify-between text-start"
           >
             <div className="flex items-center gap-3 min-w-0">
               <Bell className="w-4 h-4 text-[var(--ef-coral)] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-[var(--ef-ink)]">Reminders & quiet hours</p>
+                <p className="text-sm font-medium text-[var(--ef-ink)]">{tx('f.setRemindersQuiet')}</p>
                 <p className="text-[11px] text-[var(--ef-ink-secondary)]">
-                  Habits, hydration, sleep & medication cues
+                  {tx('c.setNotifSub')}
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0" />
+            <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)] shrink-0 hm-rtl-flip" />
           </button>
 
           <button
             type="button"
             onClick={() => setWidgetsOpen(true)}
-            className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 flex items-center justify-between text-left"
+            className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-3 flex items-center justify-between text-start"
           >
             <div className="flex items-center gap-3 min-w-0">
               <LayoutGrid className="w-4 h-4 text-[var(--ef-coral)] shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-medium text-[var(--ef-ink)]">Home screen widgets preview</p>
+                <p className="text-sm font-medium text-[var(--ef-ink)]">{tx('f.setWidgetsPreview')}</p>
                 <p className="text-[11px] text-[var(--ef-ink-secondary)]">
-                  Privacy-safe daily progress & hydration tiles
+                  {tx('c.setWidgetSub')}
                 </p>
               </div>
             </div>
@@ -1033,15 +1027,15 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           ))}
         </section>
 
-        {/* Subscription & Install */}
+        {/* Membership & Install */}
         <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
-                Subscription & App
+                Membership &amp; App
               </h2>
               <p className="text-xs text-[var(--ef-ink-secondary)]">
-                Current plan: <strong className="text-[var(--ef-ink)]">{activePlan.name}</strong>
+                Current access: <strong className="text-[var(--ef-ink)]">{tx('f.setAllFree')}</strong>
               </p>
             </div>
             <button
@@ -1050,7 +1044,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               className="tap-press inline-flex items-center gap-1.5 px-3.5 min-h-[38px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] text-xs font-medium text-[var(--ef-ink)]"
             >
               <CreditCard className="w-3.5 h-3.5 text-[var(--ef-coral)]" />
-              Manage plan
+              View membership
             </button>
           </div>
 
@@ -1078,7 +1072,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     onClick={() => void unblockAccount(b.blockedUserId)}
                     className="tap-press text-xs font-medium text-[var(--ef-coral)] hover:underline"
                   >
-                    Unblock
+                    {tx('c.setUnblock')}
                   </button>
                 </div>
               ))}
@@ -1092,7 +1086,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <div className="flex items-center gap-2">
               <Shield className="w-4 h-4 text-[var(--ef-coral)]" />
               <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">
-                Legal & Cookies
+                {tx('c.setLegalCookies')}
               </h2>
             </div>
             <span className="text-[11px] text-[var(--ef-ink-muted)]">v{LEGAL_POLICY_VERSION}</span>
@@ -1129,7 +1123,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <label className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 cursor-pointer">
             <div className="min-w-0">
               <span className="text-xs font-medium text-[var(--ef-ink)] block">
-                Opt out of optional product analytics
+                {tx('c.setOptOutAnalytics')}
               </span>
               <span className="text-[11px] text-[var(--ef-ink-secondary)] block">
                 Overrides browser consent to disable anonymous event metrics
@@ -1148,32 +1142,37 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <div className="flex items-center justify-between rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 text-xs">
               <span className="flex items-center gap-2 font-medium text-[var(--ef-ink)]">
                 <Globe className="w-4 h-4 text-[var(--ef-coral)]" />
-                Language
+                {t('settings.language')}
               </span>
               <select
                 value={language}
-                aria-label="App language"
+                aria-label={t('settings.language')}
                 onChange={(e) => {
-                  const val = e.target.value;
+                  const val = e.target.value as AppLanguage;
                   setLanguage(val);
-                  try {
-                    window.localStorage.setItem('hbm_lang', val);
-                    window.dispatchEvent(new Event('hbm_lang_change'));
-                  } catch {
-                    // ignore
-                  }
-                  showToast(`Language preference set to ${val}`);
+                  showToast(t('settings.languageUpdated', { lang: val }));
                 }}
                 className="bg-transparent text-xs font-medium text-[var(--ef-ink-secondary)] focus:outline-hidden"
               >
-                <option value="English">English</option>
-                <option value="Español">Español</option>
-                <option value="Français">Français</option>
-                <option value="Deutsch">Deutsch</option>
-                <option value="Hausa">Hausa</option>
-                <option value="العربية">العربية</option>
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <option key={lang} value={lang}>
+                    {lang}
+                  </option>
+                ))}
               </select>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setReviewOpen(true)}
+              className="tap-press w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-[var(--ef-ink)]"
+            >
+              <span className="flex items-center gap-2">
+                <Star className="w-4 h-4 text-[var(--ef-amber)]" />
+                {t('settings.rateReview')}
+              </span>
+              <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)]" />
+            </button>
 
             <button
               type="button"
@@ -1200,7 +1199,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               >
                 <span className="flex items-center gap-2">
                   <Lock className="w-3.5 h-3.5" />
-                  Admin sign in
+                  {tx('c.setAdminSignIn')}
                 </span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -1234,7 +1233,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               >
                 <span className="flex items-center gap-2">
                   <ClipboardCheck className="w-4 h-4 text-[var(--ef-coral)]" />
-                  Launch readiness & feature status
+                  {tx('c.setLaunchStatus')}
                 </span>
                 <ChevronRight className="w-4 h-4 text-[var(--ef-ink-muted)]" />
               </button>
@@ -1259,13 +1258,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Onboarding completion</span>
+                    <span>{tx('f.setOnbCompletion')}</span>
                     <span className="font-semibold text-[var(--ef-ink)] tabular-nums">
                       {adminAnalytics.onboarding.completionRate}% ({adminAnalytics.onboarding.completed}/{adminAnalytics.onboarding.started})
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Total events (30d)</span>
+                    <span>{tx('f.setTotalEvents30d')}</span>
                     <span className="font-semibold text-[var(--ef-ink)] tabular-nums">{adminAnalytics.totalEvents}</span>
                   </div>
                 </div>
@@ -1276,11 +1275,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
         {/* Sync, Export & Delete Data */}
         <section className="rounded-[24px] border border-[var(--ef-border)] bg-[var(--ef-surface)] p-5 space-y-3">
-          <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">Your Data</h2>
+          <h2 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">{tx('f.setYourData')}</h2>
 
           {lastSyncError && (
             <p className="text-xs text-[var(--ef-coral)] bg-[var(--ef-coral)]/10 border border-[var(--ef-coral)]/25 rounded-xl px-3 py-2">
-              Last sync issue: {lastSyncError}
+              {tx('c.setLastSyncIssue', { error: lastSyncError })}
             </p>
           )}
 
@@ -1291,7 +1290,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               className="tap-press min-h-[42px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs font-medium text-[var(--ef-ink)] flex items-center justify-center gap-1.5"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncState === 'syncing' ? 'animate-spin' : ''}`} />
-              Sync now
+              {tx('c.setSyncNow')}
             </button>
             <button
               type="button"
@@ -1299,7 +1298,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               className="tap-press min-h-[42px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 text-xs font-medium text-[var(--ef-ink)] flex items-center justify-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
-              Export JSON
+              {tx('c.setExportJson')}
             </button>
           </div>
 
@@ -1320,6 +1319,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <RemindersSheet open={remindersOpen} onClose={() => setRemindersOpen(false)} />
       <WellnessProfileSheet open={wellnessOpen} onClose={() => setWellnessOpen(false)} />
       <WidgetShowcaseSheet open={widgetsOpen} onClose={() => setWidgetsOpen(false)} />
+      <RateReviewSheet
+        open={reviewOpen}
+        onClose={() => setReviewOpen(false)}
+        defaultLabel={user?.username ? `@${user.username}` : profile?.displayName}
+        onSubmitted={() => showToast(tx('c.setThanksRating'))}
+      />
       <AdminDashboardSheet
         open={adminDashboardOpen}
         onClose={() => setAdminDashboardOpen(false)}
@@ -1349,11 +1354,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">Help & FAQ</h3>
+              <h3 className="font-editorial text-lg font-semibold text-[var(--ef-ink)]">{tx('f.setHelpFaq')}</h3>
               <button
                 type="button"
                 onClick={() => setHelpOpen(false)}
-                aria-label="Close help"
+                aria-label={tx('f.setCloseHelpAria')}
                 className="tap-press w-9 h-9 rounded-full border border-[var(--ef-border)] flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
@@ -1383,9 +1388,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
       <ConfirmDialog
         open={confirmSignOut}
-        title="Sign out of Habimora?"
-        description="Your synced cloud data stays safe. Local drafts on this browser will be cleared."
-        confirmLabel="Sign out"
+        title={tx('f.setSignOutTitle')}
+        description={tx('c.setSignOutDesc')}
+        confirmLabel={tx('c.signOut')}
         onCancel={() => setConfirmSignOut(false)}
         onConfirm={() => {
           setConfirmSignOut(false);
@@ -1395,9 +1400,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
       <ConfirmDialog
         open={confirmDelete}
-        title="Delete all Habimora data?"
-        description="This permanently erases your profile, habits, entries, journals, spaces, wellness records, and login credentials. This action cannot be undone."
-        confirmLabel="Delete everything"
+        title={tx('f.setDeleteAllTitle')}
+        description={tx('c.setDeleteDesc')}
+        confirmLabel={tx('c.setDeleteAllBtn')}
         destructive
         onCancel={() => setConfirmDelete(false)}
         onConfirm={() => {
@@ -1422,7 +1427,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               </h3>
               <button
                 type="button"
-                aria-label="Close"
+                aria-label={t('action.close')}
                 onClick={() => {
                   setShowLinkAccountSheet(false);
                   setCreatedRecoveryKeyModal(null);
@@ -1437,7 +1442,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <div className="space-y-4">
                 <div className="p-3.5 rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] space-y-2">
                   <span className="text-xs font-medium text-[var(--ef-sage)] block">
-                    Credentials created successfully!
+                    {tx('c.setCredsCreated')}
                   </span>
                   <p className="text-xs text-[var(--ef-ink-secondary)] leading-relaxed">
                     Save this recovery key somewhere safe. You can use it if you ever forget your password:
@@ -1479,29 +1484,29 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   </div>
                 )}
                 <p className="text-xs text-[var(--ef-ink-secondary)] leading-relaxed">
-                  Set a unique username and password so you can sign in to Habimora on any device without Google or Apple.
+                  {tx('c.setLinkDesc')}
                 </p>
 
                 <div>
                   <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
-                    Username
+                    {tx('c.username')}
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[var(--ef-ink-muted)]">
+                    <span className="absolute start-3 top-1/2 -translate-y-1/2 text-xs text-[var(--ef-ink-muted)]">
                       @
                     </span>
                     <input
                       type="text"
                       value={linkUsernameInput}
                       onChange={(e) => setLinkUsernameInput(e.target.value)}
-                      placeholder="username"
+                      placeholder={tx('f.authUsername')}
                       maxLength={20}
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck="false"
-                      className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-7 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                      className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-7 pe-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                     />
-                    <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
+                    <div className="absolute end-3 top-1/2 -translate-y-1/2 flex items-center">
                       {checkingLinkUsername && <RefreshCw className="w-3.5 h-3.5 text-[var(--ef-coral)] animate-spin" />}
                       {!checkingLinkUsername && linkUsernameFeedback.status === 'valid' && (
                         <Check className="w-3.5 h-3.5 text-[var(--ef-sage)]" />
@@ -1527,21 +1532,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
                 <div>
                   <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
-                    Password
+                    {tx('c.password')}
                   </label>
                   <div className="relative">
                     <input
                       type={showLinkPassword ? 'text' : 'password'}
                       value={linkPasswordInput}
                       onChange={(e) => setLinkPasswordInput(e.target.value)}
-                      placeholder="Min 8 chars, include number or symbol"
-                      className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                      placeholder={tx('f.setPassPolicyPlaceholder')}
+                      className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-3 pe-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowLinkPassword((v) => !v)}
                       aria-label={showLinkPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                      className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
                     >
                       {showLinkPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
@@ -1549,7 +1554,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   {linkPasswordInput && (
                     <div className="mt-1.5 space-y-1">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-[var(--ef-ink-muted)]">Strength</span>
+                        <span className="text-[var(--ef-ink-muted)]">{tx('c.strength')}</span>
                         <span
                           className={`font-medium ${
                             linkPasswordStrength.score >= 3
@@ -1585,21 +1590,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
                 <div>
                   <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
-                    Confirm Password
+                    {tx('c.confirmPassword')}
                   </label>
                   <div className="relative">
                     <input
                       type={showLinkConfirmPassword ? 'text' : 'password'}
                       value={linkConfirmPassword}
                       onChange={(e) => setLinkConfirmPassword(e.target.value)}
-                      placeholder="Re-enter password"
-                      className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                      placeholder={tx('f.authReenterPass')}
+                      className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-3 pe-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowLinkConfirmPassword((v) => !v)}
                       aria-label={showLinkConfirmPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                      className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
                     >
                       {showLinkConfirmPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
@@ -1615,7 +1620,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     onClick={() => setShowLinkAccountSheet(false)}
                     className="tap-press min-h-[40px] rounded-full border border-[var(--ef-border)] text-xs font-medium text-[var(--ef-ink-secondary)]"
                   >
-                    Cancel
+                    {tx('c.cancel')}
                   </button>
                   <button
                     type="submit"
@@ -1652,7 +1657,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               </h3>
               <button
                 type="button"
-                aria-label="Close"
+                aria-label={t('action.close')}
                 onClick={() => setShowChangeUsernameSheet(false)}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--ef-ink-secondary)] hover:bg-[var(--ef-elevated)]"
               >
@@ -1672,19 +1677,19 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   New Username
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[var(--ef-ink-muted)]">@</span>
+                  <span className="absolute start-3 top-1/2 -translate-y-1/2 text-xs text-[var(--ef-ink-muted)]">@</span>
                   <input
                     type="text"
                     value={newUsernameInput}
                     onChange={(e) => setNewUsernameInput(e.target.value)}
-                    placeholder="new_username"
+                    placeholder={tx('f.setNewUsernamePlaceholder')}
                     maxLength={20}
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck="false"
-                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] pl-7 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-7 pe-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                   />
-                  <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center">
+                  <div className="absolute end-3 top-1/2 -translate-y-1/2 flex items-center">
                     {checkingNewUsername && <RefreshCw className="w-3.5 h-3.5 text-[var(--ef-coral)] animate-spin" />}
                     {!checkingNewUsername && newUsernameFeedback.status === 'valid' && (
                       <Check className="w-3.5 h-3.5 text-[var(--ef-sage)]" />
@@ -1708,21 +1713,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
-                  Current Password
+                  {tx('c.currentPassword')}
                 </label>
                 <div className="relative">
                   <input
                     type={showUsernameCurrPwd ? 'text' : 'password'}
                     value={usernameCurrentPassword}
                     onChange={(e) => setUsernameCurrentPassword(e.target.value)}
-                    placeholder="Verify current password"
-                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    placeholder={tx('f.setVerifyCurrPass')}
+                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-3 pe-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowUsernameCurrPwd((v) => !v)}
                     aria-label={showUsernameCurrPwd ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                    className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
                   >
                     {showUsernameCurrPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
@@ -1735,7 +1740,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   onClick={() => setShowChangeUsernameSheet(false)}
                   className="tap-press min-h-[40px] rounded-full border border-[var(--ef-border)] text-xs font-medium text-[var(--ef-ink-secondary)]"
                 >
-                  Cancel
+                  {tx('c.cancel')}
                 </button>
                 <button
                   type="submit"
@@ -1770,7 +1775,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               </h3>
               <button
                 type="button"
-                aria-label="Close"
+                aria-label={t('action.close')}
                 onClick={() => setShowChangePasswordSheet(false)}
                 className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--ef-ink-secondary)] hover:bg-[var(--ef-elevated)]"
               >
@@ -1794,14 +1799,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     type={showCurrPwd ? 'text' : 'password'}
                     value={currPasswordInput}
                     onChange={(e) => setCurrPasswordInput(e.target.value)}
-                    placeholder="Current password"
-                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    placeholder={tx('f.setCurrPass')}
+                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-3 pe-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowCurrPwd((v) => !v)}
                     aria-label={showCurrPwd ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                    className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
                   >
                     {showCurrPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
@@ -1810,21 +1815,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
-                  New Password
+                  {tx('c.newPassword')}
                 </label>
                 <div className="relative">
                   <input
                     type={showNextPwd ? 'text' : 'password'}
                     value={nextPasswordInput}
                     onChange={(e) => setNextPasswordInput(e.target.value)}
-                    placeholder="Min 8 chars, include number or symbol"
-                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    placeholder={tx('f.setPassPolicyPlaceholder')}
+                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-3 pe-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowNextPwd((v) => !v)}
                     aria-label={showNextPwd ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                    className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
                   >
                     {showNextPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
@@ -1832,7 +1837,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 {nextPasswordInput && (
                   <div className="mt-1.5 space-y-1">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[var(--ef-ink-muted)]">Strength</span>
+                      <span className="text-[var(--ef-ink-muted)]">{tx('c.strength')}</span>
                       <span
                         className={`font-medium ${
                           nextPasswordStrength.score >= 3
@@ -1868,21 +1873,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-[var(--ef-ink-secondary)] mb-1">
-                  Confirm New Password
+                  {tx('c.confirmNewPassword')}
                 </label>
                 <div className="relative">
                   <input
                     type={showConfirmNextPwd ? 'text' : 'password'}
                     value={confirmNextPasswordInput}
                     onChange={(e) => setConfirmNextPasswordInput(e.target.value)}
-                    placeholder="Re-enter new password"
-                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] px-3 pr-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
+                    placeholder={tx('f.setReenterNewPass')}
+                    className="w-full min-h-[42px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-elevated)] ps-3 pe-9 text-xs text-[var(--ef-ink)] focus:outline-hidden focus:border-[var(--ef-coral)]"
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmNextPwd((v) => !v)}
                     aria-label={showConfirmNextPwd ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
+                    className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--ef-ink-secondary)]"
                   >
                     {showConfirmNextPwd ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   </button>
@@ -1898,7 +1903,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   onClick={() => setShowChangePasswordSheet(false)}
                   className="tap-press min-h-[40px] rounded-full border border-[var(--ef-border)] text-xs font-medium text-[var(--ef-ink-secondary)]"
                 >
-                  Cancel
+                  {tx('c.cancel')}
                 </button>
                 <button
                   type="submit"

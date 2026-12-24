@@ -1,37 +1,33 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Cookie, Globe, Info, Shield } from 'lucide-react';
+import { ArrowLeft, Check, Cookie, Globe, Info, Lock, Shield } from 'lucide-react';
 import {
   AGE_RANGE_OPTIONS,
   createDefaultWellnessProfile,
   getPersonalizedWellnessGuidance,
   ONBOARDING_GOALS,
   recommendTemplatesForGoals,
+  SUPPORTED_LANGUAGES,
   type AgeRange,
+  type AppLanguage,
   type HabitTemplate,
   type LegalDocId,
 } from '../core';
 import { useApp } from '../context/AppContext';
+import { useI18n } from '../context/I18nContext';
 import { useActionGuard } from '../hooks/useActionGuard';
 import { useUserDraft } from '../hooks/useUserDraft';
 import { trackEvent } from '../services/analytics';
 import { readPreAuthLegalAck, writePreAuthLegalAck } from '../services/consent';
 import { writeJson } from '../services/webStorage';
 import { saveWellnessProfile } from '../services/wellnessRepo';
+import { AdminDashboardSheet } from '../components/AdminDashboardSheet';
 import { HabitIcon } from '../components/AppIcons';
 import { ErrorCard } from '../components/ErrorCard';
 import { HabimoraMark, HabimoraWordmark } from '../components/HabimoraLogo';
+import { LaunchReadinessModal } from '../components/LaunchReadinessModal';
 import { UsernameAuthForm } from '../components/UsernameAuthForm';
 
 type Step = 'welcome' | 'goals' | 'routine' | 'habits' | 'ready';
-
-const SUPPORTED_LANGUAGES = [
-  'English',
-  'Español',
-  'Français',
-  'Deutsch',
-  'Hausa',
-  'العربية',
-] as const;
 
 interface OnboardingScreenProps {
   onOpenLegal?: (doc: LegalDocId) => void;
@@ -64,27 +60,18 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
   onOpenLegal,
   onOpenCookiePrefs,
 }) => {
-  const { user, signInWithGoogle, signInWithApple, authError, clearAuthError, completeOnboarding } = useApp();
+  const { user, signInWithGoogle, authError, clearAuthError, completeOnboarding } = useApp();
+  const { language, setLanguage, t } = useI18n();
   const { runGuarded, isPending } = useActionGuard();
 
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => Boolean(readPreAuthLegalAck()));
   const [termsReminder, setTermsReminder] = useState(false);
-  const [language, setLanguage] = useState<string>(() => {
-    try {
-      return window.localStorage.getItem('hbm_lang') || 'English';
-    } catch {
-      return 'English';
-    }
-  });
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [adminAuthorized, setAdminAuthorized] = useState(false);
+  const [readinessOpen, setReadinessOpen] = useState(false);
 
   const handleLanguageChange = (val: string) => {
-    setLanguage(val);
-    try {
-      window.localStorage.setItem('hbm_lang', val);
-      window.dispatchEvent(new Event('hbm_lang_change'));
-    } catch {
-      // Ignore storage quota
-    }
+    setLanguage(val as AppLanguage);
   };
 
   const [draft, setDraft, clearDraft] = useUserDraft<OnboardingDraft>(
@@ -155,7 +142,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     [recommended, draft.selectedTemplateIds]
   );
 
-  const handleSignIn = (provider: 'google' | 'apple') => {
+  const handleGoogleSignIn = () => {
     clearAuthError();
     if (!termsAccepted) {
       setTermsReminder(true);
@@ -164,7 +151,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
     }
     writePreAuthLegalAck();
     setTermsReminder(false);
-    void runGuarded(provider, provider === 'google' ? signInWithGoogle : signInWithApple);
+    void runGuarded('google', signInWithGoogle);
   };
 
   const handleFinish = async () => {
@@ -218,10 +205,10 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           <div className="flex items-center gap-1.5 shrink-0">
             <label className="tap-press min-h-[34px] px-2.5 rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)]/80 text-[11px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1 cursor-pointer">
               <Globe className="w-3 h-3 text-[var(--ef-coral)] shrink-0" aria-hidden="true" />
-              <span className="sr-only">Language</span>
+              <span className="sr-only">{t('onboarding.language')}</span>
               <select
                 value={language}
-                aria-label="Language"
+                aria-label={t('onboarding.language')}
                 onChange={(e) => handleLanguageChange(e.target.value)}
                 className="bg-transparent text-[11px] font-medium text-[var(--ef-ink)] focus:outline-hidden cursor-pointer max-w-[82px]"
               >
@@ -239,7 +226,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                 className="tap-press min-h-[34px] px-2.5 rounded-full border border-[var(--ef-border)] text-[11px] text-[var(--ef-ink-secondary)] inline-flex items-center gap-1"
               >
                 <Cookie className="w-3 h-3" aria-hidden="true" />
-                Cookies
+                {t('onboarding.cookies')}
               </button>
             )}
           </div>
@@ -247,11 +234,11 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
 
         <main className="hm-screen-in max-w-md mx-auto w-full my-auto py-3 sm:p-7 sm:rounded-[28px] sm:hm-glass space-y-4 sm:space-y-5">
           <div className="space-y-2 sm:space-y-3.5">
-            <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-[15px] sm:rounded-[18px] border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center">
-              <HabimoraMark size={28} className="text-[var(--ef-ink)] sm:scale-110" />
+            <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-[15px] sm:rounded-[20px] bg-[#040A18] ring-1 ring-white/10 shadow-sm flex items-center justify-center overflow-hidden">
+              <HabimoraMark size={64} animate rounded={false} className="w-full h-full" />
             </div>
             <h1 className="font-editorial text-[30px] sm:text-[40px] leading-[1.06] font-semibold tracking-tight text-[var(--ef-ink)]">
-              Build better, every day.
+              {t('onboarding.heroTitle')}
             </h1>
             <p className="text-[13.5px] sm:text-[15.5px] leading-relaxed text-[var(--ef-ink-secondary)]">
               Build habits, track daily health, and keep calm routines that fit your schedule—offline and synced safely to your account.
@@ -316,7 +303,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               </span>
             </label>
             {termsReminder && (
-              <p role="alert" className="text-[11px] font-medium text-[var(--ef-coral)] pl-6">
+              <p role="alert" className="text-[11px] font-medium text-[var(--ef-coral)] ps-6">
                 Please accept the Terms of Service and acknowledge our Privacy Policy to continue.
               </p>
             )}
@@ -339,31 +326,20 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             <div className="flex-grow border-t border-[var(--ef-border)]/60"></div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+          <div>
             <button
               type="button"
-              disabled={isPending('google') || isPending('apple')}
-              onClick={() => handleSignIn('google')}
-              className="tap-press min-h-[42px] sm:min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[var(--ef-ink)] text-[13px] sm:text-[14px] font-semibold flex items-center justify-center gap-2 disabled:opacity-60 hover:bg-[var(--ef-elevated)]"
+              disabled={isPending('google')}
+              onClick={handleGoogleSignIn}
+              className="tap-press w-full min-h-[44px] sm:min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[var(--ef-ink)] text-[13.5px] sm:text-[14px] font-semibold flex items-center justify-center gap-2 disabled:opacity-60 hover:bg-[var(--ef-elevated)]"
             >
-              <svg viewBox="0 0 24 24" className="w-3.5 h-3.5" aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="w-4 h-4" aria-hidden="true">
                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
                 <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
                 <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
                 <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
               </svg>
-              <span>{isPending('google') ? 'Signing in…' : 'Google'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={isPending('apple') || isPending('google')}
-              onClick={() => handleSignIn('apple')}
-              className="tap-press min-h-[42px] sm:min-h-[46px] rounded-xl border border-[var(--ef-border)] bg-[var(--ef-surface)] text-[var(--ef-ink)] text-[13px] sm:text-[14px] font-semibold flex items-center justify-center gap-2 disabled:opacity-60 hover:bg-[var(--ef-elevated)]"
-            >
-              <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current" aria-hidden="true">
-                <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z" />
-              </svg>
-              <span>{isPending('apple') ? 'Connecting…' : 'Apple'}</span>
+              <span>{isPending('google') ? 'Signing in…' : 'Continue with Google'}</span>
             </button>
           </div>
 
@@ -385,7 +361,29 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           <button type="button" onClick={() => onOpenLegal?.('cookies')} className="hover:underline">
             Cookies
           </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => setAdminOpen(true)}
+            className="inline-flex items-center gap-1 hover:text-[var(--ef-ink)] hover:underline"
+          >
+            <Lock className="w-3 h-3" aria-hidden="true" />
+            Admin sign in
+          </button>
         </footer>
+
+        <AdminDashboardSheet
+          open={adminOpen}
+          onClose={() => setAdminOpen(false)}
+          onOpenLaunchReadiness={() => {
+            setAdminOpen(false);
+            setReadinessOpen(true);
+          }}
+          onAuthChange={(authorized) => setAdminAuthorized(authorized)}
+        />
+        {adminAuthorized && (
+          <LaunchReadinessModal open={readinessOpen} onClose={() => setReadinessOpen(false)} />
+        )}
       </div>
     );
   }
@@ -465,7 +463,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                       key={g.id}
                       type="button"
                       onClick={() => toggleGoal(g.id)}
-                      className={`tap-press min-h-[48px] rounded-2xl border px-3.5 text-left text-[14px] flex items-center justify-between gap-2 ${
+                      className={`tap-press min-h-[48px] rounded-2xl border px-3.5 text-start text-[14px] flex items-center justify-between gap-2 ${
                         active
                           ? 'bg-[var(--ef-surface)] border-[var(--ef-coral)] text-[var(--ef-ink)] font-medium'
                           : 'border-[var(--ef-border)] text-[var(--ef-ink-secondary)]'
@@ -512,11 +510,11 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               <label className="block space-y-1.5">
                 <span className="text-sm text-[var(--ef-ink-secondary)] flex items-center gap-1.5">
                   <Globe className="w-3.5 h-3.5 text-[var(--ef-coral)]" aria-hidden="true" />
-                  Preferred language
+                  {t('onboarding.preferredLanguage')}
                 </span>
                 <select
                   value={language}
-                  aria-label="Preferred language"
+                  aria-label={t('onboarding.preferredLanguage')}
                   onChange={(e) => handleLanguageChange(e.target.value)}
                   className="w-full rounded-2xl border border-[var(--ef-border)] bg-[var(--ef-surface)] px-4 py-3 text-sm text-[var(--ef-ink)]"
                 >
@@ -529,7 +527,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               </label>
 
               <label className="block space-y-1.5">
-                <span className="text-sm text-[var(--ef-ink-secondary)]">When does your day usually start?</span>
+                <span className="text-sm text-[var(--ef-ink-secondary)]">{t('onboarding.dayStartQuestion')}</span>
                 <input
                   type="time"
                   value={draft.preferredStartTime}
@@ -542,7 +540,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
               </label>
 
               <div className="space-y-2">
-                <span className="text-sm text-[var(--ef-ink-secondary)]">Best window for habits</span>
+                <span className="text-sm text-[var(--ef-ink-secondary)]">{t('onboarding.bestWindow')}</span>
                 <div className="grid grid-cols-2 gap-2">
                   {(['morning', 'afternoon', 'evening', 'anytime'] as const).map((t) => (
                     <button
@@ -639,7 +637,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
                       key={tpl.id}
                       type="button"
                       onClick={() => toggleTemplate(tpl.id)}
-                      className={`tap-press w-full rounded-[20px] border p-3.5 flex items-center gap-3.5 text-left ${
+                      className={`tap-press w-full rounded-[20px] border p-3.5 flex items-center gap-3.5 text-start ${
                         active
                           ? 'bg-[var(--ef-surface)] border-[var(--ef-coral)]'
                           : 'border-[var(--ef-border)] opacity-75'

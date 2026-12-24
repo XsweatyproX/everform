@@ -156,13 +156,44 @@ export interface AdminSessionRecord {
   expiresAt: number;
 }
 
+export interface UserReviewRecord {
+  id: string;
+  uid?: string;
+  rating: 1 | 2 | 3 | 4 | 5;
+  category: 'overall' | 'habits' | 'health' | 'workouts' | 'ai_coach' | 'design';
+  comment: string;
+  displayLabel: string;
+  authProvider: 'google' | 'password' | 'anon';
+  createdAt: string;
+}
+
+export type AccountDeletionState =
+  | 'pending'
+  | 'neon_deleted'
+  | 'firebase_failed'
+  | 'neon_failed'
+  | 'completed';
+
+export interface AccountDeletionRecord {
+  uid: string;
+  provider: 'password' | 'google' | 'google_linked';
+  state: AccountDeletionState;
+  attemptCount: number;
+  lastError?: string | null;
+  requestedAt: string;
+  updatedAt: string;
+  completedAt?: string | null;
+}
+
 // ---- Storage Adapter: Firestore Admin SDK (when available) + Durable Disk Fallback ----
 interface FileDbData {
   usernames: Record<string, UsernameReservation>;
   accounts: Record<string, AuthAccountRecord>;
   sessions: Record<string, AuthSessionRecord>;
   userData: Record<string, UserDataStore>;
+  accountDeletions?: Record<string, AccountDeletionRecord>;
   adminCredentials?: AdminCredentialsRecord;
+  userReviews?: UserReviewRecord[];
 }
 
 class AuthStorageManager {
@@ -197,7 +228,9 @@ class AuthStorageManager {
           accounts: parsed.accounts || {},
           sessions: parsed.sessions || {},
           userData: parsed.userData || {},
+          accountDeletions: parsed.accountDeletions || {},
           adminCredentials: parsed.adminCredentials,
+          userReviews: Array.isArray(parsed.userReviews) ? parsed.userReviews : [],
         };
       }
     } catch {
@@ -207,7 +240,12 @@ class AuthStorageManager {
 
   private persistToDisk() {
     try {
-      fs.writeFileSync(this.fileDbPath, JSON.stringify(this.memoryCache, null, 2), 'utf-8');
+      const tmpPath = `${this.fileDbPath}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(this.memoryCache, null, 2), {
+        encoding: 'utf-8',
+        mode: 0o600,
+      });
+      fs.renameSync(tmpPath, this.fileDbPath);
     } catch {
       // Fallback
     }
@@ -442,7 +480,11 @@ class AuthStorageManager {
     return session;
   }
 
-  async getSession(token: string, adminDb: Firestore | null): Promise<AuthSessionRecord | null> {
+  async getSession(
+    token: string,
+    adminDb: Firestore | null,
+    options: { allowLockedDeletionRetry?: boolean } = {}
+  ): Promise<AuthSessionRecord | null> {
     if (!token) return null;
     const now = Date.now();
 
@@ -451,6 +493,9 @@ class AuthStorageManager {
         const snap = await adminDb.collection('authSessions').doc(token).get();
         if (snap.exists) {
           const sess = snap.data() as AuthSessionRecord;
+          if (!options.allowLockedDeletionRetry && this.isAccountDeletionLocked(sess.uid)) {
+            return null;
+          }
           if (sess.expiresAt > now) {
             return sess;
           }
@@ -464,6 +509,9 @@ class AuthStorageManager {
 
     const sess = this.memoryCache.sessions[token];
     if (!sess) return null;
+    if (!options.allowLockedDeletionRetry && this.isAccountDeletionLocked(sess.uid)) {
+      return null;
+    }
     if (sess.expiresAt <= now) {
       delete this.memoryCache.sessions[token];
       this.persistToDisk();
@@ -793,11 +841,101 @@ class AuthStorageManager {
     this.adminSessions.delete(token);
   }
 
-  async deleteUserData(uid: string): Promise<void> {
+  // --- User Ratings & Reviews (Persistent, Admin-Viewable Only) ---
+  addReview(input: Omit<UserReviewRecord, 'id' | 'createdAt'>): UserReviewRecord {
+    const rec: UserReviewRecord = {
+      id: `rev_${crypto.randomBytes(8).toString('hex')}`,
+      ...(input.uid ? { uid: input.uid } : {}),
+      rating: input.rating,
+      category: input.category,
+      comment: input.comment.slice(0, 600),
+      displayLabel: input.displayLabel.slice(0, 40) || 'Habimora user',
+      authProvider: input.authProvider,
+      createdAt: new Date().toISOString(),
+    };
+    const existing = Array.isArray(this.memoryCache.userReviews) ? this.memoryCache.userReviews : [];
+    this.memoryCache.userReviews = [rec, ...existing].slice(0, 500);
+    this.persistToDisk();
+    return rec;
+  }
+
+  getReviews(): UserReviewRecord[] {
+    return Array.isArray(this.memoryCache.userReviews) ? this.memoryCache.userReviews : [];
+  }
+
+  deleteReview(reviewId: string): boolean {
+    const existing = Array.isArray(this.memoryCache.userReviews) ? this.memoryCache.userReviews : [];
+    const next = existing.filter((r) => r.id !== reviewId);
+    if (next.length === existing.length) return false;
+    this.memoryCache.userReviews = next;
+    this.persistToDisk();
+    return true;
+  }
+
+  getDeletionState(uid: string): AccountDeletionRecord | null {
+    return this.memoryCache.accountDeletions?.[uid] ?? null;
+  }
+
+  isAccountDeletionLocked(uid: string): boolean {
+    const rec = this.getDeletionState(uid);
+    if (!rec) return false;
+    return rec.state !== 'completed';
+  }
+
+  markDeletionState(
+    uid: string,
+    provider: 'password' | 'google' | 'google_linked',
+    state: AccountDeletionState,
+    lastError?: string | null
+  ): AccountDeletionRecord {
+    if (!this.memoryCache.accountDeletions) {
+      this.memoryCache.accountDeletions = {};
+    }
+    const existing = this.memoryCache.accountDeletions[uid];
+    const now = new Date().toISOString();
+    const record: AccountDeletionRecord = {
+      uid,
+      provider,
+      state,
+      attemptCount: existing ? existing.attemptCount + (state === 'completed' ? 0 : 1) : 1,
+      lastError: lastError ? String(lastError).slice(0, 300) : null,
+      requestedAt: existing?.requestedAt ?? now,
+      updatedAt: now,
+      completedAt: state === 'completed' ? now : existing?.completedAt ?? null,
+    };
+    this.memoryCache.accountDeletions[uid] = record;
+    this.persistToDisk();
+    return record;
+  }
+
+  clearDeletionStateForTests(uid: string): void {
+    if (this.memoryCache.accountDeletions) {
+      delete this.memoryCache.accountDeletions[uid];
+      this.persistToDisk();
+    }
+  }
+
+  async deleteUserData(
+    uid: string,
+    adminDb: Firestore | null = null
+  ): Promise<{
+    state: AccountDeletionState;
+    localDeleted: boolean;
+    firestoreCleanupVerified: boolean;
+    error?: string;
+  }> {
+    const existingAccount = this.memoryCache.accounts[uid];
+    const provider: 'password' | 'google' | 'google_linked' = existingAccount
+      ? uid.startsWith('usr_')
+        ? 'password'
+        : 'google_linked'
+      : 'google';
+    this.markDeletionState(uid, provider, 'pending');
+
+    // Purge local store synchronously & idempotently
     delete this.memoryCache.userData[uid];
-    const acc = this.memoryCache.accounts[uid];
-    if (acc) {
-      delete this.memoryCache.usernames[acc.normalizedUsername];
+    if (existingAccount) {
+      delete this.memoryCache.usernames[existingAccount.normalizedUsername];
       delete this.memoryCache.accounts[uid];
     }
     for (const [token, sess] of Object.entries(this.memoryCache.sessions)) {
@@ -805,7 +943,64 @@ class AuthStorageManager {
         delete this.memoryCache.sessions[token];
       }
     }
+    if (Array.isArray(this.memoryCache.userReviews)) {
+      this.memoryCache.userReviews = this.memoryCache.userReviews.filter((r) => r.uid !== uid);
+    }
     this.persistToDisk();
+
+    let firestoreCleanupVerified = false;
+    if (adminDb) {
+      try {
+        const ops: Array<Promise<unknown>> = [];
+        if (existingAccount) {
+          ops.push(adminDb.collection('usernames').doc(existingAccount.normalizedUsername).delete());
+          ops.push(adminDb.collection('authAccounts').doc(uid).delete());
+        } else {
+          const snap = await adminDb.collection('authAccounts').doc(uid).get();
+          const remote = snap.data() as { normalizedUsername?: string } | undefined;
+          if (remote?.normalizedUsername) {
+            ops.push(adminDb.collection('usernames').doc(remote.normalizedUsername).delete());
+          }
+          if (snap.exists) {
+            ops.push(adminDb.collection('authAccounts').doc(uid).delete());
+          }
+        }
+        if (ops.length > 0) {
+          const results = await Promise.allSettled(ops);
+          const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+          if (rejected) {
+            const errMsg =
+              rejected.reason instanceof Error
+                ? rejected.reason.message
+                : 'Firestore cleanup failed.';
+            this.markDeletionState(uid, provider, 'firebase_failed', errMsg);
+            return {
+              state: 'firebase_failed',
+              localDeleted: true,
+              firestoreCleanupVerified: false,
+              error: errMsg,
+            };
+          }
+        }
+        firestoreCleanupVerified = true;
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : 'Firestore cleanup failed.';
+        this.markDeletionState(uid, provider, 'firebase_failed', errMsg);
+        return {
+          state: 'firebase_failed',
+          localDeleted: true,
+          firestoreCleanupVerified: false,
+          error: errMsg,
+        };
+      }
+    }
+
+    this.markDeletionState(uid, provider, 'completed');
+    return {
+      state: 'completed',
+      localDeleted: true,
+      firestoreCleanupVerified,
+    };
   }
 }
 
@@ -838,6 +1033,18 @@ export function recordFailedAttempt(key: string): void {
   const rec = failedAttemptsMap.get(key);
   if (!rec || now - rec.firstAttemptAt > 5 * 60 * 1000) {
     failedAttemptsMap.set(key, { count: 1, firstAttemptAt: now, lockedUntil: 0 });
+    if (failedAttemptsMap.size > 2000) {
+      for (const [k, v] of failedAttemptsMap.entries()) {
+        if (v.lockedUntil <= now && now - v.firstAttemptAt > 5 * 60 * 1000) {
+          failedAttemptsMap.delete(k);
+        }
+      }
+      while (failedAttemptsMap.size > 2000) {
+        const oldest = failedAttemptsMap.keys().next().value;
+        if (oldest === undefined) break;
+        failedAttemptsMap.delete(oldest);
+      }
+    }
     return;
   }
   rec.count += 1;

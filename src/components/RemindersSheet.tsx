@@ -3,6 +3,7 @@ import { Bell, Info, LayoutGrid, X } from 'lucide-react';
 import { DEFAULT_NOTIFICATION_CATEGORIES, type NotificationCategoryPrefs } from '../core';
 import { useApp } from '../context/AppContext';
 import { useFeatures } from '../context/FeaturesContext';
+import { useI18n } from '../context/I18nContext';
 import { useWellness } from '../context/WellnessContext';
 import { dispatchLocalNotification } from '../services/healthReminders';
 import { WidgetShowcaseSheet } from './WidgetShowcaseSheet';
@@ -25,6 +26,7 @@ const CATEGORY_LABELS: Array<{ id: keyof NotificationCategoryPrefs; label: strin
 
 export const RemindersSheet: React.FC<RemindersSheetProps> = ({ open, onClose }) => {
   const { showToast } = useApp();
+  const { t } = useI18n();
   const { reminderSettings, updateReminderSettings } = useFeatures();
   const { notificationHistory } = useWellness();
   const [widgetsOpen, setWidgetsOpen] = useState(false);
@@ -77,7 +79,7 @@ export const RemindersSheet: React.FC<RemindersSheetProps> = ({ open, onClose })
       <div className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[28px] border border-[var(--ef-border)] bg-[var(--ef-canvas)] p-5 pb-safe space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="font-editorial text-[24px] font-semibold">Notification centre</h2>
+            <h2 className="font-editorial text-[24px] font-semibold">{t('reminders.title')}</h2>
             <p className="text-[12px] text-[var(--ef-ink-secondary)]">One unified schedule · respects quiet hours</p>
           </div>
           <button

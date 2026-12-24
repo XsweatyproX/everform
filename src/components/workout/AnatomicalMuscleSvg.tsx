@@ -1,10 +1,11 @@
 import React from 'react';
 import {
-  MUSCLE_GROUP_LABELS,
-  MUSCLE_MAP_DISCLAIMER,
+  getLocalizedDisclaimer,
+  getLocalizedMuscleLabel,
   type MuscleActivityEntry,
   type MuscleGroup,
 } from '../../core';
+import { useI18n } from '../../context/I18nContext';
 
 const TIER_FILL: Record<MuscleActivityEntry['tier'], string> = {
   gold: '#D9B675',
@@ -28,6 +29,7 @@ export const MuscleThumbnailSvg: React.FC<{
   highlightMuscles: MuscleGroup[];
   className?: string;
 }> = ({ highlightMuscles, className = 'w-16 h-16' }) => {
+  const { language, t } = useI18n();
   const has = (m: MuscleGroup) =>
     highlightMuscles.includes('full_body') || highlightMuscles.includes(m);
 
@@ -39,7 +41,7 @@ export const MuscleThumbnailSvg: React.FC<{
       viewBox="0 0 100 92"
       className={className}
       role="img"
-      aria-label={`Target muscles: ${highlightMuscles.map((m) => MUSCLE_GROUP_LABELS[m]).join(', ')}`}
+      aria-label={`${t('workoutx.targetMuscles')}: ${highlightMuscles.map((m) => getLocalizedMuscleLabel(language, m)).join(', ')}`}
     >
       {/* Head / Neck silhouette */}
       <circle cx="50" cy="11" r="6.5" fill="var(--ef-bg)" stroke="var(--ef-border)" strokeWidth="1.2" />
@@ -169,6 +171,7 @@ export const FullBodyMuscleSvg: React.FC<FullBodyMuscleSvgProps> = ({
   onSelectMuscle,
   mode = 'tiers',
 }) => {
+  const { language, t, tx } = useI18n();
   const getRegionStyle = (muscle: MuscleGroup) => {
     const entry = muscleStats[muscle];
     const isSelected = selectedMuscle === muscle;
@@ -193,7 +196,7 @@ export const FullBodyMuscleSvg: React.FC<FullBodyMuscleSvgProps> = ({
   const interactiveProps = (muscle: MuscleGroup) => ({
     role: 'button' as const,
     tabIndex: 0,
-    'aria-label': `${MUSCLE_GROUP_LABELS[muscle]}: ${muscleStats[muscle]?.sessionCount ?? 0} sessions`,
+    'aria-label': `${getLocalizedMuscleLabel(language, muscle)}: ${muscleStats[muscle]?.sessionCount ?? 0} ${t('workoutx.sessionsUnit')}`,
     onClick: () => onSelectMuscle(muscle),
     onKeyDown: (e: React.KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -209,7 +212,7 @@ export const FullBodyMuscleSvg: React.FC<FullBodyMuscleSvgProps> = ({
       <div className="grid grid-cols-2 gap-3 items-center justify-items-center">
         {/* FRONT VIEW */}
         <div className="flex flex-col items-center gap-1.5 w-full">
-          <svg viewBox="0 0 160 270" className="w-full max-w-[155px] h-auto" aria-label="Anterior muscle activity map">
+          <svg viewBox="0 0 160 270" className="w-full max-w-[155px] h-auto" aria-label={tx('workout.anteriorMapAria')}>
             {/* Silhouette outline */}
             <circle cx="80" cy="22" r="12" fill="var(--ef-bg)" stroke="var(--ef-border)" strokeWidth="1.2" />
             <path d="M72 34 L88 34 L91 44 L69 44 Z" fill="var(--ef-bg)" stroke="var(--ef-border)" strokeWidth="0.9" />
@@ -256,13 +259,13 @@ export const FullBodyMuscleSvg: React.FC<FullBodyMuscleSvgProps> = ({
             <path d="M104 250 L89 250 L88 260 L107 260 Z" fill="var(--ef-bg)" stroke="var(--ef-border)" strokeWidth="1" />
           </svg>
           <span className="text-[11px] uppercase tracking-[0.14em] text-[var(--ef-ink-muted)] font-medium">
-            Front
+            {t('workoutx.frontView')}
           </span>
         </div>
 
         {/* BACK VIEW */}
         <div className="flex flex-col items-center gap-1.5 w-full">
-          <svg viewBox="0 0 160 270" className="w-full max-w-[155px] h-auto" aria-label="Posterior muscle activity map">
+          <svg viewBox="0 0 160 270" className="w-full max-w-[155px] h-auto" aria-label={tx('workout.posteriorMapAria')}>
             {/* Silhouette outline */}
             <circle cx="80" cy="22" r="12" fill="var(--ef-bg)" stroke="var(--ef-border)" strokeWidth="1.2" />
             <path d="M71 34 L89 34 L94 46 L66 46 Z" fill="var(--ef-bg)" stroke="var(--ef-border)" strokeWidth="0.9" />
@@ -303,7 +306,7 @@ export const FullBodyMuscleSvg: React.FC<FullBodyMuscleSvgProps> = ({
             <path d="M103 249 L89 249 L88 260 L106 260 Z" fill="var(--ef-bg)" stroke="var(--ef-border)" strokeWidth="1" />
           </svg>
           <span className="text-[11px] uppercase tracking-[0.14em] text-[var(--ef-ink-muted)] font-medium">
-            Back
+            {t('workoutx.backView')}
           </span>
         </div>
       </div>
@@ -313,6 +316,12 @@ export const FullBodyMuscleSvg: React.FC<FullBodyMuscleSvgProps> = ({
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           {(['gold', 'bronze', 'wood'] as const).map((tier) => {
             const count = Object.values(muscleStats).filter((m) => m.tier === tier).length;
+            const tierLabel =
+              tier === 'gold'
+                ? t('workoutx.tierGold')
+                : tier === 'bronze'
+                  ? t('workoutx.tierBronze')
+                  : t('workoutx.tierWood');
             return (
               <span
                 key={tier}
@@ -323,7 +332,7 @@ export const FullBodyMuscleSvg: React.FC<FullBodyMuscleSvgProps> = ({
                   style={{ backgroundColor: TIER_FILL[tier] }}
                   aria-hidden="true"
                 />
-                {tier.charAt(0).toUpperCase() + tier.slice(1)}: {count}
+                {tierLabel}: {count}
               </span>
             );
           })}
@@ -332,17 +341,17 @@ export const FullBodyMuscleSvg: React.FC<FullBodyMuscleSvgProps> = ({
         <div className="flex items-center justify-center gap-4 text-[11px] text-[var(--ef-ink-secondary)]">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[var(--ef-coral)]" aria-hidden="true" />
-            Logged activity
+            {t('workoutx.loggedActivity')}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[var(--ef-elevated)] border border-[var(--ef-border)]" aria-hidden="true" />
-            Rested / unlogged
+            {t('workoutx.restedUnlogged')}
           </span>
         </div>
       )}
 
       <p className="text-[11px] text-[var(--ef-ink-muted)] leading-relaxed text-center px-2">
-        {MUSCLE_MAP_DISCLAIMER}
+        {getLocalizedDisclaimer(language, 'muscleMap')}
       </p>
     </div>
   );

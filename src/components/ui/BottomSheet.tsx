@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { useI18n } from '../../context/I18nContext';
 
 interface BottomSheetProps {
   open: boolean;
@@ -18,6 +19,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   children,
   maxWidthClass = 'max-w-lg',
 }) => {
+  const { t } = useI18n();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -52,7 +54,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label={`Close ${title}`}
+            aria-label={`${t('action.close')}: ${title}`}
             className="tap-press min-w-[40px] min-h-[40px] rounded-full border border-[var(--ef-border)] bg-[var(--ef-surface)] flex items-center justify-center text-[var(--ef-ink-secondary)] hover:text-[var(--ef-ink)] shrink-0"
           >
             <X className="w-4 h-4" />
