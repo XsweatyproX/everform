@@ -45,7 +45,7 @@ function sanitizeSuggestedActions(raw: unknown): AISuggestedAction[] {
 
 /**
  * Typed client calling Habimora's authenticated server-side AI routes.
- * Supports both Firebase (Google/Apple) and Habimora username/password sessions.
+ * Supports both Firebase (Google) and Habimora username/password sessions.
  */
 export async function requestAIReview(req: AIReviewRequest): Promise<AIReviewResponse> {
   const lang = getCurrentStoredLanguage();

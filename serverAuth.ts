@@ -9,6 +9,12 @@ import {
   validatePasswordStrength,
   validateUsername,
 } from './src/core/auth.ts';
+import {
+  ServiceUnavailableError,
+  deleteAllUserFirestoreData,
+} from './firestoreDataRepo.ts';
+
+export { ServiceUnavailableError };
 
 export interface AuthAccountRecord {
   uid: string;
@@ -28,7 +34,8 @@ export interface UsernameReservation {
 }
 
 export interface AuthSessionRecord {
-  token: string;
+  token?: string;
+  tokenHash?: string;
   uid: string;
   username: string;
   createdAt: number;
@@ -142,6 +149,15 @@ export function generateRawRecoveryKey(): string {
   return formatRecoveryKey(rawHex);
 }
 
+/**
+ * Computes the SHA-256 hex digest of an opaque session token.
+ * Used as the Firestore `authSessions` document ID and storage key so raw bearer
+ * tokens are never persisted at rest.
+ */
+export function hashSessionToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
 export interface AdminCredentialsRecord {
   username: string;
   normalizedUsername: string;
@@ -168,11 +184,20 @@ export interface UserReviewRecord {
 }
 
 export type AccountDeletionState =
+  | 'requested'
+  | 'identity_verified'
+  | 'access_restricted'
+  | 'data_deletion_in_progress'
+  | 'identity_deletion_pending'
+  | 'server_cleanup_pending'
+  | 'completed'
+  | 'failed_retryable'
+  | 'failed_manual_review'
+  // Legacy aliases retained for backward compatibility with existing records/tests
   | 'pending'
   | 'neon_deleted'
   | 'firebase_failed'
-  | 'neon_failed'
-  | 'completed';
+  | 'neon_failed';
 
 export interface AccountDeletionRecord {
   uid: string;
@@ -180,9 +205,39 @@ export interface AccountDeletionRecord {
   state: AccountDeletionState;
   attemptCount: number;
   lastError?: string | null;
+  lastErrorCode?: string | null;
   requestedAt: string;
   updatedAt: string;
   completedAt?: string | null;
+}
+
+const DELETION_STATE_VALUES = new Set<AccountDeletionState>([
+  'requested',
+  'identity_verified',
+  'access_restricted',
+  'data_deletion_in_progress',
+  'identity_deletion_pending',
+  'server_cleanup_pending',
+  'completed',
+  'failed_retryable',
+  'failed_manual_review',
+  'pending',
+  'neon_deleted',
+  'firebase_failed',
+  'neon_failed',
+]);
+
+function sanitizeDeletionErrorCode(input?: string | null): string | null {
+  if (!input) return null;
+  const cleaned = String(input).trim().slice(0, 80);
+  if (/^[a-zA-Z0-9_.:/-]{1,80}$/.test(cleaned)) return cleaned;
+  return 'cleanup_error';
+}
+
+function assertAdminDbWhenStrict(adminDb: Firestore | null, strictProd: boolean): void {
+  if (strictProd && !adminDb) {
+    throw new ServiceUnavailableError();
+  }
 }
 
 // ---- Storage Adapter: Firestore Admin SDK (when available) + Durable Disk Fallback ----
@@ -266,13 +321,19 @@ class AuthStorageManager {
   }
 
   // --- Username Check ---
-  async isUsernameAvailable(normalizedUsername: string, adminDb: Firestore | null): Promise<boolean> {
+  async isUsernameAvailable(
+    normalizedUsername: string,
+    adminDb: Firestore | null,
+    strictProd = false
+  ): Promise<boolean> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
     if (adminDb) {
       try {
         const snap = await adminDb.collection('usernames').doc(normalizedUsername).get();
         return !snap.exists;
-      } catch {
-        // Fall back to memory check if Firestore read fails
+      } catch (err) {
+        if (strictProd) throw err;
+        // Non-production dev fallback only
       }
     }
     return !Boolean(this.memoryCache.usernames[normalizedUsername]);
@@ -283,8 +344,10 @@ class AuthStorageManager {
     username: string,
     passwordHash: string,
     recoveryKeyHash: string,
-    adminDb: Firestore | null
+    adminDb: Firestore | null,
+    strictProd = false
   ): Promise<{ uid: string; account: AuthAccountRecord }> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
     const normalized = normalizeUsername(username);
     const uid = `usr_${crypto.randomBytes(12).toString('hex')}`;
     const now = new Date().toISOString();
@@ -319,10 +382,11 @@ class AuthStorageManager {
         tx.set(userRef, reservation);
         tx.set(accountRef, account);
       });
-      // Also cache locally
-      this.memoryCache.usernames[normalized] = reservation;
-      this.memoryCache.accounts[uid] = account;
-      this.persistToDisk();
+      if (!strictProd) {
+        this.memoryCache.usernames[normalized] = reservation;
+        this.memoryCache.accounts[uid] = account;
+        this.persistToDisk();
+      }
       return { uid, account };
     }
 
@@ -344,8 +408,10 @@ class AuthStorageManager {
     username: string,
     passwordHash: string,
     recoveryKeyHash: string,
-    adminDb: Firestore | null
+    adminDb: Firestore | null,
+    strictProd = false
   ): Promise<AuthAccountRecord> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
     const normalized = normalizeUsername(username);
     const now = new Date().toISOString();
     const account: AuthAccountRecord = {
@@ -383,9 +449,11 @@ class AuthStorageManager {
         tx.set(userRef, reservation);
         tx.set(accountRef, account);
       });
-      this.memoryCache.usernames[normalized] = reservation;
-      this.memoryCache.accounts[uid] = account;
-      this.persistToDisk();
+      if (!strictProd) {
+        this.memoryCache.usernames[normalized] = reservation;
+        this.memoryCache.accounts[uid] = account;
+        this.persistToDisk();
+      }
       return account;
     }
 
@@ -411,8 +479,10 @@ class AuthStorageManager {
   // --- Find Account by Normalized Username ---
   async findAccountByUsername(
     normalizedUsername: string,
-    adminDb: Firestore | null
+    adminDb: Firestore | null,
+    strictProd = false
   ): Promise<AuthAccountRecord | null> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
     if (adminDb) {
       try {
         const userSnap = await adminDb.collection('usernames').doc(normalizedUsername).get();
@@ -422,8 +492,9 @@ class AuthStorageManager {
         const accSnap = await adminDb.collection('authAccounts').doc(uData.uid).get();
         if (!accSnap.exists) return null;
         return accSnap.data() as AuthAccountRecord;
-      } catch {
-        // Fall back to memory check
+      } catch (err) {
+        if (strictProd) throw err;
+        // Non-production dev fallback only
       }
     }
 
@@ -433,13 +504,20 @@ class AuthStorageManager {
   }
 
   // --- Find Account by UID ---
-  async findAccountByUid(uid: string, adminDb: Firestore | null): Promise<AuthAccountRecord | null> {
+  async findAccountByUid(
+    uid: string,
+    adminDb: Firestore | null,
+    strictProd = false
+  ): Promise<AuthAccountRecord | null> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
     if (adminDb) {
       try {
         const accSnap = await adminDb.collection('authAccounts').doc(uid).get();
         if (accSnap.exists) return accSnap.data() as AuthAccountRecord;
-      } catch {
-        // Fall back to memory check
+        if (strictProd) return null;
+      } catch (err) {
+        if (strictProd) throw err;
+        // Non-production dev fallback only
       }
     }
     return this.memoryCache.accounts[uid] || null;
@@ -451,14 +529,17 @@ class AuthStorageManager {
     username: string,
     ip: string | undefined,
     userAgent: string | undefined,
-    adminDb: Firestore | null
-  ): Promise<AuthSessionRecord> {
+    adminDb: Firestore | null,
+    strictProd = false
+  ): Promise<AuthSessionRecord & { token: string }> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
     const token = `hbm_ses_${crypto.randomBytes(32).toString('hex')}`;
+    const tokenHash = hashSessionToken(token);
     const now = Date.now();
     const expiresAt = now + 30 * 24 * 60 * 60 * 1000; // 30 days
 
-    const session: AuthSessionRecord = {
-      token,
+    const persistedSession: AuthSessionRecord = {
+      tokenHash,
       uid,
       username,
       createdAt: now,
@@ -469,76 +550,148 @@ class AuthStorageManager {
 
     if (adminDb) {
       try {
-        await adminDb.collection('authSessions').doc(token).set(session);
-      } catch {
-        // Memory fallback
+        await adminDb.collection('authSessions').doc(tokenHash).set(persistedSession);
+      } catch (err) {
+        if (strictProd) throw err;
+        // Non-production dev fallback only
+      }
+      if (strictProd) {
+        return { ...persistedSession, token };
       }
     }
 
-    this.memoryCache.sessions[token] = session;
+    this.memoryCache.sessions[tokenHash] = persistedSession;
     this.persistToDisk();
-    return session;
+    return { ...persistedSession, token };
   }
 
   async getSession(
     token: string,
     adminDb: Firestore | null,
-    options: { allowLockedDeletionRetry?: boolean } = {}
+    options: { allowLockedDeletionRetry?: boolean; strictProd?: boolean } = {}
   ): Promise<AuthSessionRecord | null> {
     if (!token) return null;
+    const strictProd = Boolean(options.strictProd);
+    assertAdminDbWhenStrict(adminDb, strictProd);
+    const tokenHash = hashSessionToken(token);
     const now = Date.now();
 
     if (adminDb) {
       try {
-        const snap = await adminDb.collection('authSessions').doc(token).get();
+        const snap = await adminDb.collection('authSessions').doc(tokenHash).get();
         if (snap.exists) {
           const sess = snap.data() as AuthSessionRecord;
-          if (!options.allowLockedDeletionRetry && this.isAccountDeletionLocked(sess.uid)) {
+          const locked = strictProd
+            ? await this.isAccountDeletionLockedDurable(sess.uid, adminDb)
+            : this.isAccountDeletionLocked(sess.uid);
+          if (!options.allowLockedDeletionRetry && locked) {
             return null;
           }
           if (sess.expiresAt > now) {
             return sess;
           }
-          void adminDb.collection('authSessions').doc(token).delete();
+          void adminDb.collection('authSessions').doc(tokenHash).delete();
           return null;
         }
-      } catch {
-        // Memory fallback
+        if (strictProd) return null;
+      } catch (err) {
+        if (strictProd) throw err;
+        // Non-production dev fallback only
       }
     }
 
-    const sess = this.memoryCache.sessions[token];
+    const sess = this.memoryCache.sessions[tokenHash];
     if (!sess) return null;
     if (!options.allowLockedDeletionRetry && this.isAccountDeletionLocked(sess.uid)) {
       return null;
     }
     if (sess.expiresAt <= now) {
-      delete this.memoryCache.sessions[token];
+      delete this.memoryCache.sessions[tokenHash];
       this.persistToDisk();
       return null;
     }
     return sess;
   }
 
-  async deleteSession(token: string, adminDb: Firestore | null): Promise<void> {
+  async deleteSession(token: string, adminDb: Firestore | null, strictProd = false): Promise<void> {
     if (!token) return;
-    delete this.memoryCache.sessions[token];
-    this.persistToDisk();
+    assertAdminDbWhenStrict(adminDb, strictProd);
+    const tokenHash = hashSessionToken(token);
+    if (!strictProd) {
+      delete this.memoryCache.sessions[tokenHash];
+      delete this.memoryCache.sessions[token];
+      this.persistToDisk();
+    }
     if (adminDb) {
       try {
-        await adminDb.collection('authSessions').doc(token).delete();
-      } catch {
-        // Ignore
+        await adminDb.collection('authSessions').doc(tokenHash).delete();
+      } catch (err) {
+        if (strictProd) throw err;
       }
     }
+  }
+
+  /**
+   * Revokes all active sessions for a user (e.g., on password reset or password change).
+   * When `exceptToken` is provided, that single current session is preserved.
+   */
+  async revokeAllSessionsForUser(
+    uid: string,
+    adminDb: Firestore | null,
+    exceptToken?: string,
+    strictProd = false
+  ): Promise<number> {
+    if (!uid) return 0;
+    assertAdminDbWhenStrict(adminDb, strictProd);
+    const exceptHash = exceptToken ? hashSessionToken(exceptToken) : null;
+    let revokedCount = 0;
+
+    if (!strictProd) {
+      let localChanged = false;
+      for (const [key, sess] of Object.entries(this.memoryCache.sessions)) {
+        if (sess.uid === uid && key !== exceptHash && key !== exceptToken) {
+          delete this.memoryCache.sessions[key];
+          revokedCount += 1;
+          localChanged = true;
+        }
+      }
+      if (localChanged) {
+        this.persistToDisk();
+      }
+    }
+
+    if (adminDb) {
+      try {
+        const snap = await adminDb.collection('authSessions').where('uid', '==', uid).get();
+        const deletes: Array<Promise<unknown>> = [];
+        for (const docSnap of snap.docs) {
+          if (exceptHash && docSnap.id === exceptHash) continue;
+          deletes.push(docSnap.ref.delete());
+        }
+        if (deletes.length > 0) {
+          const results = await Promise.allSettled(deletes);
+          const remoteDeleted = results.filter((r) => r.status === 'fulfilled').length;
+          revokedCount = Math.max(revokedCount, remoteDeleted);
+          if (strictProd && results.some((r) => r.status === 'rejected')) {
+            throw new ServiceUnavailableError('Could not revoke all active sessions.');
+          }
+        }
+      } catch (err) {
+        if (strictProd) throw err;
+      }
+    }
+
+    return revokedCount;
   }
 
   // --- Change Username Atomically ---
   async changeUsername(
     uid: string,
     newUsername: string,
-    adminDb: Firestore | null
+    adminDb: Firestore | null,
+    strictProd = false
   ): Promise<{ username: string; normalizedUsername: string }> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
     const newNorm = normalizeUsername(newUsername);
     const now = new Date().toISOString();
 
@@ -551,7 +704,6 @@ class AuthStorageManager {
         const oldNorm = oldAccount.normalizedUsername;
 
         if (oldNorm === newNorm) {
-          // Just casing change
           tx.update(accountRef, { username: newUsername, updatedAt: now });
           tx.update(adminDb.collection('usernames').doc(newNorm), { username: newUsername });
           return { username: newUsername, normalizedUsername: newNorm };
@@ -565,7 +717,6 @@ class AuthStorageManager {
           throw err;
         }
 
-        // Claim new, release old, update account
         tx.set(newTargetRef, { normalizedUsername: newNorm, uid, username: newUsername, createdAt: now });
         tx.delete(adminDb.collection('usernames').doc(oldNorm));
         tx.update(accountRef, { username: newUsername, normalizedUsername: newNorm, updatedAt: now });
@@ -600,13 +751,20 @@ class AuthStorageManager {
   }
 
   // --- Change Password ---
-  async updatePassword(uid: string, newPasswordHash: string, adminDb: Firestore | null): Promise<void> {
+  async updatePassword(
+    uid: string,
+    newPasswordHash: string,
+    adminDb: Firestore | null,
+    strictProd = false
+  ): Promise<void> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
     const now = new Date().toISOString();
     if (adminDb) {
       await adminDb.collection('authAccounts').doc(uid).update({
         passwordHash: newPasswordHash,
         updatedAt: now,
       });
+      if (strictProd) return;
     }
     const acc = this.memoryCache.accounts[uid];
     if (acc) {
@@ -622,9 +780,11 @@ class AuthStorageManager {
     recoveryKey: string,
     newPasswordHash: string,
     newRecoveryKeyHash: string,
-    adminDb: Firestore | null
+    adminDb: Firestore | null,
+    strictProd = false
   ): Promise<{ uid: string; username: string }> {
-    const account = await this.findAccountByUsername(normalizedUsername, adminDb);
+    assertAdminDbWhenStrict(adminDb, strictProd);
+    const account = await this.findAccountByUsername(normalizedUsername, adminDb, strictProd);
     if (!account) {
       throw new Error('Invalid recovery credentials.');
     }
@@ -641,6 +801,9 @@ class AuthStorageManager {
         recoveryKeyHash: newRecoveryKeyHash,
         updatedAt: now,
       });
+      if (strictProd) {
+        return { uid: account.uid, username: account.username };
+      }
     }
 
     const acc = this.memoryCache.accounts[account.uid];
@@ -781,7 +944,59 @@ class AuthStorageManager {
     };
   }
 
-  // --- Admin Credentials (Hashed) & In-Memory Admin Sessions ---
+  async getAdminAccountStatsDurable(adminDb: Firestore): Promise<{
+    totalPasswordAccounts: number;
+    activeSessionCount: number;
+    recentAccounts: Array<{
+      username: string;
+      createdAt: string;
+      updatedAt: string;
+      habitsCount: number;
+      entriesCount: number;
+      workoutsCount: number;
+    }>;
+  }> {
+    const now = Date.now();
+    const accCol = adminDb.collection('authAccounts');
+    const sessCol = adminDb.collection('authSessions');
+
+    const accSnap =
+      typeof accCol.orderBy === 'function'
+        ? await accCol.orderBy('updatedAt', 'desc').limit(50).get()
+        : await accCol.limit(50).get();
+    const sessSnap =
+      typeof sessCol.where === 'function'
+        ? await sessCol.where('expiresAt', '>', now).limit(500).get()
+        : await sessCol.limit(500).get();
+
+    const activeSessionCount = sessSnap.docs.filter((d) => {
+      const data = d.data() as { expiresAt?: number };
+      return typeof data?.expiresAt === 'number' && data.expiresAt > now;
+    }).length;
+
+    const recentAccounts = accSnap.docs
+      .map((d) => {
+        const acc = d.data() as AuthAccountRecord;
+        return {
+          username: acc.username || 'user',
+          createdAt: acc.createdAt || '',
+          updatedAt: acc.updatedAt || '',
+          habitsCount: 0,
+          entriesCount: 0,
+          workoutsCount: 0,
+        };
+      })
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, 50);
+
+    return {
+      totalPasswordAccounts: accSnap.docs.length,
+      activeSessionCount,
+      recentAccounts,
+    };
+  }
+
+  // --- Admin Credentials (Hashed) & In-Memory Admin Sessions (Dev Fallback Only) ---
   getAdminCredentials(): AdminCredentialsRecord | null {
     return this.memoryCache.adminCredentials || null;
   }
@@ -816,7 +1031,6 @@ class AuthStorageManager {
       expiresAt: now + 12 * 60 * 60 * 1000, // 12 hours
     };
     this.adminSessions.set(token, record);
-    // Prune expired sessions
     if (this.adminSessions.size > 100) {
       for (const [k, v] of this.adminSessions.entries()) {
         if (v.expiresAt <= now) this.adminSessions.delete(k);
@@ -841,7 +1055,7 @@ class AuthStorageManager {
     this.adminSessions.delete(token);
   }
 
-  // --- User Ratings & Reviews (Persistent, Admin-Viewable Only) ---
+  // --- User Ratings & Reviews (Durable Firestore `appReviews` + Local Dev Fallback) ---
   addReview(input: Omit<UserReviewRecord, 'id' | 'createdAt'>): UserReviewRecord {
     const rec: UserReviewRecord = {
       id: `rev_${crypto.randomBytes(8).toString('hex')}`,
@@ -872,6 +1086,92 @@ class AuthStorageManager {
     return true;
   }
 
+  async addReviewDurable(
+    input: Omit<UserReviewRecord, 'id' | 'createdAt'>,
+    adminDb: Firestore | null,
+    strictProd = false
+  ): Promise<UserReviewRecord> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
+    const rec: UserReviewRecord = {
+      id: `rev_${crypto.randomBytes(8).toString('hex')}`,
+      ...(input.uid ? { uid: input.uid } : {}),
+      rating: input.rating,
+      category: input.category,
+      comment: input.comment.slice(0, 600),
+      displayLabel: input.displayLabel.slice(0, 40) || 'Habimora user',
+      authProvider: input.authProvider,
+      createdAt: new Date().toISOString(),
+    };
+    if (adminDb) {
+      await adminDb.collection('appReviews').doc(rec.id).set(rec);
+      return rec;
+    }
+    const existing = Array.isArray(this.memoryCache.userReviews) ? this.memoryCache.userReviews : [];
+    this.memoryCache.userReviews = [rec, ...existing].slice(0, 500);
+    this.persistToDisk();
+    return rec;
+  }
+
+  async getReviewsDurable(
+    adminDb: Firestore | null,
+    strictProd = false,
+    limit = 200
+  ): Promise<UserReviewRecord[]> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
+    const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+    if (adminDb) {
+      const col = adminDb.collection('appReviews');
+      const snap =
+        typeof col.orderBy === 'function'
+          ? await col.orderBy('createdAt', 'desc').limit(safeLimit).get()
+          : await col.limit(safeLimit).get();
+      return snap.docs
+        .map((d) => d.data() as UserReviewRecord)
+        .filter((r) => r && typeof r.id === 'string' && typeof r.rating === 'number')
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        .slice(0, safeLimit);
+    }
+    return this.getReviews().slice(0, safeLimit);
+  }
+
+  async deleteReviewDurable(
+    reviewId: string,
+    adminDb: Firestore | null,
+    strictProd = false
+  ): Promise<boolean> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
+    if (adminDb) {
+      const ref = adminDb.collection('appReviews').doc(reviewId);
+      const snap = await ref.get();
+      if (!snap.exists) return false;
+      await ref.delete();
+      return true;
+    }
+    return this.deleteReview(reviewId);
+  }
+
+  async deleteUserReviewsDurable(uid: string, adminDb: Firestore | null): Promise<number> {
+    let count = 0;
+    if (Array.isArray(this.memoryCache.userReviews)) {
+      const before = this.memoryCache.userReviews.length;
+      this.memoryCache.userReviews = this.memoryCache.userReviews.filter((r) => r.uid !== uid);
+      count = before - this.memoryCache.userReviews.length;
+      if (count > 0) this.persistToDisk();
+    }
+    if (adminDb) {
+      const col = adminDb.collection('appReviews');
+      if (typeof col.where === 'function') {
+        const snap = await col.where('uid', '==', uid).limit(200).get();
+        if (!snap.empty) {
+          await Promise.all(snap.docs.map((d) => d.ref.delete()));
+          count = Math.max(count, snap.docs.length);
+        }
+      }
+    }
+    return count;
+  }
+
+  // --- Durable Account Deletion State Machine (`accountDeletions/{uid}`) ---
   getDeletionState(uid: string): AccountDeletionRecord | null {
     return this.memoryCache.accountDeletions?.[uid] ?? null;
   }
@@ -882,12 +1182,37 @@ class AuthStorageManager {
     return rec.state !== 'completed';
   }
 
+  async getDeletionStateDurable(
+    uid: string,
+    adminDb: Firestore | null,
+    strictProd = false
+  ): Promise<AccountDeletionRecord | null> {
+    assertAdminDbWhenStrict(adminDb, strictProd);
+    if (adminDb) {
+      const snap = await adminDb.collection('accountDeletions').doc(uid).get();
+      if (!snap.exists) return null;
+      return snap.data() as AccountDeletionRecord;
+    }
+    return this.getDeletionState(uid);
+  }
+
+  async isAccountDeletionLockedDurable(
+    uid: string,
+    adminDb: Firestore | null,
+    strictProd = false
+  ): Promise<boolean> {
+    const rec = await this.getDeletionStateDurable(uid, adminDb, strictProd);
+    if (!rec) return false;
+    return rec.state !== 'completed';
+  }
+
   markDeletionState(
     uid: string,
     provider: 'password' | 'google' | 'google_linked',
     state: AccountDeletionState,
     lastError?: string | null
   ): AccountDeletionRecord {
+    const safeState: AccountDeletionState = DELETION_STATE_VALUES.has(state) ? state : 'failed_retryable';
     if (!this.memoryCache.accountDeletions) {
       this.memoryCache.accountDeletions = {};
     }
@@ -896,15 +1221,61 @@ class AuthStorageManager {
     const record: AccountDeletionRecord = {
       uid,
       provider,
-      state,
-      attemptCount: existing ? existing.attemptCount + (state === 'completed' ? 0 : 1) : 1,
+      state: safeState,
+      attemptCount: existing ? existing.attemptCount + (safeState === 'completed' ? 0 : 1) : 1,
       lastError: lastError ? String(lastError).slice(0, 300) : null,
+      lastErrorCode: sanitizeDeletionErrorCode(lastError),
       requestedAt: existing?.requestedAt ?? now,
       updatedAt: now,
-      completedAt: state === 'completed' ? now : existing?.completedAt ?? null,
+      completedAt: safeState === 'completed' ? now : existing?.completedAt ?? null,
     };
     this.memoryCache.accountDeletions[uid] = record;
     this.persistToDisk();
+    return record;
+  }
+
+  async setDeletionStateDurable(
+    uid: string,
+    provider: 'password' | 'google' | 'google_linked',
+    state: AccountDeletionState,
+    adminDb: Firestore | null,
+    options: { errorCode?: string | null; strictProd?: boolean } = {}
+  ): Promise<AccountDeletionRecord> {
+    const strictProd = Boolean(options.strictProd);
+    assertAdminDbWhenStrict(adminDb, strictProd);
+    const safeState: AccountDeletionState = DELETION_STATE_VALUES.has(state) ? state : 'failed_retryable';
+    const existing = adminDb
+      ? ((await adminDb.collection('accountDeletions').doc(uid).get()).data() as AccountDeletionRecord | undefined)
+      : this.memoryCache.accountDeletions?.[uid];
+    const now = new Date().toISOString();
+    // Minimal non-sensitive tracking record: ZERO private user content, emails, or tokens
+    const record: AccountDeletionRecord = {
+      uid,
+      provider,
+      state: safeState,
+      attemptCount: existing ? existing.attemptCount + (safeState === 'completed' ? 0 : 1) : 1,
+      lastErrorCode: sanitizeDeletionErrorCode(options.errorCode),
+      requestedAt: existing?.requestedAt ?? now,
+      updatedAt: now,
+      completedAt: safeState === 'completed' ? now : existing?.completedAt ?? null,
+    };
+    if (adminDb) {
+      try {
+        const docRef = adminDb.collection('accountDeletions').doc(uid);
+        if (typeof docRef.set === 'function') {
+          await docRef.set(record);
+        } else if (strictProd) {
+          throw new Error('accountDeletions document reference missing set()');
+        }
+      } catch (err) {
+        if (strictProd) throw err;
+      }
+    }
+    if (!strictProd) {
+      if (!this.memoryCache.accountDeletions) this.memoryCache.accountDeletions = {};
+      this.memoryCache.accountDeletions[uid] = record;
+      this.persistToDisk();
+    }
     return record;
   }
 
@@ -917,40 +1288,75 @@ class AuthStorageManager {
 
   async deleteUserData(
     uid: string,
-    adminDb: Firestore | null = null
+    adminDb: Firestore | null = null,
+    options: { strictProd?: boolean; provider?: 'password' | 'google' | 'google_linked' } = {}
   ): Promise<{
     state: AccountDeletionState;
     localDeleted: boolean;
     firestoreCleanupVerified: boolean;
     error?: string;
   }> {
-    const existingAccount = this.memoryCache.accounts[uid];
-    const provider: 'password' | 'google' | 'google_linked' = existingAccount
-      ? uid.startsWith('usr_')
-        ? 'password'
-        : 'google_linked'
-      : 'google';
-    this.markDeletionState(uid, provider, 'pending');
+    const strictProd = Boolean(options.strictProd);
+    assertAdminDbWhenStrict(adminDb, strictProd);
 
-    // Purge local store synchronously & idempotently
-    delete this.memoryCache.userData[uid];
-    if (existingAccount) {
-      delete this.memoryCache.usernames[existingAccount.normalizedUsername];
-      delete this.memoryCache.accounts[uid];
+    const existingAccount = this.memoryCache.accounts[uid];
+    const provider: 'password' | 'google' | 'google_linked' =
+      options.provider ??
+      (existingAccount
+        ? uid.startsWith('usr_')
+          ? 'password'
+          : 'google_linked'
+        : 'google');
+
+    if (adminDb) {
+      await this.setDeletionStateDurable(uid, provider, 'data_deletion_in_progress', adminDb, { strictProd });
+    } else {
+      this.markDeletionState(uid, provider, 'pending');
     }
-    for (const [token, sess] of Object.entries(this.memoryCache.sessions)) {
-      if (sess.uid === uid) {
-        delete this.memoryCache.sessions[token];
+
+    let localDeleted = false;
+    if (!strictProd) {
+      delete this.memoryCache.userData[uid];
+      if (existingAccount) {
+        delete this.memoryCache.usernames[existingAccount.normalizedUsername];
+        delete this.memoryCache.accounts[uid];
       }
+      for (const [token, sess] of Object.entries(this.memoryCache.sessions)) {
+        if (sess.uid === uid) {
+          delete this.memoryCache.sessions[token];
+        }
+      }
+      if (Array.isArray(this.memoryCache.userReviews)) {
+        this.memoryCache.userReviews = this.memoryCache.userReviews.filter((r) => r.uid !== uid);
+      }
+      this.persistToDisk();
+      localDeleted = true;
     }
-    if (Array.isArray(this.memoryCache.userReviews)) {
-      this.memoryCache.userReviews = this.memoryCache.userReviews.filter((r) => r.uid !== uid);
-    }
-    this.persistToDisk();
 
     let firestoreCleanupVerified = false;
     if (adminDb) {
       try {
+        // 1. Delete all user subcollections, singletons, publicProfile, connections, owned groups & leave joined groups
+        if (typeof adminDb.batch === 'function') {
+          await deleteAllUserFirestoreData(adminDb, uid);
+        }
+
+        // 2. Delete user-authored reviews in durable appReviews
+        await this.deleteUserReviewsDurable(uid, adminDb);
+
+        // 3. Server auth cleanup (usernames, authAccounts, authSessions)
+        await this.setDeletionStateDurable(uid, provider, 'server_cleanup_pending', adminDb, { strictProd });
+
+        let sessDocs: Array<{ ref: { delete: () => Promise<unknown> } }> = [];
+        try {
+          const authSessionsCol = adminDb.collection('authSessions');
+          if (typeof authSessionsCol.where === 'function') {
+            const sessSnap = await authSessionsCol.where('uid', '==', uid).get();
+            sessDocs = sessSnap.docs;
+          }
+        } catch {
+          sessDocs = [];
+        }
         const ops: Array<Promise<unknown>> = [];
         if (existingAccount) {
           ops.push(adminDb.collection('usernames').doc(existingAccount.normalizedUsername).delete());
@@ -965,6 +1371,9 @@ class AuthStorageManager {
             ops.push(adminDb.collection('authAccounts').doc(uid).delete());
           }
         }
+        for (const docSnap of sessDocs) {
+          ops.push(docSnap.ref.delete());
+        }
         if (ops.length > 0) {
           const results = await Promise.allSettled(ops);
           const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
@@ -973,32 +1382,49 @@ class AuthStorageManager {
               rejected.reason instanceof Error
                 ? rejected.reason.message
                 : 'Firestore cleanup failed.';
-            this.markDeletionState(uid, provider, 'firebase_failed', errMsg);
+            const failState: AccountDeletionState = strictProd ? 'failed_retryable' : 'firebase_failed';
+            await this.setDeletionStateDurable(uid, provider, failState, adminDb, {
+              errorCode: 'firestore_cleanup_partial',
+              strictProd,
+            });
             return {
-              state: 'firebase_failed',
-              localDeleted: true,
+              state: failState,
+              localDeleted,
               firestoreCleanupVerified: false,
               error: errMsg,
             };
           }
         }
         firestoreCleanupVerified = true;
+        await this.setDeletionStateDurable(uid, provider, 'completed', adminDb, { strictProd });
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : 'Firestore cleanup failed.';
-        this.markDeletionState(uid, provider, 'firebase_failed', errMsg);
+        const failState: AccountDeletionState = strictProd ? 'failed_retryable' : 'firebase_failed';
+        try {
+          await this.setDeletionStateDurable(uid, provider, failState, adminDb, {
+            errorCode: 'firestore_cleanup_error',
+            strictProd,
+          });
+        } catch {
+          if (!strictProd) {
+            this.markDeletionState(uid, provider, 'firebase_failed', errMsg);
+          }
+        }
         return {
-          state: 'firebase_failed',
-          localDeleted: true,
+          state: failState,
+          localDeleted,
           firestoreCleanupVerified: false,
           error: errMsg,
         };
       }
     }
 
-    this.markDeletionState(uid, provider, 'completed');
+    if (!adminDb) {
+      this.markDeletionState(uid, provider, 'completed');
+    }
     return {
       state: 'completed',
-      localDeleted: true,
+      localDeleted,
       firestoreCleanupVerified,
     };
   }

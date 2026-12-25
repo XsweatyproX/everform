@@ -9,6 +9,7 @@ export interface AIChatThread {
   messages: AIChatMessage[];
   createdAt: string;
   updatedAt: string;
+  pendingSync?: boolean;
 }
 
 const MAX_THREADS = 25;
@@ -40,6 +41,7 @@ function sanitizeThread(raw: unknown, uid: string): AIChatThread | null {
     messages,
     createdAt: typeof t.createdAt === 'string' ? t.createdAt : now,
     updatedAt: typeof t.updatedAt === 'string' ? t.updatedAt : now,
+    ...(t.pendingSync ? { pendingSync: true } : {}),
   };
 }
 
@@ -75,8 +77,8 @@ export async function syncAIChatThreadsFromServer(uid: string): Promise<AIChatTh
     for (const t of local) byId.set(t.id, t);
     for (const r of remote) {
       const existing = byId.get(r.id);
-      if (!existing || r.updatedAt >= existing.updatedAt) {
-        byId.set(r.id, r);
+      if (!existing || (!existing.pendingSync && r.updatedAt >= existing.updatedAt)) {
+        byId.set(r.id, { ...r, pendingSync: false });
       }
     }
     const merged = Array.from(byId.values())
@@ -89,40 +91,53 @@ export async function syncAIChatThreadsFromServer(uid: string): Promise<AIChatTh
   }
 }
 
-export async function persistAIChatThread(thread: AIChatThread): Promise<void> {
+export async function persistAIChatThread(thread: AIChatThread): Promise<{ synced: boolean }> {
+  const localDraft: AIChatThread = { ...thread, pendingSync: true };
   const local = loadLocalAIChatThreads(thread.userId);
-  const next = [thread, ...local.filter((t) => t.id !== thread.id)].slice(0, MAX_THREADS);
+  const next = [localDraft, ...local.filter((t) => t.id !== thread.id)].slice(0, MAX_THREADS);
   saveLocalAIChatThreads(thread.userId, next);
-  if (!navigator.onLine) return;
+  if (!navigator.onLine) return { synced: false };
   try {
-    await serverPostJson('/api/data/ai-chats', thread, 'Unable to sync chat thread.');
+    const { pendingSync: _omit, ...wireThread } = thread;
+    void _omit;
+    await serverPostJson('/api/data/ai-chats', wireThread, 'Unable to sync chat thread.');
+    const refreshed = loadLocalAIChatThreads(thread.userId).map((t) =>
+      t.id === thread.id && t.updatedAt === thread.updatedAt ? { ...t, pendingSync: false } : t
+    );
+    saveLocalAIChatThreads(thread.userId, refreshed);
+    return { synced: true };
   } catch {
-    // Saved locally even if server is temporarily unreachable
+    // Preserve draft locally with pendingSync: true so it can retry cleanly
+    return { synced: false };
   }
 }
 
-export async function deleteAIChatThread(uid: string, threadId: string): Promise<void> {
+export async function deleteAIChatThread(uid: string, threadId: string): Promise<{ synced: boolean }> {
+  if (navigator.onLine) {
+    try {
+      await serverDeleteJson(`/api/data/ai-chats/${encodeURIComponent(threadId)}`, 'Unable to delete chat thread.');
+    } catch {
+      return { synced: false };
+    }
+  }
   const local = loadLocalAIChatThreads(uid);
   saveLocalAIChatThreads(
     uid,
     local.filter((t) => t.id !== threadId)
   );
-  if (!navigator.onLine) return;
-  try {
-    await serverDeleteJson(`/api/data/ai-chats/${encodeURIComponent(threadId)}`, 'Unable to delete chat thread.');
-  } catch {
-    // Already removed locally
-  }
+  return { synced: navigator.onLine };
 }
 
-export async function clearAllAIChatThreads(uid: string): Promise<void> {
-  saveLocalAIChatThreads(uid, []);
-  if (!navigator.onLine) return;
-  try {
-    await serverDeleteJson('/api/data/ai-chats', 'Unable to clear chat history.');
-  } catch {
-    // Already cleared locally
+export async function clearAllAIChatThreads(uid: string): Promise<{ synced: boolean }> {
+  if (navigator.onLine) {
+    try {
+      await serverDeleteJson('/api/data/ai-chats', 'Unable to clear chat history.');
+    } catch {
+      return { synced: false };
+    }
   }
+  saveLocalAIChatThreads(uid, []);
+  return { synced: navigator.onLine };
 }
 
 export function deriveThreadTitle(messages: AIChatMessage[]): string {

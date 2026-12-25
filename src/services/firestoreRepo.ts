@@ -155,7 +155,7 @@ export const firestoreRepository: DataRepository = {
   async deleteAllUserData(userId: string): Promise<void> {
     const habitsPath = `users/${userId}/habits`;
     try {
-      for (const sub of ['habits', 'entries', 'aiReviews']) {
+      for (const sub of ['habits', 'entries', 'aiReviews', 'aiChats']) {
         await deleteSubcollectionBatched(userId, sub);
       }
       await deleteDoc(doc(db, 'users', userId));

@@ -101,7 +101,7 @@ export interface CreateRateLimitStoreOptions {
   quiet?: boolean;
 }
 
-function validateUpstashRestUrl(raw: string): string | null {
+export function validateUpstashRestUrl(raw: string): string | null {
   let parsed: URL;
   try {
     parsed = new URL(raw);
@@ -132,7 +132,7 @@ function validateUpstashRestUrl(raw: string): string | null {
   return null;
 }
 
-function hashBucketKey(bucketKey: string): string {
+export function hashBucketKey(bucketKey: string): string {
   return crypto.createHash('sha256').update(String(bucketKey)).digest('hex').slice(0, 32);
 }
 

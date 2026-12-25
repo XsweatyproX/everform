@@ -1,5 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut, type User } from 'firebase/auth';
+import {
+  deleteUser,
+  getRedirectResult,
+  onAuthStateChanged,
+  reauthenticateWithPopup,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   applyAISuggestionToHabits,
   calculateDailyProgress,
@@ -34,6 +43,7 @@ import {
   type UserProfile,
   type AppUser,
 } from '../core';
+import { executeGoogleIdentityDeletion } from '../core/accountDeletion';
 import { clearUserDraftsAndPrefs } from '../hooks/useUserDraft';
 import { setAnalyticsProfileOptOut, trackEvent } from '../services/analytics';
 import { readPreAuthLegalAck, writeSessionHint } from '../services/consent';
@@ -811,6 +821,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const uid = activeUidRef.current;
       writeSessionHint(false);
       if (uid) clearUserDraftsAndPrefs(uid);
+      webStorage.removeItem('habimora_widget_snapshot');
       await apiLogout();
       if (activeAuthProviderRef.current === 'password' && !auth.currentUser) {
         activeUidRef.current = null;
@@ -1508,6 +1519,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         showToast(translate(lang, 'toastx.deletePartialLocked', { sections: failedSections.join(', ') }));
         return;
       }
+      // Step 2: Delete Google Firebase Auth identity (never treat signOut as deletion)
+      if (auth.currentUser?.uid === uid) {
+        const identityOutcome = await executeGoogleIdentityDeletion(auth.currentUser, {
+          deleteUser: (u) => deleteUser(u),
+          reauthenticate: (u) => reauthenticateWithPopup(u, googleProvider, popupResolver).then(() => undefined),
+        });
+        if (identityOutcome.status !== 'deleted') {
+          await serverDataRepository
+            .deleteAllUserData(uid, {
+              phase: 'firebase_failed',
+              error: `Firebase Auth deletion incomplete: ${identityOutcome.errorCode || identityOutcome.status}`,
+            })
+            .catch(() => undefined);
+          showToast(identityOutcome.userMessage);
+          return;
+        }
+      }
+      // Step 3: Complete server-side deletion cleanup (local store & sessions)
       try {
         await serverDataRepository.deleteAllUserData(uid, { phase: 'complete' });
       } catch {
@@ -1516,6 +1545,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return;
         }
       }
+      // Step 4: Purge local device caches & reset client auth state
       const keys = [
         'profile', 'habits', 'entries', 'sync_queue', 'spaces', 'routines', 'goals', 'focus',
         'journal', 'reminders', 'subscription', 'public_profile', 'features_queue',
@@ -1537,13 +1567,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       webStorage.removeItem(`habimora_notif_history_${uid}`);
       webStorage.removeItem('habimora_widget_snapshot');
       await apiLogout();
-      if (auth.currentUser) {
-        await signOut(auth);
-      } else {
-        activeUidRef.current = null;
-        activeAuthProviderRef.current = 'google';
-        setUser(null);
-      }
+      activeUidRef.current = null;
+      activeAuthProviderRef.current = 'google';
+      setUser(null);
+      setProfile(null);
+      setHabits([]);
+      setEntries([]);
     });
   }, [showToast, user]);
 

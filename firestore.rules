@@ -330,17 +330,13 @@ service cloud.firestore {
         ])
         && data.userId == userId
         && data.userId == request.auth.uid
-        && data.planId in ['free', 'pro_monthly', 'pro_yearly']
-        && data.status in ['active', 'canceling', 'canceled']
+        && data.planId == 'free'
+        && data.status == 'active'
+        && data.priceAmount == 0
         && data.currency == 'USD'
-        && (!('renewsAt' in data) || data.renewsAt == null || isValidIso(data.renewsAt))
-        && data.cancelAtPeriodEnd is bool
-        && data.provider in ['free_release', 'web_sandbox']
-        && (
-          (data.planId == 'free' && data.priceAmount == 0 && (!('renewsAt' in data) || data.renewsAt == null))
-          || (data.planId == 'pro_monthly' && data.priceAmount == 3.99 && ('renewsAt' in data) && isValidIso(data.renewsAt))
-          || (data.planId == 'pro_yearly' && data.priceAmount == 24.99 && ('renewsAt' in data) && isValidIso(data.renewsAt))
-        )
+        && (!('renewsAt' in data) || data.renewsAt == null)
+        && data.cancelAtPeriodEnd == false
+        && data.provider == 'free_release'
         && isValidIso(data.updatedAt);
     }
 
@@ -1022,6 +1018,33 @@ service cloud.firestore {
           ]);
         allow delete: if isValidId(userId) && isValidDateKey(dateId) && isVerifiedOwner(userId);
       }
+
+      // Private AI Coaching Chat Threads (strictly owner-only)
+      match /aiChats/{threadId} {
+        allow get: if isValidId(userId) && isValidId(threadId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(threadId) && isVerifiedOwner(userId)
+          && incoming().keys().hasAll(['id', 'userId', 'title', 'messages', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'userId', 'title', 'messages', 'createdAt', 'updatedAt'])
+          && incoming().id == threadId
+          && incoming().userId == userId
+          && incoming().userId == request.auth.uid
+          && incoming().title is string && incoming().title.size() > 0 && incoming().title.size() <= 80
+          && incoming().messages is list && incoming().messages.size() <= 60
+          && isValidIso(incoming().createdAt)
+          && isValidIso(incoming().updatedAt);
+        allow update: if isValidId(userId) && isValidId(threadId) && isVerifiedOwner(userId)
+          && incoming().keys().hasAll(['id', 'userId', 'title', 'messages', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['id', 'userId', 'title', 'messages', 'createdAt', 'updatedAt'])
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().title is string && incoming().title.size() > 0 && incoming().title.size() <= 80
+          && incoming().messages is list && incoming().messages.size() <= 60
+          && isValidIso(incoming().updatedAt)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'messages', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(threadId) && isVerifiedOwner(userId);
+      }
     }
 
     // ---- Opt-In Public Discovery Profiles (NO emails, journals, spaces, or history) ----
@@ -1122,6 +1145,35 @@ service cloud.firestore {
     // ---- Write-only Safety Reports ----
     match /reports/{reportId} {
       allow create: if isValidId(reportId) && isVerified() && isValidReport(incoming(), reportId);
+    }
+
+    // ---- Server-Only Collections (Firebase Admin SDK access exclusively) ----
+    match /usernames/{usernameKey} {
+      allow read, write: if false;
+    }
+
+    match /authAccounts/{uid} {
+      allow read, write: if false;
+    }
+
+    match /authSessions/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    match /adminSessions/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    match /accountDeletions/{uid} {
+      allow read, write: if false;
+    }
+
+    match /analyticsDaily/{dayKey} {
+      allow read, write: if false;
+    }
+
+    match /appReviews/{reviewId} {
+      allow read, write: if false;
     }
   }
 }

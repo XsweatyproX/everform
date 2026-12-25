@@ -104,11 +104,26 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
+          }
+          // Security guard: fail build if internal prompt/spec documents appear in public/dist assets
+          const forbiddenPattern = /^(Paste_|\..*)|(\.(md|sql|env|txt|prompt))$/i;
+          for (const checkDir of [
+            path.resolve(import.meta.dirname, 'public/assets/aistudio'),
+            path.resolve(distDir, 'assets/aistudio'),
+          ]) {
+            if (!fs.existsSync(checkDir)) continue;
+            const entries = fs.readdirSync(checkDir);
+            const leaks = entries.filter((name) => forbiddenPattern.test(name));
+            if (leaks.length > 0) {
+              throw new Error(
+                `Blocked build: internal document(s) detected in public asset directory (${checkDir}): ${leaks.join(', ')}`
+              );
+            }
           }
         },
       },
@@ -136,7 +151,7 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

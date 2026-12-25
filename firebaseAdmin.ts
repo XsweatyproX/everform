@@ -16,14 +16,124 @@ export interface AdminContext {
   db: Firestore;
 }
 
+export interface FirebaseAdminDiagnostics {
+  configured: boolean;
+  initialized: boolean;
+  credentialSource: 'env_json' | 'adc_path' | 'none';
+  errorCode:
+    | null
+    | 'missing_project_id'
+    | 'not_configured'
+    | 'invalid_json'
+    | 'missing_fields'
+    | 'project_mismatch'
+    | 'init_error';
+}
+
+export function isStrictProductionRuntime(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NODE_ENV === 'production' || env.VERCEL === '1' || env.VERCEL === 'true';
+}
+
+export function validateServiceAccountJson(
+  rawJson: string,
+  expectedProjectId?: string
+):
+  | { ok: true; projectId: string; clientEmail: string; privateKey: string }
+  | { ok: false; errorCode: 'invalid_json' | 'missing_fields' | 'project_mismatch' } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { ok: false, errorCode: 'invalid_json' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, errorCode: 'missing_fields' };
+  }
+  const obj = parsed as Record<string, unknown>;
+  const clientEmail = typeof obj.client_email === 'string' ? obj.client_email.trim() : '';
+  const privateKey = typeof obj.private_key === 'string' ? obj.private_key : '';
+  const projectId = typeof obj.project_id === 'string' ? obj.project_id.trim() : '';
+  if (!clientEmail || !privateKey) {
+    return { ok: false, errorCode: 'missing_fields' };
+  }
+  if (expectedProjectId && projectId && projectId !== expectedProjectId) {
+    return { ok: false, errorCode: 'project_mismatch' };
+  }
+  return {
+    ok: true,
+    projectId: projectId || expectedProjectId || '',
+    clientEmail,
+    privateKey: privateKey.replace(/\\n/g, '\n'),
+  };
+}
+
 let cachedContext: AdminContext | null = null;
 let initialized = false;
+let lastErrorCode: FirebaseAdminDiagnostics['errorCode'] = null;
+let lastCredentialSource: FirebaseAdminDiagnostics['credentialSource'] = 'none';
+
+export function resetFirebaseAdminCacheForTests(): void {
+  cachedContext = null;
+  initialized = false;
+  lastErrorCode = null;
+  lastCredentialSource = 'none';
+}
+
+export function getFirebaseAdminConfigDiagnostics(
+  projectId: string,
+  env: NodeJS.ProcessEnv = process.env
+): FirebaseAdminDiagnostics {
+  const rawJson = env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim() || '';
+  const adcPath = env.GOOGLE_APPLICATION_CREDENTIALS?.trim() || '';
+
+  if (!projectId) {
+    return {
+      configured: false,
+      initialized: false,
+      credentialSource: rawJson ? 'env_json' : adcPath ? 'adc_path' : 'none',
+      errorCode: 'missing_project_id',
+    };
+  }
+  if (!rawJson && !adcPath) {
+    return {
+      configured: false,
+      initialized: false,
+      credentialSource: 'none',
+      errorCode: 'not_configured',
+    };
+  }
+  if (rawJson) {
+    const validated = validateServiceAccountJson(rawJson, projectId);
+    if (!validated.ok) {
+      return {
+        configured: false,
+        initialized: false,
+        credentialSource: 'env_json',
+        errorCode: validated.errorCode,
+      };
+    }
+    return {
+      configured: true,
+      initialized: Boolean(cachedContext),
+      credentialSource: 'env_json',
+      errorCode: cachedContext ? null : lastErrorCode,
+    };
+  }
+  return {
+    configured: true,
+    initialized: Boolean(cachedContext),
+    credentialSource: 'adc_path',
+    errorCode: cachedContext ? null : lastErrorCode,
+  };
+}
 
 export function getFirebaseAdmin(projectId: string, databaseId: string): AdminContext | null {
   if (initialized) return cachedContext;
   initialized = true;
 
   if (!projectId) {
+    lastErrorCode = 'missing_project_id';
+    lastCredentialSource = 'none';
     console.warn('[firebaseAdmin] Missing FIREBASE_PROJECT_ID; Admin SDK disabled.');
     return null;
   }
@@ -32,8 +142,10 @@ export function getFirebaseAdmin(projectId: string, databaseId: string): AdminCo
   const adcPath = process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
 
   if (!rawJson && !adcPath) {
+    lastErrorCode = 'not_configured';
+    lastCredentialSource = 'none';
     console.warn(
-      '[firebaseAdmin] No service-account credentials configured (FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS). Group invite redemption (POST /api/groups/join) is paused cleanly (HTTP 503) and /groupInvites/{code} reads remain restricted to owners only.'
+      '[firebaseAdmin] No service-account credentials configured (FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS). Durable server persistence and group invite redemption will fail closed in production (HTTP 503).'
     );
     return null;
   }
@@ -42,25 +154,25 @@ export function getFirebaseAdmin(projectId: string, databaseId: string): AdminCo
     let app: App;
     if (getApps().length > 0) {
       app = getApps()[0];
+      lastCredentialSource = rawJson ? 'env_json' : 'adc_path';
     } else if (rawJson) {
-      const parsed = JSON.parse(rawJson) as {
-        project_id?: string;
-        client_email?: string;
-        private_key?: string;
-      };
-      if (!parsed.client_email || !parsed.private_key) {
-        console.warn('[firebaseAdmin] FIREBASE_SERVICE_ACCOUNT_JSON is missing required fields; Admin SDK disabled.');
+      lastCredentialSource = 'env_json';
+      const validated = validateServiceAccountJson(rawJson, projectId);
+      if (!validated.ok) {
+        lastErrorCode = validated.errorCode;
+        console.warn(`[firebaseAdmin] Invalid FIREBASE_SERVICE_ACCOUNT_JSON (${validated.errorCode}); Admin SDK disabled.`);
         return null;
       }
       app = initializeApp({
         credential: cert({
-          projectId: parsed.project_id || projectId,
-          clientEmail: parsed.client_email,
-          privateKey: parsed.private_key.replace(/\\n/g, '\n'),
+          projectId: validated.projectId,
+          clientEmail: validated.clientEmail,
+          privateKey: validated.privateKey,
         }),
-        projectId: parsed.project_id || projectId,
+        projectId: validated.projectId,
       });
     } else {
+      lastCredentialSource = 'adc_path';
       app = initializeApp({
         credential: applicationDefault(),
         projectId,
@@ -69,8 +181,11 @@ export function getFirebaseAdmin(projectId: string, databaseId: string): AdminCo
 
     const db = databaseId && databaseId !== '(default)' ? getFirestore(app, databaseId) : getFirestore(app);
     cachedContext = { app, db };
+    lastErrorCode = null;
+    void lastCredentialSource;
     return cachedContext;
   } catch (err) {
+    lastErrorCode = 'init_error';
     console.error('[firebaseAdmin] Failed to initialize Admin SDK:', err instanceof Error ? err.name : 'unknown');
     cachedContext = null;
     return null;

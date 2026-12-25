@@ -9,19 +9,42 @@ import { GoogleGenAI } from '@google/genai';
 import {
   createLocalMemoryRateLimiter,
   createRateLimitStore,
+  getRateLimitConfigDiagnostics,
   RATE_LIMIT_POLICIES,
   runUpstashConnectionDiagnostic,
 } from './rateLimit.ts';
-import { getFirebaseAdmin, redeemGroupInviteWithAdmin } from './firebaseAdmin.ts';
+import {
+  getFirebaseAdmin,
+  getFirebaseAdminConfigDiagnostics,
+  isStrictProductionRuntime,
+  redeemGroupInviteWithAdmin,
+} from './firebaseAdmin.ts';
+import { createDistributedSecurityStore } from './redisSecurityStore.ts';
+import {
+  batchReorderHabitsInFirestore,
+  clearCollectionFromFirestore,
+  ConflictError,
+  deleteCollectionItemFromFirestore,
+  deleteSingletonDocFromFirestore,
+  getAllFeatureDataFromFirestore,
+  getAllHealthDataFromFirestore,
+  getAllWellnessDataFromFirestore,
+  getAllWorkoutDataFromFirestore,
+  getProfileFromFirestore,
+  listCollectionFromFirestore,
+  listCollectionPageFromFirestore,
+  OwnershipError,
+  saveProfileToFirestore,
+  saveSingletonDocToFirestore,
+  ServiceUnavailableError,
+  upsertCollectionItemToFirestore,
+} from './firestoreDataRepo.ts';
 import {
   authStorage,
   hashPassword,
   verifyPassword,
   hashRecoveryKey,
   generateRawRecoveryKey,
-  checkFailedAttemptLockout,
-  recordFailedAttempt,
-  clearFailedAttempts,
 } from './serverAuth.ts';
 import {
   normalizeUsername,
@@ -37,19 +60,60 @@ app.set('trust proxy', 1);
 
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
+const isVercelRuntime = process.env.VERCEL === '1' || process.env.VERCEL === 'true';
+const strictProd = isStrictProductionRuntime();
+const cookieOnlyAuth = process.env.COOKIE_ONLY_AUTH === 'true';
 
 // Load only the public Firebase projectId & databaseId for ID-token verification and Firestore REST
-let FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || '';
-let FIRESTORE_DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || '(default)';
+// Env vars always take precedence so Preview/Staging can isolate from firebase-applet-config.json.
+const envProjectId = (process.env.FIREBASE_PROJECT_ID || '').trim();
+const envDatabaseId = (process.env.FIRESTORE_DATABASE_ID || '').trim();
+let FIREBASE_PROJECT_ID = envProjectId;
+let FIRESTORE_DATABASE_ID = envDatabaseId || '(default)';
 try {
   const rawCfg = fs.readFileSync(path.resolve(process.cwd(), 'firebase-applet-config.json'), 'utf-8');
   const parsed = JSON.parse(rawCfg) as { projectId?: string; firestoreDatabaseId?: string };
-  if (!FIREBASE_PROJECT_ID) FIREBASE_PROJECT_ID = String(parsed.projectId || '');
-  if (parsed.firestoreDatabaseId) FIRESTORE_DATABASE_ID = String(parsed.firestoreDatabaseId);
+  const fileProjectId = String(parsed.projectId || '').trim();
+  const fileDatabaseId = String(parsed.firestoreDatabaseId || '').trim();
+  if (!envProjectId && fileProjectId) {
+    FIREBASE_PROJECT_ID = fileProjectId;
+  }
+  if (!envDatabaseId && fileDatabaseId && (!envProjectId || envProjectId === fileProjectId)) {
+    FIRESTORE_DATABASE_ID = fileDatabaseId;
+  }
 } catch {
   // Keep env-provided values
 }
+if (process.env.VERCEL_ENV === 'preview' && FIREBASE_PROJECT_ID === 'ageless-pointer-2skhn') {
+  console.warn(
+    '[isolation] Warning: VERCEL_ENV=preview is configured to use the shared Firebase project ID. Set FIREBASE_PROJECT_ID and FIRESTORE_DATABASE_ID for an isolated staging project.'
+  );
+}
 const adminCtx = getFirebaseAdmin(FIREBASE_PROJECT_ID, FIRESTORE_DATABASE_ID);
+const securityStore = createDistributedSecurityStore(strictProd);
+
+function requireDurableDb(_req: express.Request, res: express.Response, next: express.NextFunction) {
+  if (strictProd && !adminCtx) {
+    return res.status(503).json({
+      error: 'Service temporarily unavailable. Please try again shortly.',
+    });
+  }
+  return next();
+}
+
+function handleDurableError(res: express.Response, err: unknown, fallbackMessage = 'Service temporarily unavailable. Please try again shortly.') {
+  if (err instanceof OwnershipError) {
+    return res.status(403).json({ error: err.message });
+  }
+  if (err instanceof ConflictError) {
+    return res.status(409).json({ error: err.message });
+  }
+  if (err instanceof ServiceUnavailableError) {
+    return res.status(503).json({ error: err.message });
+  }
+  console.error('[durableStore] Operation failed:', err instanceof Error ? err.name : 'unknown');
+  return res.status(503).json({ error: fallbackMessage });
+}
 
 // Canonical server-side membership catalog — initial release grants full free access to every user
 const CANONICAL_PLANS = [
@@ -69,8 +133,8 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=()');
 
-  // Enable HSTS only in production (never break local HTTP dev)
-  if (isProd) {
+  // Enable HSTS only in strict production (never break local HTTP dev)
+  if (strictProd) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
 
@@ -80,13 +144,13 @@ app.use((req, res, next) => {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    isProd
+    strictProd
       ? "script-src 'self' https://apis.google.com https://accounts.google.com"
       : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://accounts.google.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
-    isProd
+    strictProd
       ? "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com"
       : "connect-src 'self' ws://localhost:* ws://127.0.0.1:* https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com wss://*.firebaseio.com",
     "frame-src 'self' https://accounts.google.com https://*.firebaseapp.com",
@@ -166,7 +230,7 @@ declare global {
   namespace Express {
     interface Request {
       authUser?: VerifiedAuthUser;
-      habimoraUser?: { uid: string; username?: string; authProvider: 'password' | 'google' };
+      habimoraUser?: { uid: string; username?: string; authProvider: 'password' | 'google'; emailVerified?: boolean };
     }
   }
 }
@@ -182,7 +246,7 @@ function parseCookies(header: string | undefined): Record<string, string> {
 }
 
 function setSessionCookie(res: express.Response, req: express.Request, token: string) {
-  const isHttps = isProd || req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const isHttps = strictProd || req.secure || req.headers['x-forwarded-proto'] === 'https';
   const sameSite = isHttps ? 'None' : 'Lax';
   const secure = isHttps ? '; Secure; Partitioned' : '';
   const maxAge = 30 * 24 * 60 * 60;
@@ -193,7 +257,7 @@ function setSessionCookie(res: express.Response, req: express.Request, token: st
 }
 
 function clearSessionCookie(res: express.Response, req: express.Request) {
-  const isHttps = isProd || req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const isHttps = strictProd || req.secure || req.headers['x-forwarded-proto'] === 'https';
   const sameSite = isHttps ? 'None' : 'Lax';
   const secure = isHttps ? '; Secure; Partitioned' : '';
   res.setHeader(
@@ -236,48 +300,184 @@ app.use('/api', (req, res, next) => {
 });
 
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_PAYLOAD_DEPTH = 6;
+const MAX_PAYLOAD_KEYS = 80;
+const MAX_ARRAY_ITEMS = 200;
+const DEFAULT_MAX_STRING_LEN = 8000;
+
+function isPlainObject(input: unknown): input is Record<string, unknown> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
+  const proto = Object.getPrototypeOf(input);
+  return proto === Object.prototype || proto === null;
+}
+
+function hasDangerousOwnKeyDeep(input: unknown, depth = 0): boolean {
+  if (depth > MAX_PAYLOAD_DEPTH) return true;
+  if (Array.isArray(input)) {
+    if (input.length > MAX_ARRAY_ITEMS) return true;
+    return input.some((item) => hasDangerousOwnKeyDeep(item, depth + 1));
+  }
+  if (isPlainObject(input)) {
+    const keys = Object.getOwnPropertyNames(input);
+    if (keys.length > MAX_PAYLOAD_KEYS) return true;
+    for (const k of keys) {
+      if (DANGEROUS_KEYS.has(k)) return true;
+      if (hasDangerousOwnKeyDeep(input[k], depth + 1)) return true;
+    }
+  }
+  return false;
+}
+
+function sanitizeValueDeep(
+  input: unknown,
+  maxStringLen: number,
+  depth = 0
+): { ok: true; value: unknown } | { ok: false; error: string } {
+  if (depth > MAX_PAYLOAD_DEPTH) {
+    return { ok: false, error: 'Payload nesting exceeds maximum allowed depth.' };
+  }
+  if (input === null || input === undefined) {
+    return { ok: true, value: input };
+  }
+  if (typeof input === 'boolean') {
+    return { ok: true, value: input };
+  }
+  if (typeof input === 'number') {
+    if (!Number.isFinite(input)) {
+      return { ok: false, error: 'Numeric payload values must be finite.' };
+    }
+    return { ok: true, value: input };
+  }
+  if (typeof input === 'string') {
+    if (input.length > maxStringLen) {
+      return { ok: false, error: 'Payload string field exceeds maximum allowed length.' };
+    }
+    return { ok: true, value: input };
+  }
+  if (Array.isArray(input)) {
+    if (input.length > MAX_ARRAY_ITEMS) {
+      return { ok: false, error: 'Payload array exceeds maximum allowed length.' };
+    }
+    const out: unknown[] = [];
+    for (const item of input) {
+      const res = sanitizeValueDeep(item, maxStringLen, depth + 1);
+      if (!res.ok) return res;
+      out.push(res.value);
+    }
+    return { ok: true, value: out };
+  }
+  if (isPlainObject(input)) {
+    const keys = Object.getOwnPropertyNames(input);
+    if (keys.length > MAX_PAYLOAD_KEYS) {
+      return { ok: false, error: 'Payload object contains too many fields.' };
+    }
+    const out: Record<string, unknown> = {};
+    for (const k of keys) {
+      if (DANGEROUS_KEYS.has(k)) continue;
+      if (k.length === 0 || k.length > 80) {
+        return { ok: false, error: 'Payload contains an invalid field name.' };
+      }
+      const res = sanitizeValueDeep(input[k], maxStringLen, depth + 1);
+      if (!res.ok) return res;
+      out[k] = res.value;
+    }
+    return { ok: true, value: out };
+  }
+  return { ok: false, error: 'Unsupported payload value type.' };
+}
+
 function stripDangerousKeys(input: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
-  for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+  if (!isPlainObject(input)) return out;
+  for (const [k, v] of Object.entries(input)) {
     if (DANGEROUS_KEYS.has(k)) continue;
-    out[k] = v;
+    const cleaned = sanitizeValueDeep(v, DEFAULT_MAX_STRING_LEN, 1);
+    if (cleaned.ok) out[k] = cleaned.value;
   }
   return out;
+}
+
+function validateDataPayload(
+  input: unknown,
+  allowedKeys: ReadonlySet<string>,
+  uid: string,
+  options: { maxStringLenByKey?: Record<string, number>; defaultMaxStringLen?: number } = {}
+): { ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string } {
+  if (!isPlainObject(input)) {
+    return { ok: false, status: 400, error: 'Payload must be a JSON object.' };
+  }
+  if (hasDangerousOwnKeyDeep(input)) {
+    return { ok: false, status: 400, error: 'Payload contains disallowed or oversized properties.' };
+  }
+  if (typeof input.userId === 'string' && input.userId !== uid) {
+    return { ok: false, status: 403, error: 'Cross-account data modification is forbidden.' };
+  }
+  const defaultMaxLen = options.defaultMaxStringLen ?? DEFAULT_MAX_STRING_LEN;
+  const out: Record<string, unknown> = {};
+  for (const k of Object.getOwnPropertyNames(input)) {
+    if (DANGEROUS_KEYS.has(k)) continue;
+    if (!allowedKeys.has(k)) {
+      return { ok: false, status: 400, error: `Unexpected field in payload: ${k.slice(0, 40)}.` };
+    }
+    const maxLen = options.maxStringLenByKey?.[k] ?? defaultMaxLen;
+    const cleaned = sanitizeValueDeep(input[k], maxLen, 1);
+    if (!cleaned.ok) {
+      return { ok: false, status: 400, error: cleaned.error };
+    }
+    out[k] = cleaned.value;
+  }
+  return { ok: true, data: out };
+}
+
+function extractSessionToken(req: express.Request): string | undefined {
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies['habimora_session'];
+  const customHeaderToken = typeof req.headers['x-habimora-session'] === 'string' ? req.headers['x-habimora-session'].trim() : undefined;
+  const authHeader = req.headers.authorization;
+  let bearerToken: string | undefined;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    bearerToken = authHeader.slice(7).trim();
+  }
+  const candidate = cookieToken || customHeaderToken || (bearerToken?.startsWith('hbm_ses_') ? bearerToken : undefined);
+  return candidate && candidate.startsWith('hbm_ses_') ? candidate : undefined;
 }
 
 async function getAuthenticatedUser(
   req: express.Request,
   options: { allowLockedDeletionRetry?: boolean } = {}
-): Promise<{ uid: string; username?: string; authProvider: 'password' | 'google' } | null> {
-  const cookies = parseCookies(req.headers.cookie);
-  const cookieToken = cookies['habimora_session'];
-  const customHeaderToken = typeof req.headers['x-habimora-session'] === 'string' ? req.headers['x-habimora-session'] : undefined;
+): Promise<{ uid: string; username?: string; authProvider: 'password' | 'google'; emailVerified: boolean } | null> {
   const authHeader = req.headers.authorization;
   let bearerToken: string | undefined;
   if (authHeader && authHeader.startsWith('Bearer ')) {
     bearerToken = authHeader.slice(7).trim();
   }
 
-  const sessionToken = cookieToken || customHeaderToken || (bearerToken?.startsWith('hbm_ses_') ? bearerToken : undefined);
-  if (sessionToken && sessionToken.startsWith('hbm_ses_')) {
-    const sess = await authStorage.getSession(sessionToken, adminCtx?.db || null, options);
+  const sessionToken = extractSessionToken(req);
+  if (sessionToken) {
+    const sess = await authStorage.getSession(sessionToken, adminCtx?.db || null, {
+      ...options,
+      strictProd,
+    });
     if (sess) {
-      return { uid: sess.uid, username: sess.username, authProvider: 'password' };
+      return { uid: sess.uid, username: sess.username, authProvider: 'password', emailVerified: false };
     }
   }
 
   if (bearerToken && bearerToken.split('.').length === 3) {
     const verified = await verifyFirebaseIdToken(bearerToken);
     if (verified) {
-      if (!options.allowLockedDeletionRetry && authStorage.isAccountDeletionLocked(verified.uid)) {
+      const locked = strictProd && adminCtx
+        ? await authStorage.isAccountDeletionLockedDurable(verified.uid, adminCtx.db, strictProd)
+        : authStorage.isAccountDeletionLocked(verified.uid);
+      if (!options.allowLockedDeletionRetry && locked) {
         return null;
       }
-      const linked = await authStorage.findAccountByUid(verified.uid, adminCtx?.db || null);
+      const linked = await authStorage.findAccountByUid(verified.uid, adminCtx?.db || null, strictProd);
       return {
         uid: verified.uid,
         username: linked?.username,
         authProvider: 'google',
+        emailVerified: Boolean(verified.emailVerified),
       };
     }
   }
@@ -287,17 +487,25 @@ async function getAuthenticatedUser(
 
 async function requireAnyAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
   const isDeletionRetry = req.method === 'DELETE' && req.path === '/api/data/account';
-  const user = await getAuthenticatedUser(req, { allowLockedDeletionRetry: isDeletionRetry });
+  let user: Awaited<ReturnType<typeof getAuthenticatedUser>>;
+  try {
+    user = await getAuthenticatedUser(req, { allowLockedDeletionRetry: isDeletionRetry });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
   if (!user) {
     return res.status(401).json({ error: 'Authentication required. Please sign in to continue.' });
   }
-  if (!isDeletionRetry && authStorage.isAccountDeletionLocked(user.uid)) {
+  const locked = strictProd && adminCtx
+    ? await authStorage.isAccountDeletionLockedDurable(user.uid, adminCtx.db, strictProd).catch(() => true)
+    : authStorage.isAccountDeletionLocked(user.uid);
+  if (!isDeletionRetry && locked) {
     return res.status(403).json({
       error: 'This account is currently pending permanent deletion and cannot be accessed.',
     });
   }
   req.habimoraUser = user;
-  req.authUser = { uid: user.uid, emailVerified: true };
+  req.authUser = { uid: user.uid, emailVerified: Boolean(user.emailVerified) };
   return next();
 }
 
@@ -367,7 +575,7 @@ async function requireFirebaseAuth(req: express.Request, res: express.Response, 
 }
 
 // ---- Layered Shared Rate Limiting (Upstash Redis REST when configured, memory fallback otherwise) ----
-const rateLimitStore = createRateLimitStore(isProd);
+const rateLimitStore = createRateLimitStore(strictProd);
 
 async function enforceLimit(
   res: express.Response,
@@ -554,7 +762,7 @@ function sanitizeActions(raw: unknown): Array<Record<string, unknown>> {
 // ---- Habimora Username & Password Authentication APIs ----
 
 // Live username availability check
-app.get('/api/auth/check-username', apiIpRateLimit, async (req, res) => {
+app.get('/api/auth/check-username', apiIpRateLimit, requireDurableDb, async (req, res) => {
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const allowed = await enforceLimit(res, `chk_user:ip:${ip}`, 60, 'Too many checks. Please slow down.');
   if (!allowed) return;
@@ -565,16 +773,19 @@ app.get('/api/auth/check-username', apiIpRateLimit, async (req, res) => {
     return res.json({ available: false, error: val.error, message: val.message });
   }
 
-  const available = await authStorage.isUsernameAvailable(val.normalized, adminCtx?.db || null);
-  if (!available) {
-    return res.json({ available: false, error: 'taken', message: 'Username already taken' });
+  try {
+    const available = await authStorage.isUsernameAvailable(val.normalized, adminCtx?.db || null, strictProd);
+    if (!available) {
+      return res.json({ available: false, error: 'taken', message: 'Username already taken' });
+    }
+    return res.json({ available: true, normalized: val.normalized, message: 'Username available ✓' });
+  } catch (err) {
+    return handleDurableError(res, err);
   }
-
-  return res.json({ available: true, normalized: val.normalized, message: 'Username available ✓' });
 });
 
 // Account Registration
-app.post('/api/auth/register', authIpRateLimit, async (req, res) => {
+app.post('/api/auth/register', authIpRateLimit, requireDurableDb, async (req, res) => {
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const allowed = await enforceLimit(
     res,
@@ -609,7 +820,8 @@ app.post('/api/auth/register', authIpRateLimit, async (req, res) => {
       username.trim(),
       passwordHash,
       recoveryKeyHash,
-      adminCtx?.db || null
+      adminCtx?.db || null,
+      strictProd
     );
 
     const session = await authStorage.createSession(
@@ -617,7 +829,8 @@ app.post('/api/auth/register', authIpRateLimit, async (req, res) => {
       account.username,
       ip,
       req.headers['user-agent'],
-      adminCtx?.db || null
+      adminCtx?.db || null,
+      strictProd
     );
 
     setSessionCookie(res, req, session.token);
@@ -646,7 +859,11 @@ app.post('/api/auth/register', authIpRateLimit, async (req, res) => {
       createdAt: now,
       updatedAt: now,
     };
-    await authStorage.saveUserProfile(uid, defaultProfile);
+    if (adminCtx) {
+      await saveProfileToFirestore(adminCtx.db, uid, defaultProfile, { force: true });
+    } else {
+      await authStorage.saveUserProfile(uid, defaultProfile);
+    }
 
     return res.status(201).json({
       ok: true,
@@ -657,19 +874,22 @@ app.post('/api/auth/register', authIpRateLimit, async (req, res) => {
         authProvider: 'password',
       },
       recoveryKey: rawRecoveryKey,
-      token: session.token,
+      ...(cookieOnlyAuth ? {} : { token: session.token }),
     });
   } catch (err: unknown) {
     if (err && typeof err === 'object' && (err as { code?: string }).code === 'USERNAME_TAKEN') {
       return res.status(409).json({ error: 'Username already taken.' });
     }
-    console.error('Registration error:', err);
+    if (err instanceof ServiceUnavailableError) {
+      return res.status(503).json({ error: err.message });
+    }
+    console.error('Registration error:', err instanceof Error ? err.name : 'unknown');
     return res.status(500).json({ error: 'Unable to create account right now. Please try again.' });
   }
 });
 
 // Account Login
-app.post('/api/auth/login', authIpRateLimit, async (req, res) => {
+app.post('/api/auth/login', authIpRateLimit, requireDurableDb, async (req, res) => {
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const allowed = await enforceLimit(res, `login:ip:${ip}`, 30, 'Too many login requests. Please wait a minute.');
   if (!allowed) return;
@@ -680,92 +900,119 @@ app.post('/api/auth/login', authIpRateLimit, async (req, res) => {
   }
 
   const normalized = normalizeUsername(username);
-  const ipLockout = checkFailedAttemptLockout(`ip:${ip}`);
+  const ipLockout = await securityStore.checkLockout(`ip:${ip}`);
+  if (ipLockout.unavailable) {
+    return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+  }
   if (ipLockout.locked) {
     return res.status(429).json({
       error: `Too many failed attempts from your IP. Please try again in ${ipLockout.retryAfterSec} seconds.`,
     });
   }
 
-  const userLockout = checkFailedAttemptLockout(`user:${normalized}`);
+  const userLockout = await securityStore.checkLockout(`user:${normalized}`);
+  if (userLockout.unavailable) {
+    return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+  }
   if (userLockout.locked) {
     return res.status(429).json({
       error: `Too many failed login attempts for this account. Please wait ${userLockout.retryAfterSec} seconds or use your recovery key.`,
     });
   }
 
-  const account = await authStorage.findAccountByUsername(normalized, adminCtx?.db || null);
-  const GENERIC_ERROR = 'Invalid username or password. Please check your credentials and try again.';
+  try {
+    const account = await authStorage.findAccountByUsername(normalized, adminCtx?.db || null, strictProd);
+    const GENERIC_ERROR = 'Invalid username or password. Please check your credentials and try again.';
 
-  if (!account) {
-    recordFailedAttempt(`ip:${ip}`);
-    recordFailedAttempt(`user:${normalized}`);
-    return res.status(401).json({ error: GENERIC_ERROR });
-  }
+    if (!account) {
+      const f1 = await securityStore.recordFailure(`ip:${ip}`);
+      const f2 = await securityStore.recordFailure(`user:${normalized}`);
+      if (f1.unavailable || f2.unavailable) {
+        return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+      }
+      return res.status(401).json({ error: GENERIC_ERROR });
+    }
 
-  const valid = await verifyPassword(password, account.passwordHash);
-  if (!valid) {
-    recordFailedAttempt(`ip:${ip}`);
-    recordFailedAttempt(`user:${normalized}`);
-    return res.status(401).json({ error: GENERIC_ERROR });
-  }
+    const valid = await verifyPassword(password, account.passwordHash);
+    if (!valid) {
+      const f1 = await securityStore.recordFailure(`ip:${ip}`);
+      const f2 = await securityStore.recordFailure(`user:${normalized}`);
+      if (f1.unavailable || f2.unavailable) {
+        return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+      }
+      return res.status(401).json({ error: GENERIC_ERROR });
+    }
 
-  clearFailedAttempts(`ip:${ip}`);
-  clearFailedAttempts(`user:${normalized}`);
+    await securityStore.clearFailures(`ip:${ip}`);
+    await securityStore.clearFailures(`user:${normalized}`);
 
-  if (authStorage.isAccountDeletionLocked(account.uid)) {
-    return res.status(403).json({
-      error: 'This account is currently pending permanent deletion and cannot be accessed.',
+    const locked = strictProd && adminCtx
+      ? await authStorage.isAccountDeletionLockedDurable(account.uid, adminCtx.db, strictProd)
+      : authStorage.isAccountDeletionLocked(account.uid);
+    if (locked) {
+      return res.status(403).json({
+        error: 'This account is currently pending permanent deletion and cannot be accessed.',
+      });
+    }
+
+    const session = await authStorage.createSession(
+      account.uid,
+      account.username,
+      ip,
+      req.headers['user-agent'],
+      adminCtx?.db || null,
+      strictProd
+    );
+
+    setSessionCookie(res, req, session.token);
+
+    return res.json({
+      ok: true,
+      user: {
+        uid: account.uid,
+        username: account.username,
+        displayName: account.username,
+        authProvider: 'password',
+      },
+      ...(cookieOnlyAuth ? {} : { token: session.token }),
     });
+  } catch (err) {
+    return handleDurableError(res, err);
   }
-
-  const session = await authStorage.createSession(
-    account.uid,
-    account.username,
-    ip,
-    req.headers['user-agent'],
-    adminCtx?.db || null
-  );
-
-  setSessionCookie(res, req, session.token);
-
-  return res.json({
-    ok: true,
-    user: {
-      uid: account.uid,
-      username: account.username,
-      displayName: account.username,
-      authProvider: 'password',
-    },
-    token: session.token,
-  });
 });
 
 // Get Current Session
-app.get('/api/auth/session', async (req, res) => {
-  const user = await getAuthenticatedUser(req);
-  if (!user) {
-    return res.status(401).json({ ok: false, error: 'Not authenticated.' });
-  }
-  if (authStorage.isAccountDeletionLocked(user.uid)) {
-    return res.status(403).json({
-      ok: false,
-      error: 'This account is currently pending permanent deletion and cannot be accessed.',
+app.get('/api/auth/session', apiIpRateLimit, async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ ok: false, error: 'Not authenticated.' });
+    }
+    const locked = strictProd && adminCtx
+      ? await authStorage.isAccountDeletionLockedDurable(user.uid, adminCtx.db, strictProd)
+      : authStorage.isAccountDeletionLocked(user.uid);
+    if (locked) {
+      return res.status(403).json({
+        ok: false,
+        error: 'This account is currently pending permanent deletion and cannot be accessed.',
+      });
+    }
+    return res.json({
+      ok: true,
+      user: {
+        uid: user.uid,
+        username: user.username || null,
+        displayName: user.username || 'Habimora User',
+        authProvider: user.authProvider,
+      },
     });
+  } catch (err) {
+    return handleDurableError(res, err);
   }
-  return res.json({
-    ok: true,
-    user: {
-      uid: user.uid,
-      username: user.username || null,
-      displayName: user.username || 'Habimora User',
-      authProvider: user.authProvider,
-    },
-  });
 });
 
 // Logout
-app.post('/api/auth/logout', async (req, res) => {
+app.post('/api/auth/logout', apiIpRateLimit, async (req, res) => {
   const cookies = parseCookies(req.headers.cookie);
   const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
   const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
@@ -776,15 +1023,20 @@ app.post('/api/auth/logout', async (req, res) => {
       tokensToDelete.add(candidate);
     }
   }
-  for (const token of tokensToDelete) {
-    await authStorage.deleteSession(token, adminCtx?.db || null);
+  try {
+    for (const token of tokensToDelete) {
+      await authStorage.deleteSession(token, adminCtx?.db || null, strictProd);
+    }
+  } catch (err) {
+    clearSessionCookie(res, req);
+    return handleDurableError(res, err);
   }
   clearSessionCookie(res, req);
   return res.json({ ok: true });
 });
 
 // Change Username
-app.post('/api/auth/change-username', requireAnyAuth, async (req, res) => {
+app.post('/api/auth/change-username', requireDurableDb, requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
   const allowed = await enforceLimit(res, `chg_user:uid:${uid}`, 10, 'Too many attempts. Please wait a minute.');
   if (!allowed) return;
@@ -794,46 +1046,64 @@ app.post('/api/auth/change-username', requireAnyAuth, async (req, res) => {
     return res.status(400).json({ error: 'New username and current password are required.' });
   }
 
-  const account = await authStorage.findAccountByUid(uid, adminCtx?.db || null);
-  if (!account) {
-    return res.status(404).json({ error: 'No username and password login is linked to this account yet.' });
-  }
-
-  const lockout = checkFailedAttemptLockout(`chg:${uid}`);
-  if (lockout.locked) {
-    return res.status(429).json({ error: `Too many failed password checks. Try again in ${lockout.retryAfterSec} seconds.` });
-  }
-  const valid = await verifyPassword(currentPassword, account.passwordHash);
-  if (!valid) {
-    recordFailedAttempt(`chg:${uid}`);
-    return res.status(401).json({ error: 'Incorrect current password.' });
-  }
-  clearFailedAttempts(`chg:${uid}`);
-
-  const val = validateUsername(newUsername);
-  if (!val.valid) {
-    return res.status(400).json({ error: val.message });
-  }
-
   try {
-    const updated = await authStorage.changeUsername(uid, newUsername.trim(), adminCtx?.db || null);
-    const existingUserData = await authStorage.getUserData(uid);
-    if (existingUserData.profile) {
-      existingUserData.profile.username = updated.username;
-      existingUserData.profile.updatedAt = new Date().toISOString();
-      await authStorage.saveUserProfile(uid, existingUserData.profile);
+    const account = await authStorage.findAccountByUid(uid, adminCtx?.db || null, strictProd);
+    if (!account) {
+      return res.status(404).json({ error: 'No username and password login is linked to this account yet.' });
+    }
+
+    const lockout = await securityStore.checkLockout(`chg:${uid}`);
+    if (lockout.unavailable) {
+      return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+    }
+    if (lockout.locked) {
+      return res.status(429).json({ error: `Too many failed password checks. Try again in ${lockout.retryAfterSec} seconds.` });
+    }
+    const valid = await verifyPassword(currentPassword, account.passwordHash);
+    if (!valid) {
+      const failRes = await securityStore.recordFailure(`chg:${uid}`);
+      if (failRes.unavailable) {
+        return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+      }
+      return res.status(401).json({ error: 'Incorrect current password.' });
+    }
+    await securityStore.clearFailures(`chg:${uid}`);
+
+    const val = validateUsername(newUsername);
+    if (!val.valid) {
+      return res.status(400).json({ error: val.message });
+    }
+
+    const updated = await authStorage.changeUsername(uid, newUsername.trim(), adminCtx?.db || null, strictProd);
+    if (adminCtx) {
+      const existingProfile = await getProfileFromFirestore(adminCtx.db, uid);
+      if (existingProfile) {
+        await saveProfileToFirestore(
+          adminCtx.db,
+          uid,
+          { ...existingProfile, username: updated.username },
+          { force: true }
+        );
+      }
+    } else {
+      const existingUserData = await authStorage.getUserData(uid);
+      if (existingUserData.profile) {
+        existingUserData.profile.username = updated.username;
+        existingUserData.profile.updatedAt = new Date().toISOString();
+        await authStorage.saveUserProfile(uid, existingUserData.profile);
+      }
     }
     return res.json({ ok: true, username: updated.username });
   } catch (err: unknown) {
     if (err && typeof err === 'object' && (err as { code?: string }).code === 'USERNAME_TAKEN') {
       return res.status(409).json({ error: 'Username already taken.' });
     }
-    return res.status(500).json({ error: 'Unable to change username right now.' });
+    return handleDurableError(res, err, 'Unable to change username right now.');
   }
 });
 
 // Change Password
-app.post('/api/auth/change-password', requireAnyAuth, async (req, res) => {
+app.post('/api/auth/change-password', requireDurableDb, requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
   const allowed = await enforceLimit(res, `chg_pwd:uid:${uid}`, 10, 'Too many attempts. Please wait a minute.');
   if (!allowed) return;
@@ -843,34 +1113,45 @@ app.post('/api/auth/change-password', requireAnyAuth, async (req, res) => {
     return res.status(400).json({ error: 'Current password and new password are required.' });
   }
 
-  const account = await authStorage.findAccountByUid(uid, adminCtx?.db || null);
-  if (!account) {
-    return res.status(404).json({ error: 'No username and password login is linked to this account yet.' });
-  }
+  try {
+    const account = await authStorage.findAccountByUid(uid, adminCtx?.db || null, strictProd);
+    if (!account) {
+      return res.status(404).json({ error: 'No username and password login is linked to this account yet.' });
+    }
 
-  const lockout = checkFailedAttemptLockout(`chg:${uid}`);
-  if (lockout.locked) {
-    return res.status(429).json({ error: `Too many failed password checks. Try again in ${lockout.retryAfterSec} seconds.` });
-  }
-  const valid = await verifyPassword(currentPassword, account.passwordHash);
-  if (!valid) {
-    recordFailedAttempt(`chg:${uid}`);
-    return res.status(401).json({ error: 'Incorrect current password.' });
-  }
-  clearFailedAttempts(`chg:${uid}`);
+    const lockout = await securityStore.checkLockout(`chg:${uid}`);
+    if (lockout.unavailable) {
+      return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+    }
+    if (lockout.locked) {
+      return res.status(429).json({ error: `Too many failed password checks. Try again in ${lockout.retryAfterSec} seconds.` });
+    }
+    const valid = await verifyPassword(currentPassword, account.passwordHash);
+    if (!valid) {
+      const failRes = await securityStore.recordFailure(`chg:${uid}`);
+      if (failRes.unavailable) {
+        return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+      }
+      return res.status(401).json({ error: 'Incorrect current password.' });
+    }
+    await securityStore.clearFailures(`chg:${uid}`);
 
-  const val = validatePasswordStrength(newPassword);
-  if (!val.valid) {
-    return res.status(400).json({ error: val.feedback[0] || 'New password does not meet security requirements.' });
-  }
+    const val = validatePasswordStrength(newPassword);
+    if (!val.valid) {
+      return res.status(400).json({ error: val.feedback[0] || 'New password does not meet security requirements.' });
+    }
 
-  const newHash = await hashPassword(newPassword);
-  await authStorage.updatePassword(uid, newHash, adminCtx?.db || null);
-  return res.json({ ok: true });
+    const newHash = await hashPassword(newPassword);
+    await authStorage.updatePassword(uid, newHash, adminCtx?.db || null, strictProd);
+    await authStorage.revokeAllSessionsForUser(uid, adminCtx?.db || null, extractSessionToken(req), strictProd);
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
-// Link Google/Apple account with a Username and Password
-app.post('/api/auth/link-username', requireAnyAuth, async (req, res) => {
+// Link Google account with a Username and Password
+app.post('/api/auth/link-username', requireDurableDb, requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const allowed = await enforceLimit(res, `link_user:ip:${ip}:${uid}`, 10, 'Too many requests. Please wait a minute.');
@@ -892,7 +1173,7 @@ app.post('/api/auth/link-username', requireAnyAuth, async (req, res) => {
   }
 
   try {
-    const existingAccount = await authStorage.findAccountByUid(uid, adminCtx?.db || null);
+    const existingAccount = await authStorage.findAccountByUid(uid, adminCtx?.db || null, strictProd);
     if (existingAccount) {
       return res.status(400).json({ error: 'Account already has credentials configured.' });
     }
@@ -907,10 +1188,10 @@ app.post('/api/auth/link-username', requireAnyAuth, async (req, res) => {
       trimmedUsername,
       passwordHash,
       recoveryKeyHash,
-      adminCtx?.db || null
+      adminCtx?.db || null,
+      strictProd
     );
 
-    // Seed initial user data (strictly forced to authenticated uid) so username/password sign-in mirrors OAuth state
     const now = new Date().toISOString();
     if (initialData && typeof initialData === 'object' && !Array.isArray(initialData)) {
       const seed = initialData as {
@@ -919,26 +1200,40 @@ app.post('/api/auth/link-username', requireAnyAuth, async (req, res) => {
         entries?: Array<Record<string, unknown>>;
       };
       if (seed.profile && typeof seed.profile === 'object' && !Array.isArray(seed.profile)) {
-        await authStorage.saveUserProfile(uid, {
-          ...seed.profile,
-          userId: uid,
-          username: trimmedUsername,
-          updatedAt: now,
-        });
+        const nextProfile = { ...seed.profile, userId: uid, username: trimmedUsername, updatedAt: now };
+        if (adminCtx) {
+          await saveProfileToFirestore(adminCtx.db, uid, nextProfile, { force: true });
+        } else {
+          await authStorage.saveUserProfile(uid, nextProfile);
+        }
       }
       if (Array.isArray(seed.habits)) {
         const sanitizedHabits = seed.habits
           .filter((h) => h && typeof h === 'object' && typeof h.id === 'string')
           .slice(0, 500)
           .map((h) => ({ ...h, userId: uid }));
-        await authStorage.saveHabits(uid, sanitizedHabits);
+        if (adminCtx) {
+          for (const h of sanitizedHabits) {
+            const id = sanitizeId((h as { id?: unknown }).id);
+            if (id) await upsertCollectionItemToFirestore(adminCtx.db, uid, 'habits', id, h, { force: true });
+          }
+        } else {
+          await authStorage.saveHabits(uid, sanitizedHabits);
+        }
       }
       if (Array.isArray(seed.entries)) {
         const sanitizedEntries = seed.entries
           .filter((e) => e && typeof e === 'object' && typeof e.id === 'string')
-          .slice(0, 5000)
+          .slice(0, 2000)
           .map((e) => ({ ...e, userId: uid }));
-        await authStorage.saveEntries(uid, sanitizedEntries);
+        if (adminCtx) {
+          for (const e of sanitizedEntries) {
+            const id = sanitizeId((e as { id?: unknown }).id);
+            if (id) await upsertCollectionItemToFirestore(adminCtx.db, uid, 'entries', id, e, { force: true });
+          }
+        } else {
+          await authStorage.saveEntries(uid, sanitizedEntries);
+        }
       }
     }
 
@@ -954,10 +1249,11 @@ app.post('/api/auth/link-username', requireAnyAuth, async (req, res) => {
     if (err && typeof err === 'object' && (err as { code?: string }).code === 'ACCOUNT_EXISTS') {
       return res.status(400).json({ error: 'Account already has credentials configured.' });
     }
-    return res.status(500).json({ error: 'Unable to set username and password right now.' });
+    return handleDurableError(res, err, 'Unable to set username and password right now.');
   }
 });
-app.post('/api/auth/reset-password', authIpRateLimit, async (req, res) => {
+
+app.post('/api/auth/reset-password', authIpRateLimit, requireDurableDb, async (req, res) => {
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const allowed = await enforceLimit(
     res,
@@ -978,16 +1274,24 @@ app.post('/api/auth/reset-password', authIpRateLimit, async (req, res) => {
     return res.status(400).json({ error: pwdVal.feedback[0] || 'Password does not meet minimum security requirements.' });
   }
 
-  const resetLockout = checkFailedAttemptLockout(`reset:${ip}`);
+  const resetLockout = await securityStore.checkLockout(`reset:${ip}`);
+  if (resetLockout.unavailable) {
+    return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+  }
   if (resetLockout.locked) {
     return res.status(429).json({ error: `Too many failed reset attempts. Please try again in ${resetLockout.retryAfterSec} seconds.` });
   }
   try {
-    const existingAccount = await authStorage.findAccountByUsername(normalizeUsername(username), adminCtx?.db || null);
-    if (existingAccount && authStorage.isAccountDeletionLocked(existingAccount.uid)) {
-      return res.status(403).json({
-        error: 'This account is currently pending permanent deletion and cannot be accessed.',
-      });
+    const existingAccount = await authStorage.findAccountByUsername(normalizeUsername(username), adminCtx?.db || null, strictProd);
+    if (existingAccount) {
+      const locked = strictProd && adminCtx
+        ? await authStorage.isAccountDeletionLockedDurable(existingAccount.uid, adminCtx.db, strictProd)
+        : authStorage.isAccountDeletionLocked(existingAccount.uid);
+      if (locked) {
+        return res.status(403).json({
+          error: 'This account is currently pending permanent deletion and cannot be accessed.',
+        });
+      }
     }
     const newPasswordHash = await hashPassword(newPassword);
     const newRawRecoveryKey = generateRawRecoveryKey();
@@ -998,16 +1302,19 @@ app.post('/api/auth/reset-password', authIpRateLimit, async (req, res) => {
       recoveryKey,
       newPasswordHash,
       newRecoveryKeyHash,
-      adminCtx?.db || null
+      adminCtx?.db || null,
+      strictProd
     );
-    clearFailedAttempts(`reset:${ip}`);
+    await securityStore.clearFailures(`reset:${ip}`);
+    await authStorage.revokeAllSessionsForUser(uid, adminCtx?.db || null, undefined, strictProd);
 
     const session = await authStorage.createSession(
       uid,
       realUsername,
       ip,
       req.headers['user-agent'],
-      adminCtx?.db || null
+      adminCtx?.db || null,
+      strictProd
     );
     setSessionCookie(res, req, session.token);
 
@@ -1020,174 +1327,333 @@ app.post('/api/auth/reset-password', authIpRateLimit, async (req, res) => {
         authProvider: 'password',
       },
       newRecoveryKey: newRawRecoveryKey,
-      token: session.token,
+      ...(cookieOnlyAuth ? {} : { token: session.token }),
     });
-  } catch {
-    recordFailedAttempt(`reset:${ip}`);
+  } catch (err) {
+    if (err instanceof ServiceUnavailableError) {
+      return res.status(503).json({ error: err.message });
+    }
+    const failRes = await securityStore.recordFailure(`reset:${ip}`);
+    if (failRes.unavailable) {
+      return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+    }
     return res.status(400).json({ error: 'Invalid recovery credentials. Please verify your username and recovery key.' });
   }
 });
 
 // ---- User Data Synchronization APIs (for Password Accounts & Server Persistence) ----
+app.use('/api/data', apiIpRateLimit);
+app.use('/api/data', requireDurableDb);
+
+const PROFILE_ALLOWED_KEYS = new Set([
+  'userId', 'displayName', 'avatarUrl', 'timezone', 'weekStartsOn', 'theme',
+  'onboardingCompleted', 'goals', 'preferredStartTime', 'preferredTimeOfDay',
+  'startingHabitCount', 'aiCoachingEnabled', 'aiAllowHabitContext',
+  'aiAllowJournalContext', 'aiAllowHealthContext', 'restDaysPerWeek', 'streakProtectionsRemaining',
+  'username', 'authProvider',
+  'acceptedTermsVersion', 'acceptedPrivacyVersion', 'acceptedLegalAt', 'analyticsOptOut',
+  'weightUnit', 'celebrationPrefs', 'prNotificationsEnabled', 'homeWidgets', 'linkedWorkoutHabitId',
+  'createdAt', 'updatedAt',
+]);
+
+const HABIT_ALLOWED_KEYS = new Set([
+  'id', 'userId', 'name', 'description', 'reason', 'categoryId', 'icon', 'accent',
+  'habitType', 'targetValue', 'targetUnit', 'frequencyType', 'scheduleConfig',
+  'startDate', 'endDate', 'status', 'sortOrder', 'isFavorite', 'pausedFrom',
+  'reminderEnabled', 'reminderTime', 'createdAt', 'updatedAt',
+]);
+
+const ENTRY_ALLOWED_KEYS = new Set([
+  'id', 'userId', 'habitId', 'entryDate', 'recordedValue',
+  'targetValueSnapshot', 'completionStatus', 'completedAt', 'note', 'updatedAt',
+]);
+
 app.get('/api/data/profile', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const data = await authStorage.getUserData(uid);
-  return res.json({ profile: data.profile || null });
+  try {
+    if (adminCtx) {
+      const profile = await getProfileFromFirestore(adminCtx.db, uid);
+      return res.json({ profile });
+    }
+    const data = await authStorage.getUserData(uid);
+    return res.json({ profile: data.profile || null });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/profile', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const profile = req.body;
-  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) {
-    return res.status(400).json({ error: 'Invalid profile data.' });
+  const validated = validateDataPayload(req.body, PROFILE_ALLOWED_KEYS, uid, {
+    defaultMaxStringLen: 600,
+  });
+  if (!validated.ok) {
+    return res.status(validated.status).json({ error: validated.error });
   }
-  const sanitized = { ...stripDangerousKeys(profile), userId: uid, updatedAt: new Date().toISOString() };
-  await authStorage.saveUserProfile(uid, sanitized);
-  return res.json({ ok: true });
+  const clientUpdatedAt = validated.data.updatedAt;
+  const sanitized = { ...validated.data, userId: uid, updatedAt: new Date().toISOString() };
+  try {
+    if (adminCtx) {
+      await saveProfileToFirestore(adminCtx.db, uid, sanitized, { clientUpdatedAt });
+    } else {
+      await authStorage.saveUserProfile(uid, sanitized);
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.get('/api/data/habits', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const data = await authStorage.getUserData(uid);
-  return res.json({ habits: data.habits || [] });
+  const limitParam = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+  const startAfterId = typeof req.query.startAfter === 'string' ? sanitizeId(req.query.startAfter) ?? undefined : undefined;
+  try {
+    if (adminCtx) {
+      const page = await listCollectionPageFromFirestore(adminCtx.db, uid, 'habits', {
+        limit: limitParam,
+        startAfterId,
+      });
+      return res.json({ habits: page.items, hasMore: page.hasMore, nextCursor: page.nextCursor });
+    }
+    const data = await authStorage.getUserData(uid);
+    return res.json({ habits: data.habits || [], hasMore: false, nextCursor: null });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/habits', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const habit = req.body;
-  const habitId = sanitizeId(habit?.id);
-  if (!habit || typeof habit !== 'object' || Array.isArray(habit) || !habitId) {
-    return res.status(400).json({ error: 'Invalid habit data.' });
+  const validated = validateDataPayload(req.body, HABIT_ALLOWED_KEYS, uid, {
+    defaultMaxStringLen: 400,
+  });
+  if (!validated.ok) {
+    return res.status(validated.status).json({ error: validated.error });
   }
-  const data = await authStorage.getUserData(uid);
-  const current = (data.habits || []).slice();
-  const sanitized = { ...stripDangerousKeys(habit), id: habitId, userId: uid, updatedAt: new Date().toISOString() };
-  const idx = current.findIndex((h) => h.id === habitId);
-  if (idx >= 0) {
-    current[idx] = sanitized;
-  } else {
-    if (current.length >= 500) {
-      return res.status(400).json({ error: 'Maximum habit limit reached (500).' });
+  const habitId = sanitizeId(validated.data.id);
+  if (!habitId) {
+    return res.status(400).json({ error: 'Invalid habit ID.' });
+  }
+  const clientUpdatedAt = validated.data.updatedAt;
+  const sanitized = { ...validated.data, id: habitId, userId: uid, updatedAt: new Date().toISOString() };
+  try {
+    if (adminCtx) {
+      await upsertCollectionItemToFirestore(adminCtx.db, uid, 'habits', habitId, sanitized, { clientUpdatedAt });
+      return res.json({ ok: true });
     }
-    current.push(sanitized);
+    const data = await authStorage.getUserData(uid);
+    const current = (data.habits || []).slice();
+    const idx = current.findIndex((h) => h.id === habitId);
+    if (idx >= 0) {
+      current[idx] = sanitized;
+    } else {
+      if (current.length >= 500) {
+        return res.status(400).json({ error: 'Maximum habit limit reached (500).' });
+      }
+      current.push(sanitized);
+    }
+    await authStorage.saveHabits(uid, current);
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
   }
-  await authStorage.saveHabits(uid, current);
-  return res.json({ ok: true });
 });
 
 app.delete('/api/data/habits/:id', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const habitId = req.params.id;
-  const data = await authStorage.getUserData(uid);
-  const current = (data.habits || []).filter((h) => h.id !== habitId);
-  await authStorage.saveHabits(uid, current);
-  return res.json({ ok: true });
+  const habitId = sanitizeId(req.params.id);
+  if (!habitId) {
+    return res.status(400).json({ error: 'Invalid habit ID.' });
+  }
+  try {
+    if (adminCtx) {
+      await deleteCollectionItemFromFirestore(adminCtx.db, uid, 'habits', habitId);
+      return res.json({ ok: true });
+    }
+    const data = await authStorage.getUserData(uid);
+    const current = (data.habits || []).filter((h) => h.id !== habitId);
+    await authStorage.saveHabits(uid, current);
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.get('/api/data/entries', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const data = await authStorage.getUserData(uid);
-  return res.json({ entries: data.entries || [] });
+  const limitParam = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+  const startAfterId = typeof req.query.startAfter === 'string' ? sanitizeId(req.query.startAfter) ?? undefined : undefined;
+  try {
+    if (adminCtx) {
+      const page = await listCollectionPageFromFirestore(adminCtx.db, uid, 'entries', {
+        limit: limitParam,
+        startAfterId,
+      });
+      return res.json({ entries: page.items, hasMore: page.hasMore, nextCursor: page.nextCursor });
+    }
+    const data = await authStorage.getUserData(uid);
+    return res.json({ entries: data.entries || [], hasMore: false, nextCursor: null });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/entries', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const entry = req.body;
-  const entryId = sanitizeId(entry?.id);
-  if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !entryId) {
-    return res.status(400).json({ error: 'Invalid entry data.' });
+  const validated = validateDataPayload(req.body, ENTRY_ALLOWED_KEYS, uid, {
+    defaultMaxStringLen: 600,
+  });
+  if (!validated.ok) {
+    return res.status(validated.status).json({ error: validated.error });
   }
-  const data = await authStorage.getUserData(uid);
-  const current = (data.entries || []).slice();
-  const sanitized = { ...stripDangerousKeys(entry), id: entryId, userId: uid, updatedAt: new Date().toISOString() };
-  const idx = current.findIndex((e) => e.id === entryId);
-  if (idx >= 0) {
-    current[idx] = sanitized;
-  } else {
-    current.push(sanitized);
+  const entryId = sanitizeId(validated.data.id);
+  if (!entryId) {
+    return res.status(400).json({ error: 'Invalid entry ID.' });
   }
-  await authStorage.saveEntries(uid, current.slice(-10000));
-  return res.json({ ok: true });
+  const clientUpdatedAt = validated.data.updatedAt;
+  const sanitized = { ...validated.data, id: entryId, userId: uid, updatedAt: new Date().toISOString() };
+  try {
+    if (adminCtx) {
+      await upsertCollectionItemToFirestore(adminCtx.db, uid, 'entries', entryId, sanitized, { clientUpdatedAt });
+      return res.json({ ok: true });
+    }
+    const data = await authStorage.getUserData(uid);
+    const current = (data.entries || []).slice();
+    const idx = current.findIndex((e) => e.id === entryId);
+    if (idx >= 0) {
+      current[idx] = sanitized;
+    } else {
+      current.push(sanitized);
+    }
+    await authStorage.saveEntries(uid, current.slice(-10000));
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.delete('/api/data/entries/:id', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const entryId = req.params.id;
-  const data = await authStorage.getUserData(uid);
-  const current = (data.entries || []).filter((e) => e.id !== entryId);
-  await authStorage.saveEntries(uid, current);
-  return res.json({ ok: true });
+  const entryId = sanitizeId(req.params.id);
+  if (!entryId) {
+    return res.status(400).json({ error: 'Invalid entry ID.' });
+  }
+  try {
+    if (adminCtx) {
+      await deleteCollectionItemFromFirestore(adminCtx.db, uid, 'entries', entryId);
+      return res.json({ ok: true });
+    }
+    const data = await authStorage.getUserData(uid);
+    const current = (data.entries || []).filter((e) => e.id !== entryId);
+    await authStorage.saveEntries(uid, current);
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/reorder-habits', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
   const updates = req.body?.updates;
-  if (!Array.isArray(updates)) {
+  if (!Array.isArray(updates) || updates.length > 500) {
     return res.status(400).json({ error: 'Invalid reorder array.' });
   }
-  const data = await authStorage.getUserData(uid);
-  const habits = data.habits || [];
-  const orderMap = new Map<string, number>();
+  const safeUpdates: Array<{ id: string; sortOrder: number }> = [];
   for (const u of updates) {
-    if (u && typeof u.id === 'string' && typeof u.sortOrder === 'number') {
-      orderMap.set(u.id, u.sortOrder);
+    if (!isPlainObject(u)) continue;
+    const id = sanitizeId(u.id);
+    if (id && typeof u.sortOrder === 'number' && Number.isFinite(u.sortOrder) && u.sortOrder >= 0 && u.sortOrder <= 10000) {
+      safeUpdates.push({ id, sortOrder: u.sortOrder });
     }
   }
-  for (const h of habits) {
-    if (orderMap.has(String(h.id))) {
-      h.sortOrder = orderMap.get(String(h.id))!;
+  try {
+    if (adminCtx) {
+      await batchReorderHabitsInFirestore(adminCtx.db, uid, safeUpdates);
+      return res.json({ ok: true });
     }
+    const data = await authStorage.getUserData(uid);
+    const habits = data.habits || [];
+    const orderMap = new Map(safeUpdates.map((u) => [u.id, u.sortOrder]));
+    for (const h of habits) {
+      if (orderMap.has(String(h.id))) {
+        h.sortOrder = orderMap.get(String(h.id))!;
+      }
+    }
+    await authStorage.saveHabits(uid, habits);
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
   }
-  await authStorage.saveHabits(uid, habits);
-  return res.json({ ok: true });
 });
 
 app.delete('/api/data/account', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const linkedAccount = await authStorage.findAccountByUid(uid, adminCtx?.db || null);
-  const provider: 'password' | 'google' | 'google_linked' =
-    req.habimoraUser!.authProvider === 'google'
-      ? linkedAccount
-        ? 'google_linked'
-        : 'google'
-      : 'password';
-  const phase = typeof req.body?.phase === 'string' ? req.body.phase : 'complete';
-  if (phase === 'firebase_failed' || phase === 'neon_failed') {
-    const errText =
-      typeof req.body?.error === 'string'
-        ? req.body.error
-        : phase === 'firebase_failed'
-          ? 'Firebase deletion did not complete.'
-          : 'Database deletion did not complete.';
-    const state = authStorage.markDeletionState(uid, provider, phase, errText);
+  try {
+    const linkedAccount = await authStorage.findAccountByUid(uid, adminCtx?.db || null, strictProd);
+    const provider: 'password' | 'google' | 'google_linked' =
+      req.habimoraUser!.authProvider === 'google'
+        ? linkedAccount
+          ? 'google_linked'
+          : 'google'
+        : 'password';
+    const phase = typeof req.body?.phase === 'string' ? req.body.phase : 'complete';
+    if (
+      phase === 'firebase_failed' ||
+      phase === 'neon_failed' ||
+      phase === 'identity_deletion_pending' ||
+      phase === 'failed_retryable'
+    ) {
+      const errText =
+        typeof req.body?.error === 'string'
+          ? req.body.error
+          : phase === 'firebase_failed'
+            ? 'Firebase deletion did not complete.'
+            : 'Database deletion did not complete.';
+      const state = adminCtx
+        ? await authStorage.setDeletionStateDurable(uid, provider, phase, adminCtx.db, {
+            errorCode: 'client_reported_failure',
+            strictProd,
+          })
+        : authStorage.markDeletionState(uid, provider, phase, errText);
+      return res.json({
+        ok: true,
+        deletionState: state.state,
+        firebaseAdminAvailable: Boolean(adminCtx),
+        firebaseAuthServerVerified: false,
+      });
+    }
+    const outcome = await authStorage.deleteUserData(uid, adminCtx?.db || null, {
+      strictProd,
+      provider,
+    });
+    await securityStore.cleanupUserSecurityKeys([
+      `chg:${uid}`,
+      ...(linkedAccount?.normalizedUsername ? [`user:${linkedAccount.normalizedUsername}`] : []),
+    ]);
+    if (outcome.state !== 'completed') {
+      return res.status(502).json({
+        ok: false,
+        deletionState: outcome.state,
+        localDeleted: outcome.localDeleted,
+        firestoreCleanupVerified: outcome.firestoreCleanupVerified,
+        firebaseAdminAvailable: Boolean(adminCtx),
+        firebaseAuthServerVerified: false,
+        error: outcome.error || 'Account deletion did not complete across all systems. Please retry.',
+      });
+    }
+    clearSessionCookie(res, req);
     return res.json({
       ok: true,
-      deletionState: state.state,
-      firebaseAdminAvailable: Boolean(adminCtx),
-      firebaseAuthServerVerified: false,
-    });
-  }
-  const outcome = await authStorage.deleteUserData(uid, adminCtx?.db || null);
-  if (outcome.state !== 'completed') {
-    return res.status(502).json({
-      ok: false,
       deletionState: outcome.state,
       localDeleted: outcome.localDeleted,
       firestoreCleanupVerified: outcome.firestoreCleanupVerified,
       firebaseAdminAvailable: Boolean(adminCtx),
       firebaseAuthServerVerified: false,
-      error: outcome.error || 'Account deletion did not complete across all systems. Please retry.',
     });
+  } catch (err) {
+    return handleDurableError(res, err);
   }
-  clearSessionCookie(res, req);
-  return res.json({
-    ok: true,
-    deletionState: outcome.state,
-    localDeleted: outcome.localDeleted,
-    firestoreCleanupVerified: outcome.firestoreCleanupVerified,
-    firebaseAdminAvailable: Boolean(adminCtx),
-    firebaseAuthServerVerified: false,
-  });
 });
 
 const WORKOUT_COLLECTIONS = new Set([
@@ -1198,15 +1664,42 @@ const WORKOUT_COLLECTIONS = new Set([
 ] as const);
 type WorkoutServerCollection = 'workoutRoutines' | 'customExercises' | 'workoutSessions' | 'workoutSchedules';
 
+const WORKOUT_ALLOWED_KEYS: Record<WorkoutServerCollection, ReadonlySet<string>> = {
+  workoutRoutines: new Set([
+    'id', 'userId', 'name', 'description', 'collection', 'estimatedMinutes',
+    'scheduledWeekdays', 'isPremade', 'archived', 'exercises', 'createdAt', 'updatedAt',
+  ]),
+  customExercises: new Set([
+    'id', 'userId', 'name', 'primaryMuscles', 'secondaryMuscles', 'equipment',
+    'trackingType', 'category', 'difficulty', 'instructions', 'formCues',
+    'variations', 'isCustom', 'createdAt', 'updatedAt',
+  ]),
+  workoutSessions: new Set([
+    'id', 'userId', 'routineId', 'routineNameSnapshot', 'scheduleDateKey',
+    'startedAt', 'endedAt', 'elapsedActiveSec', 'pausedAtMs', 'resumedAtMs',
+    'status', 'notes', 'linkedHabitId', 'exercises', 'updatedAt',
+  ]),
+  workoutSchedules: new Set([
+    'id', 'userId', 'dateKey', 'routineId', 'routineNameSnapshot', 'status', 'sessionId', 'updatedAt',
+  ]),
+};
+
 app.get('/api/data/workouts', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const data = await authStorage.getUserData(uid);
-  return res.json({
-    workoutRoutines: data.workoutRoutines || [],
-    customExercises: data.customExercises || [],
-    workoutSessions: data.workoutSessions || [],
-    workoutSchedules: data.workoutSchedules || [],
-  });
+  try {
+    if (adminCtx) {
+      return res.json(await getAllWorkoutDataFromFirestore(adminCtx.db, uid));
+    }
+    const data = await authStorage.getUserData(uid);
+    return res.json({
+      workoutRoutines: data.workoutRoutines || [],
+      customExercises: data.customExercises || [],
+      workoutSessions: data.workoutSessions || [],
+      workoutSchedules: data.workoutSchedules || [],
+    });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/workouts/:collection', requireAnyAuth, async (req, res) => {
@@ -1215,22 +1708,33 @@ app.post('/api/data/workouts/:collection', requireAnyAuth, async (req, res) => {
   if (!WORKOUT_COLLECTIONS.has(collection)) {
     return res.status(400).json({ error: 'Invalid workout collection.' });
   }
-  const item = req.body;
-  const itemId = sanitizeId(item?.id);
-  if (!item || typeof item !== 'object' || Array.isArray(item) || !itemId) {
-    return res.status(400).json({ error: 'Invalid workout item.' });
+  const validated = validateDataPayload(req.body, WORKOUT_ALLOWED_KEYS[collection], uid, {
+    defaultMaxStringLen: 1000,
+  });
+  if (!validated.ok) {
+    return res.status(validated.status).json({ error: validated.error });
   }
-  const data = await authStorage.getUserData(uid);
-  const current = (data[collection] || []).slice();
-  const sanitized = { ...stripDangerousKeys(item), id: itemId, userId: uid, updatedAt: new Date().toISOString() };
-  const idx = current.findIndex((x) => x.id === itemId);
-  if (idx >= 0) {
-    current[idx] = sanitized;
-  } else {
-    current.push(sanitized);
+  const itemId = sanitizeId(validated.data.id);
+  if (!itemId) {
+    return res.status(400).json({ error: 'Invalid workout item ID.' });
   }
-  await authStorage.saveWorkoutCollection(uid, collection, current.slice(-5000));
-  return res.json({ ok: true });
+  const clientUpdatedAt = validated.data.updatedAt;
+  const sanitized = { ...validated.data, id: itemId, userId: uid, updatedAt: new Date().toISOString() };
+  try {
+    if (adminCtx) {
+      await upsertCollectionItemToFirestore(adminCtx.db, uid, collection, itemId, sanitized, { clientUpdatedAt });
+      return res.json({ ok: true });
+    }
+    const data = await authStorage.getUserData(uid);
+    const current = (data[collection] || []).slice();
+    const idx = current.findIndex((x) => x.id === itemId);
+    if (idx >= 0) current[idx] = sanitized;
+    else current.push(sanitized);
+    await authStorage.saveWorkoutCollection(uid, collection, current.slice(-5000));
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.delete('/api/data/workouts/:collection/:id', requireAnyAuth, async (req, res) => {
@@ -1239,11 +1743,22 @@ app.delete('/api/data/workouts/:collection/:id', requireAnyAuth, async (req, res
   if (!WORKOUT_COLLECTIONS.has(collection)) {
     return res.status(400).json({ error: 'Invalid workout collection.' });
   }
-  const itemId = req.params.id;
-  const data = await authStorage.getUserData(uid);
-  const next = (data[collection] || []).filter((x) => x.id !== itemId);
-  await authStorage.saveWorkoutCollection(uid, collection, next);
-  return res.json({ ok: true });
+  const itemId = sanitizeId(req.params.id);
+  if (!itemId) {
+    return res.status(400).json({ error: 'Invalid workout item ID.' });
+  }
+  try {
+    if (adminCtx) {
+      await deleteCollectionItemFromFirestore(adminCtx.db, uid, collection, itemId);
+      return res.json({ ok: true });
+    }
+    const data = await authStorage.getUserData(uid);
+    const next = (data[collection] || []).filter((x) => x.id !== itemId);
+    await authStorage.saveWorkoutCollection(uid, collection, next);
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 // ---- Feature, Health, Wellness & AI Chat Parity APIs ----
@@ -1259,6 +1774,53 @@ type WellnessServerCollection = 'waterLogs' | 'stepLogs' | 'sleepLogs';
 const FEATURE_DOCS = new Set(['subscription', 'publicProfile'] as const);
 type FeatureDocKey = 'subscription' | 'publicProfile';
 
+const FEATURE_COLLECTION_ALLOWED_KEYS: Record<FeatureServerCollection, ReadonlySet<string>> = {
+  spaces: new Set(['id', 'userId', 'name', 'room', 'location', 'category', 'notes', 'imageUrl', 'createdAt', 'updatedAt']),
+  routines: new Set(['id', 'userId', 'name', 'timeOfDay', 'daysOfWeek', 'steps', 'lastCompletedDate', 'totalCompletions', 'createdAt', 'updatedAt']),
+  goals: new Set([
+    'id', 'userId', 'name', 'description', 'categoryId', 'goalType', 'targetValue',
+    'currentValue', 'unit', 'deadline', 'milestones', 'linkedHabitIds', 'status', 'createdAt', 'updatedAt',
+  ]),
+  focusSessions: new Set(['id', 'userId', 'habitId', 'mode', 'durationSec', 'startedAt', 'endedAt', 'status']),
+  journal: new Set(['id', 'userId', 'entryDate', 'mood', 'energy', 'prompt', 'content', 'createdAt', 'updatedAt']),
+  blocked: new Set(['id', 'userId', 'blockedUserId', 'displayName', 'createdAt']),
+};
+
+const FEATURE_DOC_ALLOWED_KEYS: Record<FeatureDocKey, ReadonlySet<string>> = {
+  subscription: new Set(['userId', 'planId', 'status', 'priceAmount', 'currency', 'renewsAt', 'cancelAtPeriodEnd', 'provider', 'updatedAt']),
+  publicProfile: new Set(['userId', 'displayName', 'bio', 'sharedHabits', 'goals', 'ageGroup', 'discoverable', 'updatedAt']),
+};
+
+const HEALTH_COLLECTION_ALLOWED_KEYS: Record<HealthServerCollection, ReadonlySet<string>> = {
+  medications: new Set([
+    'id', 'userId', 'kind', 'name', 'dosage', 'instructions', 'notes',
+    'isEncrypted', 'scheduleType', 'daysOfWeek', 'intervalDays',
+    'reminderTimes', 'remindersEnabled', 'startDate', 'endDate',
+    'status', 'linkedHabitId', 'createdAt', 'updatedAt',
+  ]),
+  medicationLogs: new Set([
+    'id', 'userId', 'itemId', 'kind', 'entryDate', 'scheduledTime',
+    'status', 'takenAt', 'note', 'isEncrypted', 'updatedAt',
+  ]),
+  healthAuditLogs: new Set(['id', 'userId', 'action', 'targetId', 'summary', 'createdAt']),
+};
+
+const HEALTH_VAULT_ALLOWED_KEYS = new Set(['userId', 'enabled', 'saltB64', 'verifier', 'iterations', 'updatedAt']);
+
+const WELLNESS_PROFILE_ALLOWED_KEYS = new Set([
+  'userId', 'ageRange', 'activityLevel', 'preferredActivities',
+  'dailyWaterGoalMl', 'dailyStepGoal', 'stepGoalEnabled', 'waterGoalEnabled',
+  'preferredBedtime', 'preferredWakeTime', 'accessibilityNote', 'updatedAt',
+]);
+
+const WELLNESS_COLLECTION_ALLOWED_KEYS: Record<WellnessServerCollection, ReadonlySet<string>> = {
+  waterLogs: new Set(['id', 'userId', 'entryDate', 'totalMl', 'goalMl', 'entries', 'updatedAt']),
+  stepLogs: new Set(['id', 'userId', 'entryDate', 'steps', 'goalSteps', 'distanceMeters', 'source', 'dedupeKey', 'updatedAt']),
+  sleepLogs: new Set(['id', 'userId', 'entryDate', 'bedtime', 'wakeTime', 'durationMinutes', 'windDownCompleted', 'source', 'note', 'updatedAt']),
+};
+
+const AI_CHAT_ALLOWED_KEYS = new Set(['id', 'userId', 'title', 'messages', 'createdAt', 'updatedAt']);
+
 const SAFE_ID_RE = /^[A-Za-z0-9_.:-]+$/;
 
 function sanitizeId(raw: unknown): string | null {
@@ -1273,17 +1835,24 @@ function sanitizeId(raw: unknown): string | null {
 
 app.get('/api/data/features', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const data = await authStorage.getUserData(uid);
-  return res.json({
-    spaces: data.spaces || [],
-    routines: data.routines || [],
-    goals: data.goals || [],
-    focusSessions: data.focusSessions || [],
-    journal: data.journal || [],
-    blocked: data.blocked || [],
-    subscription: data.subscription || null,
-    publicProfile: data.publicProfile || null,
-  });
+  try {
+    if (adminCtx) {
+      return res.json(await getAllFeatureDataFromFirestore(adminCtx.db, uid));
+    }
+    const data = await authStorage.getUserData(uid);
+    return res.json({
+      spaces: data.spaces || [],
+      routines: data.routines || [],
+      goals: data.goals || [],
+      focusSessions: data.focusSessions || [],
+      journal: data.journal || [],
+      blocked: data.blocked || [],
+      subscription: data.subscription || null,
+      publicProfile: data.publicProfile || null,
+    });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/features/doc/:docKey', requireAnyAuth, async (req, res) => {
@@ -1292,35 +1861,48 @@ app.post('/api/data/features/doc/:docKey', requireAnyAuth, async (req, res) => {
   if (!FEATURE_DOCS.has(docKey)) {
     return res.status(400).json({ error: 'Invalid feature document.' });
   }
-  const body = req.body;
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return res.status(400).json({ error: 'Invalid document payload.' });
-  }
-  const cleanBody = stripDangerousKeys(body);
-  if (docKey === 'subscription') {
-    const requestedPlan = cleanBody.planId;
-    if (requestedPlan !== undefined && requestedPlan !== 'free') {
-      return res.status(400).json({ error: 'All Habimora features are currently free. Paid plans are disabled.' });
-    }
-    await authStorage.saveUserDoc(uid, 'subscription', {
-      userId: uid,
-      planId: 'free',
-      status: 'active',
-      priceAmount: 0,
-      currency: 'USD',
-      renewsAt: null,
-      cancelAtPeriodEnd: false,
-      provider: 'free_release',
-      updatedAt: new Date().toISOString(),
-    });
-    return res.json({ ok: true });
-  }
-  await authStorage.saveUserDoc(uid, docKey, {
-    ...cleanBody,
-    userId: uid,
-    updatedAt: new Date().toISOString(),
+  const validated = validateDataPayload(req.body, FEATURE_DOC_ALLOWED_KEYS[docKey], uid, {
+    defaultMaxStringLen: 300,
   });
-  return res.json({ ok: true });
+  if (!validated.ok) {
+    return res.status(validated.status).json({ error: validated.error });
+  }
+  const cleanBody = validated.data;
+  try {
+    if (docKey === 'subscription') {
+      const requestedPlan = cleanBody.planId;
+      if (requestedPlan !== undefined && requestedPlan !== 'free') {
+        return res.status(400).json({ error: 'All Habimora features are currently free. Paid plans are disabled.' });
+      }
+      const freeSub = {
+        userId: uid,
+        planId: 'free',
+        status: 'active',
+        priceAmount: 0,
+        currency: 'USD',
+        renewsAt: null,
+        cancelAtPeriodEnd: false,
+        provider: 'free_release',
+        updatedAt: new Date().toISOString(),
+      };
+      if (adminCtx) {
+        await saveSingletonDocToFirestore(adminCtx.db, uid, 'subscription', freeSub, { force: true });
+      } else {
+        await authStorage.saveUserDoc(uid, 'subscription', freeSub);
+      }
+      return res.json({ ok: true });
+    }
+    const clientUpdatedAt = cleanBody.updatedAt;
+    const payload = { ...cleanBody, userId: uid, updatedAt: new Date().toISOString() };
+    if (adminCtx) {
+      await saveSingletonDocToFirestore(adminCtx.db, uid, docKey, payload, { clientUpdatedAt });
+    } else {
+      await authStorage.saveUserDoc(uid, docKey, payload);
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.delete('/api/data/features/doc/:docKey', requireAnyAuth, async (req, res) => {
@@ -1329,8 +1911,16 @@ app.delete('/api/data/features/doc/:docKey', requireAnyAuth, async (req, res) =>
   if (!FEATURE_DOCS.has(docKey)) {
     return res.status(400).json({ error: 'Invalid feature document.' });
   }
-  await authStorage.deleteUserDoc(uid, docKey);
-  return res.json({ ok: true });
+  try {
+    if (adminCtx) {
+      await deleteSingletonDocFromFirestore(adminCtx.db, uid, docKey);
+    } else {
+      await authStorage.deleteUserDoc(uid, docKey);
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/features/:collection', requireAnyAuth, async (req, res) => {
@@ -1339,20 +1929,36 @@ app.post('/api/data/features/:collection', requireAnyAuth, async (req, res) => {
   if (!FEATURE_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: 'Invalid feature collection.' });
   }
-  const body = req.body as Record<string, unknown>;
-  const itemId = sanitizeId(col === 'blocked' ? body?.blockedUserId ?? body?.id : body?.id);
-  if (!body || typeof body !== 'object' || Array.isArray(body) || !itemId) {
-    return res.status(400).json({ error: 'Invalid feature item.' });
+  const validated = validateDataPayload(req.body, FEATURE_COLLECTION_ALLOWED_KEYS[col], uid, {
+    defaultMaxStringLen: col === 'journal' ? 4000 : 800,
+    maxStringLenByKey: col === 'spaces' ? { imageUrl: 220_000 } : undefined,
+  });
+  if (!validated.ok) {
+    return res.status(validated.status).json({ error: validated.error });
   }
-  const data = await authStorage.getUserData(uid);
-  const current = (data[col] || []).slice();
+  const body = validated.data;
+  const itemId = sanitizeId(col === 'blocked' ? body.blockedUserId ?? body.id : body.id);
+  if (!itemId) {
+    return res.status(400).json({ error: 'Invalid feature item ID.' });
+  }
+  const clientUpdatedAt = body.updatedAt;
   const idField = col === 'blocked' ? 'blockedUserId' : 'id';
-  const sanitized = { ...stripDangerousKeys(body), [idField]: itemId, userId: uid, updatedAt: new Date().toISOString() };
-  const idx = current.findIndex((x) => x[idField] === itemId);
-  if (idx >= 0) current[idx] = sanitized;
-  else current.push(sanitized);
-  await authStorage.saveUserCollection(uid, col, current.slice(-500));
-  return res.json({ ok: true });
+  const sanitized = { ...body, [idField]: itemId, userId: uid, updatedAt: new Date().toISOString() };
+  try {
+    if (adminCtx) {
+      await upsertCollectionItemToFirestore(adminCtx.db, uid, col, itemId, sanitized, { clientUpdatedAt });
+      return res.json({ ok: true });
+    }
+    const data = await authStorage.getUserData(uid);
+    const current = (data[col] || []).slice();
+    const idx = current.findIndex((x) => x[idField] === itemId);
+    if (idx >= 0) current[idx] = sanitized;
+    else current.push(sanitized);
+    await authStorage.saveUserCollection(uid, col, current.slice(-500));
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.delete('/api/data/features/:collection/:id', requireAnyAuth, async (req, res) => {
@@ -1361,43 +1967,78 @@ app.delete('/api/data/features/:collection/:id', requireAnyAuth, async (req, res
   if (!FEATURE_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: 'Invalid feature collection.' });
   }
-  const itemId = req.params.id;
-  const idField = col === 'blocked' ? 'blockedUserId' : 'id';
-  const data = await authStorage.getUserData(uid);
-  const next = (data[col] || []).filter((x) => x[idField] !== itemId);
-  await authStorage.saveUserCollection(uid, col, next);
-  return res.json({ ok: true });
+  const itemId = sanitizeId(req.params.id);
+  if (!itemId) {
+    return res.status(400).json({ error: 'Invalid feature item ID.' });
+  }
+  try {
+    if (adminCtx) {
+      await deleteCollectionItemFromFirestore(adminCtx.db, uid, col, itemId);
+      return res.json({ ok: true });
+    }
+    const idField = col === 'blocked' ? 'blockedUserId' : 'id';
+    const data = await authStorage.getUserData(uid);
+    const next = (data[col] || []).filter((x) => x[idField] !== itemId);
+    await authStorage.saveUserCollection(uid, col, next);
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.get('/api/data/health', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const data = await authStorage.getUserData(uid);
-  return res.json({
-    medications: data.medications || [],
-    medicationLogs: data.medicationLogs || [],
-    healthAuditLogs: data.healthAuditLogs || [],
-    healthVault: data.healthVault || null,
-  });
+  try {
+    if (adminCtx) {
+      return res.json(await getAllHealthDataFromFirestore(adminCtx.db, uid));
+    }
+    const data = await authStorage.getUserData(uid);
+    return res.json({
+      medications: data.medications || [],
+      medicationLogs: data.medicationLogs || [],
+      healthAuditLogs: data.healthAuditLogs || [],
+      healthVault: data.healthVault || null,
+    });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/health/vault', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const body = req.body;
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return res.status(400).json({ error: 'Invalid vault metadata.' });
-  }
-  await authStorage.saveUserDoc(uid, 'healthVault', {
-    ...stripDangerousKeys(body),
-    userId: uid,
-    updatedAt: new Date().toISOString(),
+  const validated = validateDataPayload(req.body, HEALTH_VAULT_ALLOWED_KEYS, uid, {
+    defaultMaxStringLen: 400,
   });
-  return res.json({ ok: true });
+  if (!validated.ok) {
+    return res.status(validated.status).json({ error: validated.error });
+  }
+  const payload = { ...validated.data, userId: uid, updatedAt: new Date().toISOString() };
+  try {
+    if (adminCtx) {
+      await saveSingletonDocToFirestore(adminCtx.db, uid, 'healthVault', payload, {
+        clientUpdatedAt: validated.data.updatedAt,
+      });
+    } else {
+      await authStorage.saveUserDoc(uid, 'healthVault', payload);
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.delete('/api/data/health/vault', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  await authStorage.deleteUserDoc(uid, 'healthVault');
-  return res.json({ ok: true });
+  try {
+    if (adminCtx) {
+      await deleteSingletonDocFromFirestore(adminCtx.db, uid, 'healthVault');
+    } else {
+      await authStorage.deleteUserDoc(uid, 'healthVault');
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/health/:collection', requireAnyAuth, async (req, res) => {
@@ -1406,20 +2047,37 @@ app.post('/api/data/health/:collection', requireAnyAuth, async (req, res) => {
   if (!HEALTH_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: 'Invalid health collection.' });
   }
-  const body = req.body as Record<string, unknown>;
-  const itemId = sanitizeId(body?.id);
-  if (!body || typeof body !== 'object' || Array.isArray(body) || !itemId) {
-    return res.status(400).json({ error: 'Invalid health item.' });
+  const validated = validateDataPayload(req.body, HEALTH_COLLECTION_ALLOWED_KEYS[col], uid, {
+    defaultMaxStringLen: 1500,
+  });
+  if (!validated.ok) {
+    return res.status(validated.status).json({ error: validated.error });
   }
-  const data = await authStorage.getUserData(uid);
-  const current = (data[col] || []).slice();
-  const sanitized = { ...stripDangerousKeys(body), id: itemId, userId: uid };
-  const idx = current.findIndex((x) => x.id === itemId);
-  if (idx >= 0) current[idx] = sanitized;
-  else current.push(sanitized);
-  const cap = col === 'medicationLogs' ? 1000 : col === 'healthAuditLogs' ? 200 : 300;
-  await authStorage.saveUserCollection(uid, col, current.slice(-cap));
-  return res.json({ ok: true });
+  const body = validated.data;
+  const itemId = sanitizeId(body.id);
+  if (!itemId) {
+    return res.status(400).json({ error: 'Invalid health item ID.' });
+  }
+  const sanitized = { ...body, id: itemId, userId: uid };
+  try {
+    if (adminCtx) {
+      await upsertCollectionItemToFirestore(adminCtx.db, uid, col, itemId, sanitized, {
+        clientUpdatedAt: body.updatedAt,
+        preserveUpdatedAt: col === 'healthAuditLogs',
+      });
+      return res.json({ ok: true });
+    }
+    const data = await authStorage.getUserData(uid);
+    const current = (data[col] || []).slice();
+    const idx = current.findIndex((x) => x.id === itemId);
+    if (idx >= 0) current[idx] = sanitized;
+    else current.push(sanitized);
+    const cap = col === 'medicationLogs' ? 1000 : col === 'healthAuditLogs' ? 200 : 300;
+    await authStorage.saveUserCollection(uid, col, current.slice(-cap));
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.delete('/api/data/health/:collection/:id', requireAnyAuth, async (req, res) => {
@@ -1428,35 +2086,63 @@ app.delete('/api/data/health/:collection/:id', requireAnyAuth, async (req, res) 
   if (!HEALTH_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: 'Invalid health collection.' });
   }
-  const data = await authStorage.getUserData(uid);
-  const next = (data[col] || []).filter((x) => x.id !== req.params.id);
-  await authStorage.saveUserCollection(uid, col, next);
-  return res.json({ ok: true });
+  const itemId = sanitizeId(req.params.id);
+  if (!itemId) {
+    return res.status(400).json({ error: 'Invalid health item ID.' });
+  }
+  try {
+    if (adminCtx) {
+      await deleteCollectionItemFromFirestore(adminCtx.db, uid, col, itemId);
+      return res.json({ ok: true });
+    }
+    const data = await authStorage.getUserData(uid);
+    const next = (data[col] || []).filter((x) => x.id !== itemId);
+    await authStorage.saveUserCollection(uid, col, next);
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.get('/api/data/wellness', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const data = await authStorage.getUserData(uid);
-  return res.json({
-    wellnessProfile: data.wellnessProfile || null,
-    waterLogs: data.waterLogs || [],
-    stepLogs: data.stepLogs || [],
-    sleepLogs: data.sleepLogs || [],
-  });
+  try {
+    if (adminCtx) {
+      return res.json(await getAllWellnessDataFromFirestore(adminCtx.db, uid));
+    }
+    const data = await authStorage.getUserData(uid);
+    return res.json({
+      wellnessProfile: data.wellnessProfile || null,
+      waterLogs: data.waterLogs || [],
+      stepLogs: data.stepLogs || [],
+      sleepLogs: data.sleepLogs || [],
+    });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/wellness/profile', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const body = req.body;
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return res.status(400).json({ error: 'Invalid wellness profile.' });
-  }
-  await authStorage.saveUserDoc(uid, 'wellnessProfile', {
-    ...stripDangerousKeys(body),
-    userId: uid,
-    updatedAt: new Date().toISOString(),
+  const validated = validateDataPayload(req.body, WELLNESS_PROFILE_ALLOWED_KEYS, uid, {
+    defaultMaxStringLen: 300,
   });
-  return res.json({ ok: true });
+  if (!validated.ok) {
+    return res.status(validated.status).json({ error: validated.error });
+  }
+  const payload = { ...validated.data, userId: uid, updatedAt: new Date().toISOString() };
+  try {
+    if (adminCtx) {
+      await saveSingletonDocToFirestore(adminCtx.db, uid, 'wellnessProfile', payload, {
+        clientUpdatedAt: validated.data.updatedAt,
+      });
+    } else {
+      await authStorage.saveUserDoc(uid, 'wellnessProfile', payload);
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/wellness/:collection', requireAnyAuth, async (req, res) => {
@@ -1465,43 +2151,79 @@ app.post('/api/data/wellness/:collection', requireAnyAuth, async (req, res) => {
   if (!WELLNESS_COLLECTIONS.has(col)) {
     return res.status(400).json({ error: 'Invalid wellness collection.' });
   }
-  const body = req.body as Record<string, unknown>;
-  const itemId = sanitizeId(body?.id);
-  if (!body || typeof body !== 'object' || Array.isArray(body) || !itemId) {
-    return res.status(400).json({ error: 'Invalid wellness log.' });
+  const validated = validateDataPayload(req.body, WELLNESS_COLLECTION_ALLOWED_KEYS[col], uid, {
+    defaultMaxStringLen: 400,
+  });
+  if (!validated.ok) {
+    return res.status(validated.status).json({ error: validated.error });
   }
-  const data = await authStorage.getUserData(uid);
-  const current = (data[col] || []).slice();
-  const sanitized = { ...stripDangerousKeys(body), id: itemId, userId: uid, updatedAt: new Date().toISOString() };
-  const idx = current.findIndex((x) => x.id === itemId);
-  if (idx >= 0) current[idx] = sanitized;
-  else current.push(sanitized);
-  await authStorage.saveUserCollection(uid, col, current.slice(-400));
-  return res.json({ ok: true });
+  const body = validated.data;
+  const itemId = sanitizeId(body.id);
+  if (!itemId) {
+    return res.status(400).json({ error: 'Invalid wellness log ID.' });
+  }
+  const sanitized = { ...body, id: itemId, userId: uid, updatedAt: new Date().toISOString() };
+  try {
+    if (adminCtx) {
+      await upsertCollectionItemToFirestore(adminCtx.db, uid, col, itemId, sanitized, {
+        clientUpdatedAt: body.updatedAt,
+      });
+      return res.json({ ok: true });
+    }
+    const data = await authStorage.getUserData(uid);
+    const current = (data[col] || []).slice();
+    const idx = current.findIndex((x) => x.id === itemId);
+    if (idx >= 0) current[idx] = sanitized;
+    else current.push(sanitized);
+    await authStorage.saveUserCollection(uid, col, current.slice(-400));
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.get('/api/data/ai-chats', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const data = await authStorage.getUserData(uid);
-  return res.json({ threads: data.aiChats || [] });
+  const limitParam = typeof req.query.limit === 'string' ? Number(req.query.limit) : undefined;
+  const startAfterId = typeof req.query.startAfter === 'string' ? sanitizeId(req.query.startAfter) ?? undefined : undefined;
+  try {
+    if (adminCtx) {
+      const page = await listCollectionPageFromFirestore(adminCtx.db, uid, 'aiChats', {
+        limit: limitParam,
+        startAfterId,
+      });
+      page.items.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+      return res.json({ threads: page.items, hasMore: page.hasMore, nextCursor: page.nextCursor });
+    }
+    const data = await authStorage.getUserData(uid);
+    return res.json({ threads: data.aiChats || [], hasMore: false, nextCursor: null });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.post('/api/data/ai-chats', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const body = req.body as Record<string, unknown>;
-  const threadId = sanitizeId(body?.id);
-  if (!body || typeof body !== 'object' || Array.isArray(body) || !threadId) {
-    return res.status(400).json({ error: 'Invalid chat thread.' });
+  const validated = validateDataPayload(req.body, AI_CHAT_ALLOWED_KEYS, uid, {
+    defaultMaxStringLen: 4000,
+  });
+  if (!validated.ok) {
+    return res.status(validated.status).json({ error: validated.error });
+  }
+  const body = validated.data;
+  const threadId = sanitizeId(body.id);
+  if (!threadId) {
+    return res.status(400).json({ error: 'Invalid chat thread ID.' });
   }
   const rawMsgs = Array.isArray(body.messages) ? body.messages : [];
   const safeMsgs = rawMsgs
-    .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object' && typeof (m as { content?: unknown }).content === 'string'))
+    .filter((m): m is Record<string, unknown> => Boolean(isPlainObject(m) && typeof m.content === 'string'))
     .slice(-60)
     .map((m) => ({
       id: sanitizeId(m.id) || `m_${Date.now()}`,
       role: m.role === 'assistant' ? 'assistant' : 'user',
       content: String(m.content).slice(0, 4000),
-      suggestedActions: Array.isArray(m.suggestedActions) ? m.suggestedActions.slice(0, 5) : undefined,
+      suggestedActions: Array.isArray(m.suggestedActions) ? sanitizeActions(m.suggestedActions) : undefined,
       createdAt: typeof m.createdAt === 'string' ? m.createdAt : new Date().toISOString(),
     }));
   const thread = {
@@ -1512,36 +2234,76 @@ app.post('/api/data/ai-chats', requireAnyAuth, async (req, res) => {
     createdAt: typeof body.createdAt === 'string' ? body.createdAt : new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  const data = await authStorage.getUserData(uid);
-  const current = (data.aiChats || []).slice();
-  const idx = current.findIndex((t) => t.id === threadId);
-  if (idx >= 0) current[idx] = thread;
-  else current.push(thread);
-  current.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
-  await authStorage.saveUserCollection(uid, 'aiChats', current.slice(0, 25));
-  return res.json({ ok: true });
+  try {
+    if (adminCtx) {
+      await upsertCollectionItemToFirestore(adminCtx.db, uid, 'aiChats', threadId, thread, {
+        clientUpdatedAt: body.updatedAt,
+      });
+      return res.json({ ok: true });
+    }
+    const data = await authStorage.getUserData(uid);
+    const current = (data.aiChats || []).slice();
+    const idx = current.findIndex((t) => t.id === threadId);
+    if (idx >= 0) current[idx] = thread;
+    else current.push(thread);
+    current.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+    await authStorage.saveUserCollection(uid, 'aiChats', current.slice(0, 25));
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.delete('/api/data/ai-chats/:id', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  const data = await authStorage.getUserData(uid);
-  const next = (data.aiChats || []).filter((t) => t.id !== req.params.id);
-  await authStorage.saveUserCollection(uid, 'aiChats', next);
-  return res.json({ ok: true });
+  const threadId = sanitizeId(req.params.id);
+  if (!threadId) {
+    return res.status(400).json({ error: 'Invalid chat thread ID.' });
+  }
+  try {
+    if (adminCtx) {
+      await deleteCollectionItemFromFirestore(adminCtx.db, uid, 'aiChats', threadId);
+      return res.json({ ok: true });
+    }
+    const data = await authStorage.getUserData(uid);
+    const next = (data.aiChats || []).filter((t) => t.id !== threadId);
+    await authStorage.saveUserCollection(uid, 'aiChats', next);
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 app.delete('/api/data/ai-chats', requireAnyAuth, async (req, res) => {
   const uid = req.habimoraUser!.uid;
-  await authStorage.saveUserCollection(uid, 'aiChats', []);
-  return res.json({ ok: true });
+  try {
+    if (adminCtx) {
+      await clearCollectionFromFirestore(adminCtx.db, uid, 'aiChats');
+      return res.json({ ok: true });
+    }
+    await authStorage.saveUserCollection(uid, 'aiChats', []);
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
 // ---- Public Minimal Health & Canonical Plan Pricing ----
-app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, aiConfigured: Boolean(getGeminiClient()), authRequiredForAI: true });
+app.get('/api/health', apiIpRateLimit, (_req, res) => {
+  const adminDiag = getFirebaseAdminConfigDiagnostics(FIREBASE_PROJECT_ID);
+  const rlDiag = getRateLimitConfigDiagnostics(strictProd);
+  res.json({
+    ok: true,
+    aiConfigured: Boolean(getGeminiClient()),
+    authRequiredForAI: true,
+    durableStoreConfigured: adminDiag.configured,
+    durableStoreInitialized: adminDiag.initialized,
+    rateLimitMode: rlDiag.mode,
+    failClosed: rlDiag.failClosed,
+  });
 });
 
-app.get('/api/subscriptions/plans', (_req, res) => {
+app.get('/api/subscriptions/plans', apiIpRateLimit, (_req, res) => {
   res.json({
     plans: CANONICAL_PLANS,
     mode: 'free_release',
@@ -1550,7 +2312,7 @@ app.get('/api/subscriptions/plans', (_req, res) => {
   });
 });
 
-app.get('/api/subscriptions/entitlement', requireAnyAuth, (req, res) => {
+app.get('/api/subscriptions/entitlement', apiIpRateLimit, requireAnyAuth, (req, res) => {
   return res.json({
     planId: 'free',
     status: 'active',
@@ -1572,7 +2334,7 @@ app.get('/api/subscriptions/entitlement', requireAnyAuth, (req, res) => {
 });
 
 // Keep billing inactive until real payment providers and webhook verification are enabled
-app.post('/api/subscriptions/checkout', requireAnyAuth, (_req, res) => {
+app.post('/api/subscriptions/checkout', apiIpRateLimit, requireAnyAuth, (_req, res) => {
   return res.status(501).json({
     error: 'All Habimora features are currently free with no payment required. Payment processing is disabled.',
   });
@@ -1642,7 +2404,7 @@ const ANALYTICS_FORBIDDEN_KEYS = new Set([
 ]);
 
 const ADMIN_EMAILS = new Set(
-  (process.env.ADMIN_EMAILS || process.env.HABIMORA_ADMIN_EMAIL || process.env.EVERFORM_ADMIN_EMAIL || 'aliyuhaidarkilani@gmail.com')
+  (process.env.ADMIN_EMAILS || process.env.HABIMORA_ADMIN_EMAIL || 'aliyuhaidarkilani@gmail.com')
     .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean)
@@ -1686,12 +2448,19 @@ function extractAdminSessionToken(req: express.Request): string | null {
 
 async function resolveAuthorizedAdmin(
   req: express.Request
-): Promise<{ authorized: true; label: string; method: 'gmail' | 'admin_session' } | { authorized: false }> {
+): Promise<
+  | { authorized: true; label: string; method: 'gmail' | 'admin_session' }
+  | { authorized: false; unavailable?: boolean }
+> {
+  let redisUnavailable = false;
   const admToken = extractAdminSessionToken(req);
   if (admToken) {
-    const sess = authStorage.getAdminSession(admToken);
-    if (sess) {
-      return { authorized: true, label: `@${sess.username} (admin login)`, method: 'admin_session' };
+    const res = await securityStore.getAdminSession(admToken);
+    if (res.session) {
+      return { authorized: true, label: `@${res.session.username} (admin login)`, method: 'admin_session' };
+    }
+    if (res.unavailable) {
+      redisUnavailable = true;
     }
   }
   const authHeader = req.headers.authorization;
@@ -1704,7 +2473,7 @@ async function resolveAuthorizedAdmin(
       }
     }
   }
-  return { authorized: false };
+  return redisUnavailable ? { authorized: false, unavailable: true } : { authorized: false };
 }
 
 const ANALYTICS_EPHEMERAL_SALT = crypto.randomBytes(16).toString('hex');
@@ -1853,7 +2622,16 @@ app.post('/api/analytics/event', analyticsIpRateLimit, async (req, res) => {
       ? Math.min(300, Math.round(safeProps.deltaSec))
       : undefined;
 
-  recordLivePresence(actorHash, actorProvider, eventName, featureTag, reportedDurationSec);
+  void securityStore.recordPresence({
+    actorHash,
+    authProvider: actorProvider,
+    lastEvent: eventName,
+    featureTag,
+    durationSec: reportedDurationSec ?? 0,
+  });
+  if (!strictProd) {
+    recordLivePresence(actorHash, actorProvider, eventName, featureTag, reportedDurationSec);
+  }
 
   const bucket = getOrCreateAnalyticsBucket(dateKey);
   if (bucket.actors.size < 5000) {
@@ -1896,7 +2674,15 @@ app.post('/api/analytics/event', analyticsIpRateLimit, async (req, res) => {
       inc.totalEvents = FieldValue.increment(1);
       inc[`events.${eventName}`] = FieldValue.increment(1);
     }
-    if (typeof safeProps.code === 'string') {
+    if (reportedDurationSec !== undefined) {
+      inc.sessionDurationSum = FieldValue.increment(reportedDurationSec);
+      inc.sessionDurationCount = FieldValue.increment(1);
+    }
+    if (deltaSec !== undefined && deltaSec > 0 && featureTag) {
+      const cleanFeature = featureTag.replace(/[^a-zA-Z0-9 _/-]/g, '').slice(0, 32) || 'Home';
+      inc[`featureTimeSec.${cleanFeature}`] = FieldValue.increment(deltaSec);
+    }
+    if ((eventName === 'api_error' || eventName === 'sync_failure' || eventName === 'onboarding_error') && typeof safeProps.code === 'string') {
       const code = safeProps.code.replace(/[^a-zA-Z0-9_:-]/g, '_').slice(0, 48);
       if (code) inc[`errors.${code}`] = FieldValue.increment(1);
     }
@@ -1910,11 +2696,14 @@ app.post('/api/analytics/event', analyticsIpRateLimit, async (req, res) => {
   return res.status(202).json({ ok: true });
 });
 
-// ---- Admin Username & Password Auth (Env Override or One-Time Claimed Scrypt Hash) ----
+// ---- Admin Username & Password Auth (Env Override in Prod; One-Time Claimed Scrypt Hash in Dev Only) ----
 app.get('/api/admin/auth/status', apiIpRateLimit, async (req, res) => {
   const envCreds = getEnvAdminCredentials();
   if (envCreds) {
     return res.json({ configured: true, source: 'env' });
+  }
+  if (isProd || isVercelRuntime) {
+    return res.json({ configured: false, source: 'disabled_in_prod' });
   }
   const claimed = authStorage.getAdminCredentials();
   if (claimed) {
@@ -1928,6 +2717,10 @@ app.post('/api/admin/auth/setup', authIpRateLimit, async (req, res) => {
   const allowed = await enforceLimit(res, `adm_setup:ip:${ip}`, 10, 'Too many setup attempts. Please wait.');
   if (!allowed) return;
 
+  if (isProd || isVercelRuntime) {
+    return res.status(403).json({ error: 'Admin setup is disabled in production.' });
+  }
+
   if (getEnvAdminCredentials() || authStorage.getAdminCredentials()) {
     return res.status(409).json({ error: 'Admin account is already configured.' });
   }
@@ -1937,15 +2730,18 @@ app.post('/api/admin/auth/setup', authIpRateLimit, async (req, res) => {
   if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) {
     return res.status(400).json({ error: 'Admin username must be 3–32 characters (letters, numbers, _, ., -).' });
   }
-  if (password.length < 6 || password.length > 128) {
-    return res.status(400).json({ error: 'Admin password must be at least 6 characters.' });
+  if (password.length < 12 || password.length > 128) {
+    return res.status(400).json({ error: 'Admin password must be at least 12 characters.' });
   }
 
   try {
     const passwordHash = await hashPassword(password);
     const saved = await authStorage.claimAdminCredentials(username, passwordHash);
-    const session = authStorage.createAdminSession(saved.username);
-    return res.status(201).json({ ok: true, token: session.token, username: saved.username, source: 'claimed' });
+    const created = await securityStore.createAdminSession(saved.username);
+    if ('unavailable' in created) {
+      return res.status(503).json({ error: 'Security session store temporarily unavailable.' });
+    }
+    return res.status(201).json({ ok: true, token: created.token, username: saved.username, source: 'claimed' });
   } catch (err: unknown) {
     const code = (err as { code?: string })?.code;
     if (code === 'ADMIN_ALREADY_CLAIMED') {
@@ -1960,7 +2756,10 @@ app.post('/api/admin/auth/login', authIpRateLimit, async (req, res) => {
   const allowed = await enforceLimit(res, `adm_login:ip:${ip}`, 20, 'Too many login attempts. Please wait.');
   if (!allowed) return;
 
-  const lockout = checkFailedAttemptLockout(`adm:${ip}`);
+  const lockout = await securityStore.checkLockout(`adm:${ip}`);
+  if (lockout.unavailable) {
+    return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+  }
   if (lockout.locked) {
     return res.status(429).json({
       error: `Too many failed admin attempts. Try again in ${Math.ceil((lockout.retryAfterSec || 60) / 60)} min.`,
@@ -1982,6 +2781,10 @@ app.post('/api/admin/auth/login', authIpRateLimit, async (req, res) => {
     const passMatch = timingSafeStringEqual(password, envCreds.password);
     ok = userMatch && passMatch;
     resolvedUsername = envCreds.username;
+  } else if (strictProd) {
+    return res.status(503).json({
+      error: 'Admin credentials are not configured in server environment variables.',
+    });
   } else {
     const claimed = authStorage.getAdminCredentials();
     if (!claimed) {
@@ -1997,24 +2800,35 @@ app.post('/api/admin/auth/login', authIpRateLimit, async (req, res) => {
   }
 
   if (!ok) {
-    recordFailedAttempt(`adm:${ip}`);
+    const rec = await securityStore.recordFailure(`adm:${ip}`);
+    if (rec.unavailable) {
+      return res.status(503).json({ error: 'Security service temporarily unavailable. Please try again shortly.' });
+    }
     return res.status(401).json({ error: 'Invalid admin username or password.' });
   }
 
-  clearFailedAttempts(`adm:${ip}`);
-  const session = authStorage.createAdminSession(resolvedUsername);
-  return res.json({ ok: true, token: session.token, username: resolvedUsername });
+  await securityStore.clearFailures(`adm:${ip}`);
+  const created = await securityStore.createAdminSession(resolvedUsername);
+  if ('unavailable' in created) {
+    return res.status(503).json({ error: 'Security session store temporarily unavailable.' });
+  }
+  return res.json({ ok: true, token: created.token, username: resolvedUsername });
 });
 
-app.post('/api/admin/auth/logout', (req, res) => {
+app.post('/api/admin/auth/logout', async (req, res) => {
   const token = extractAdminSessionToken(req);
-  if (token) authStorage.deleteAdminSession(token);
+  if (token) {
+    await securityStore.deleteAdminSession(token);
+  }
   return res.json({ ok: true });
 });
 
 app.get('/api/analytics/summary', apiIpRateLimit, async (req, res) => {
   const admin = await resolveAuthorizedAdmin(req);
   if (!admin.authorized) {
+    if (admin.unavailable) {
+      return res.status(503).json({ error: 'Security session store temporarily unavailable.' });
+    }
     return res.status(403).json({ error: 'Administrator access required.' });
   }
 
@@ -2067,6 +2881,12 @@ app.get('/api/analytics/summary', apiIpRateLimit, async (req, res) => {
     } catch {
       usedFirestore = false;
     }
+  }
+
+  if (!usedFirestore && strictProd) {
+    return res.status(503).json({
+      error: 'Durable analytics storage is temporarily unavailable.',
+    });
   }
 
   if (!usedFirestore) {
@@ -2156,24 +2976,21 @@ app.get('/api/admin/overview', async (req, res) => {
   if (!allowed) return;
   const admin = await resolveAuthorizedAdmin(req);
   if (!admin.authorized) {
+    if (admin.unavailable) {
+      return res.status(503).json({ error: 'Security session store temporarily unavailable.' });
+    }
     return res.status(403).json({ error: 'Administrator access required.' });
+  }
+  if (strictProd && !adminCtx) {
+    return res.status(503).json({ error: 'Durable storage is temporarily unavailable.' });
   }
   const adminIdentityLabel = admin.label;
 
   const now = Date.now();
   const keys14 = Array.from({ length: 14 }, (_, i) => getUtcDateKey(13 - i));
-  const dailySeries = keys14.map((dateKey) => {
-    const bucket = dailyAnalyticsStore.get(dateKey);
-    const durVals = bucket ? [...bucket.sessionDurations.values()].filter((s) => s > 0) : [];
-    const avgSessionSec = durVals.length > 0 ? Math.round(durVals.reduce((a, b) => a + b, 0) / durVals.length) : 0;
-    return {
-      dateKey,
-      label: dateKey.slice(5),
-      activeUsers: bucket?.actors.size ?? 0,
-      events: bucket?.totalEvents ?? 0,
-      avgSessionSec,
-    };
-  });
+  const keys30 = Array.from({ length: 30 }, (_, i) => getUtcDateKey(i));
+  const keys7Set = new Set(keys30.slice(0, 7));
+  const todayKey = keys30[0];
 
   const eventTotals = new Map<string, number>();
   const errorTotals = new Map<string, number>();
@@ -2182,40 +2999,118 @@ app.get('/api/admin/overview', async (req, res) => {
   const active30 = new Set<string>();
   const active7 = new Set<string>();
   const active1 = new Set<string>();
-  const keys30 = Array.from({ length: 30 }, (_, i) => getUtcDateKey(i));
-  const keys7Set = new Set(keys30.slice(0, 7));
-  const todayKey = keys30[0];
   let totalEvents = 0;
   let loadMsSum = 0;
   let loadMsCount = 0;
+  let usedFirestore = false;
+  let sessionDurSum = 0;
+  let sessionDurCount = 0;
 
-  for (const dk of keys30) {
-    const bucket = dailyAnalyticsStore.get(dk);
-    if (!bucket) continue;
-    for (const a of bucket.actors) {
-      active30.add(a);
-      if (keys7Set.has(dk)) active7.add(a);
-      if (dk === todayKey) active1.add(a);
+  const dailyMap = new Map<string, { activeUsers: number; events: number; avgSessionSec: number }>();
+
+  if (adminCtx) {
+    try {
+      const refs = keys30.map((k) => adminCtx.db.collection('analyticsDaily').doc(k));
+      const snaps = await adminCtx.db.getAll(...refs);
+      usedFirestore = true;
+      for (const snap of snaps) {
+        if (!snap.exists) continue;
+        const data = snap.data() as {
+          dateKey?: string;
+          actors?: string[];
+          events?: Record<string, number>;
+          errors?: Record<string, number>;
+          featureTimeSec?: Record<string, number>;
+          sessionDurationSum?: number;
+          sessionDurationCount?: number;
+          loadMsSum?: number;
+          loadMsCount?: number;
+          totalEvents?: number;
+        };
+        const dk = data.dateKey || snap.id;
+        const actors = Array.isArray(data.actors) ? data.actors : [];
+        for (const a of actors) {
+          active30.add(a);
+          if (keys7Set.has(dk)) active7.add(a);
+          if (dk === todayKey) active1.add(a);
+        }
+        for (const [ev, cnt] of Object.entries(data.events ?? {})) {
+          eventTotals.set(ev, (eventTotals.get(ev) ?? 0) + Number(cnt || 0));
+        }
+        for (const [code, cnt] of Object.entries(data.errors ?? {})) {
+          errorTotals.set(code, (errorTotals.get(code) ?? 0) + Number(cnt || 0));
+        }
+        for (const [feat, sec] of Object.entries(data.featureTimeSec ?? {})) {
+          featureTimeTotals.set(feat, (featureTimeTotals.get(feat) ?? 0) + Number(sec || 0));
+        }
+        const dayDurSum = Number(data.sessionDurationSum || 0);
+        const dayDurCount = Number(data.sessionDurationCount || 0);
+        sessionDurSum += dayDurSum;
+        sessionDurCount += dayDurCount;
+        const dayEvents = Number(data.totalEvents || 0);
+        totalEvents += dayEvents;
+        loadMsSum += Number(data.loadMsSum || 0);
+        loadMsCount += Number(data.loadMsCount || 0);
+        dailyMap.set(dk, {
+          activeUsers: actors.length,
+          events: dayEvents,
+          avgSessionSec: dayDurCount > 0 ? Math.round(dayDurSum / dayDurCount) : 0,
+        });
+      }
+    } catch (err) {
+      if (strictProd) {
+        return handleDurableError(res, err, 'Durable analytics storage is temporarily unavailable.');
+      }
+      usedFirestore = false;
     }
-    for (const [ev, cnt] of bucket.eventCounts.entries()) {
-      eventTotals.set(ev, (eventTotals.get(ev) ?? 0) + cnt);
-    }
-    for (const [code, cnt] of bucket.errorCounts.entries()) {
-      errorTotals.set(code, (errorTotals.get(code) ?? 0) + cnt);
-    }
-    for (const [feat, sec] of bucket.featureTimeSec.entries()) {
-      featureTimeTotals.set(feat, (featureTimeTotals.get(feat) ?? 0) + sec);
-    }
-    for (const sec of bucket.sessionDurations.values()) {
-      if (sec > 0) allSessionDurations.push(sec);
-    }
-    totalEvents += bucket.totalEvents;
-    loadMsSum += bucket.loadMsSum;
-    loadMsCount += bucket.loadMsCount;
   }
 
-  const totalSecSpent = allSessionDurations.reduce((a, b) => a + b, 0);
-  const avgSessionSec = allSessionDurations.length > 0 ? Math.round(totalSecSpent / allSessionDurations.length) : 0;
+  if (!usedFirestore) {
+    for (const dk of keys30) {
+      const bucket = dailyAnalyticsStore.get(dk);
+      if (!bucket) continue;
+      for (const a of bucket.actors) {
+        active30.add(a);
+        if (keys7Set.has(dk)) active7.add(a);
+        if (dk === todayKey) active1.add(a);
+      }
+      for (const [ev, cnt] of bucket.eventCounts.entries()) {
+        eventTotals.set(ev, (eventTotals.get(ev) ?? 0) + cnt);
+      }
+      for (const [code, cnt] of bucket.errorCounts.entries()) {
+        errorTotals.set(code, (errorTotals.get(code) ?? 0) + cnt);
+      }
+      for (const [feat, sec] of bucket.featureTimeSec.entries()) {
+        featureTimeTotals.set(feat, (featureTimeTotals.get(feat) ?? 0) + sec);
+      }
+      const durVals = [...bucket.sessionDurations.values()].filter((s) => s > 0);
+      for (const sec of durVals) allSessionDurations.push(sec);
+      const dayDurAvg = durVals.length > 0 ? Math.round(durVals.reduce((a, b) => a + b, 0) / durVals.length) : 0;
+      totalEvents += bucket.totalEvents;
+      loadMsSum += bucket.loadMsSum;
+      loadMsCount += bucket.loadMsCount;
+      dailyMap.set(dk, {
+        activeUsers: bucket.actors.size,
+        events: bucket.totalEvents,
+        avgSessionSec: dayDurAvg,
+      });
+    }
+  }
+
+  const dailySeries = keys14.map((dateKey) => {
+    const found = dailyMap.get(dateKey);
+    return {
+      dateKey,
+      label: dateKey.slice(5),
+      activeUsers: found?.activeUsers ?? 0,
+      events: found?.events ?? 0,
+      avgSessionSec: found?.avgSessionSec ?? 0,
+    };
+  });
+
+  const totalSecSpent = usedFirestore ? sessionDurSum : allSessionDurations.reduce((a, b) => a + b, 0);
+  const trackedSessions = usedFirestore ? sessionDurCount : allSessionDurations.length;
+  const avgSessionSec = trackedSessions > 0 ? Math.round(totalSecSpent / trackedSessions) : 0;
   const maxSessionSec = allSessionDurations.length > 0 ? Math.max(...allSessionDurations) : 0;
   const totalFeatureSec = [...featureTimeTotals.values()].reduce((a, b) => a + b, 0);
   const timeByFeature = [...featureTimeTotals.entries()]
@@ -2229,20 +3124,25 @@ app.get('/api/admin/overview', async (req, res) => {
 
   const liveCutoff15m = now - 15 * 60 * 1000;
   const liveCutoff24h = now - 24 * 60 * 60 * 1000;
-  const liveSessions = [...livePresenceMap.values()]
-    .filter((entry) => entry.lastSeenAt >= liveCutoff24h)
-    .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
-    .slice(0, 25)
-    .map((entry) => ({
-      sessionTag: entry.actorHash.slice(0, 8),
-      authProvider: entry.authProvider,
-      lastEvent: entry.lastEvent,
-      featureTag: entry.featureTag || null,
-      lastSeenAt: new Date(entry.lastSeenAt).toISOString(),
-      activeNow: entry.lastSeenAt >= liveCutoff15m,
-      eventsInSession: entry.eventsInSession,
-      durationSec: entry.durationSec,
-    }));
+  const distributedPresence = await securityStore.listLivePresence(liveCutoff24h, 25);
+  const presenceSource =
+    distributedPresence.length > 0 || strictProd
+      ? distributedPresence
+      : [...livePresenceMap.values()]
+          .filter((entry) => entry.lastSeenAt >= liveCutoff24h)
+          .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
+          .slice(0, 25);
+
+  const liveSessions = presenceSource.map((entry) => ({
+    sessionTag: entry.actorHash.slice(0, 8),
+    authProvider: entry.authProvider,
+    lastEvent: entry.lastEvent,
+    featureTag: entry.featureTag || null,
+    lastSeenAt: new Date(entry.lastSeenAt).toISOString(),
+    activeNow: entry.lastSeenAt >= liveCutoff15m,
+    eventsInSession: entry.eventsInSession,
+    durationSec: entry.durationSec,
+  }));
 
   const liveNowCount = liveSessions.filter((s) => s.activeNow).length;
   const featureBreakdown = [...eventTotals.entries()]
@@ -2257,10 +3157,18 @@ app.get('/api/admin/overview', async (req, res) => {
   const started = eventTotals.get('onboarding_started') ?? 0;
   const completed = eventTotals.get('onboarding_completed') ?? 0;
   const abandoned = eventTotals.get('onboarding_abandoned') ?? 0;
-  const accountStats = authStorage.getAdminAccountStats();
 
-  // Ratings & Reviews aggregation (persisted, admin-only)
-  const allReviews = authStorage.getReviews();
+  let accountStats;
+  let allReviews;
+  try {
+    accountStats = adminCtx
+      ? await authStorage.getAdminAccountStatsDurable(adminCtx.db)
+      : authStorage.getAdminAccountStats();
+    allReviews = await authStorage.getReviewsDurable(adminCtx?.db || null, strictProd, 200);
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
+
   const starCounts = new Map<number, number>([[5, 0], [4, 0], [3, 0], [2, 0], [1, 0]]);
   let ratingSum = 0;
   for (const r of allReviews) {
@@ -2281,7 +3189,8 @@ app.get('/api/admin/overview', async (req, res) => {
     generatedAt: new Date(now).toISOString(),
     adminEmail: adminIdentityLabel,
     aiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'),
-    storageMode: adminCtx ? 'firestore_admin' : 'memory_and_local_store',
+    storageMode: usedFirestore ? 'firestore_admin' : 'memory_beta',
+    analyticsAvailable: usedFirestore || !strictProd,
     liveNowCount,
     dau: active1.size,
     wau: active7.size,
@@ -2297,7 +3206,7 @@ app.get('/api/admin/overview', async (req, res) => {
     engagement: {
       avgSessionSec,
       maxSessionSec,
-      totalTrackedSessions: allSessionDurations.length,
+      totalTrackedSessions: trackedSessions,
       totalMinutesSpent: Math.round(totalSecSpent / 60),
       timeByFeature,
     },
@@ -2322,7 +3231,7 @@ app.get('/api/admin/overview', async (req, res) => {
 const REVIEW_CATEGORIES = new Set(['overall', 'habits', 'health', 'workouts', 'ai_coach', 'design']);
 const FEEDBACK_KEYS = new Set(['rating', 'category', 'comment', 'displayLabel']);
 
-app.post('/api/feedback', apiIpRateLimit, async (req, res) => {
+app.post('/api/feedback', apiIpRateLimit, requireDurableDb, async (req, res) => {
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const allowed = await enforceLimit(res, `feedback:ip:${ip}`, 10, 'Too many feedback submissions. Please try again later.');
   if (!allowed) return;
@@ -2349,41 +3258,72 @@ app.post('/api/feedback', apiIpRateLimit, async (req, res) => {
     rawLabel ||
     (authUser?.username ? `@${authUser.username}` : authUser ? 'Signed-in user' : 'Habimora user');
 
-  const saved = authStorage.addReview({
-    ...(authUser?.uid ? { uid: authUser.uid } : {}),
-    rating: rawRating as 1 | 2 | 3 | 4 | 5,
-    category,
-    comment,
-    displayLabel,
-    authProvider: authUser?.authProvider || 'anon',
-  });
+  try {
+    const saved = await authStorage.addReviewDurable(
+      {
+        ...(authUser?.uid ? { uid: authUser.uid } : {}),
+        rating: rawRating as 1 | 2 | 3 | 4 | 5,
+        category,
+        comment,
+        displayLabel,
+        authProvider: authUser?.authProvider || 'anon',
+      },
+      adminCtx?.db || null,
+      strictProd
+    );
 
-  // Also record aggregate review event in daily analytics
-  const bucket = getOrCreateAnalyticsBucket(getUtcDateKey(0));
-  bucket.totalEvents += 1;
-  bucket.eventCounts.set('review_submitted', (bucket.eventCounts.get('review_submitted') ?? 0) + 1);
+    const dateKey = getUtcDateKey(0);
+    if (adminCtx) {
+      const { FieldValue } = await import('firebase-admin/firestore');
+      void adminCtx.db
+        .collection('analyticsDaily')
+        .doc(dateKey)
+        .set(
+          {
+            dateKey,
+            totalEvents: FieldValue.increment(1),
+            'events.review_submitted': FieldValue.increment(1),
+          },
+          { merge: true }
+        )
+        .catch(() => {});
+    } else {
+      const bucket = getOrCreateAnalyticsBucket(dateKey);
+      bucket.totalEvents += 1;
+      bucket.eventCounts.set('review_submitted', (bucket.eventCounts.get('review_submitted') ?? 0) + 1);
+    }
 
-  return res.status(201).json({ ok: true, id: saved.id, rating: saved.rating });
+    return res.status(201).json({ ok: true, id: saved.id, rating: saved.rating });
+  } catch (err) {
+    return handleDurableError(res, err);
+  }
 });
 
-app.delete('/api/admin/reviews/:id', async (req, res) => {
+app.delete('/api/admin/reviews/:id', requireDurableDb, async (req, res) => {
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const allowed = await enforceLimit(res, `adm_del:ip:${ip}`, 30, 'Too many admin moderation requests. Please slow down.');
   if (!allowed) return;
   const admin = await resolveAuthorizedAdmin(req);
   if (!admin.authorized) {
+    if (admin.unavailable) {
+      return res.status(503).json({ error: 'Security session store temporarily unavailable.' });
+    }
     return res.status(403).json({ error: 'Administrator access required.' });
   }
   const reviewId = String(req.params.id || '').trim();
   if (!/^rev_[a-f0-9]{16}$/.test(reviewId)) {
     return res.status(400).json({ error: 'Invalid review ID.' });
   }
-  const removed = authStorage.deleteReview(reviewId);
-  if (!removed) {
-    return res.status(404).json({ error: 'Review not found.' });
+  try {
+    const removed = await authStorage.deleteReviewDurable(reviewId, adminCtx?.db || null, strictProd);
+    if (!removed) {
+      return res.status(404).json({ error: 'Review not found.' });
+    }
+    console.info(`[admin_audit] ${new Date().toISOString()} action=delete_review target=${reviewId} method=${admin.method}`);
+    return res.json({ ok: true });
+  } catch (err) {
+    return handleDurableError(res, err);
   }
-  console.info(`[admin_audit] ${new Date().toISOString()} action=delete_review target=${reviewId} method=${admin.method}`);
-  return res.json({ ok: true });
 });
 
 // ---- Protected Server-Side Group Invite Verification & Atomic Join ----
@@ -2775,7 +3715,6 @@ async function start() {
   });
 }
 
-const isVercelRuntime = process.env.VERCEL === '1' || process.env.VERCEL === 'true';
 const isDirectEntry = (() => {
   if (isVercelRuntime) return false;
   const entry = process.argv[1];

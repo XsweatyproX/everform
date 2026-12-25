@@ -1,5 +1,6 @@
 import { isAnalyticsConsented } from '../core';
 import { apiUrl, safeParseJson } from './apiBase';
+import { getLocalSessionToken } from './authClient';
 import { readCookieConsent } from './consent';
 import { auth } from './firebase';
 
@@ -108,7 +109,7 @@ export async function trackEvent(
       const token = await auth.currentUser.getIdToken().catch(() => null);
       if (token) headers.Authorization = `Bearer ${token}`;
     } else {
-      const localToken = typeof window !== 'undefined' ? window.localStorage.getItem('hbm_session_token') : null;
+      const localToken = getLocalSessionToken();
       if (localToken) {
         headers['x-habimora-session'] = localToken;
         headers.Authorization = `Bearer ${localToken}`;
@@ -376,7 +377,7 @@ export async function submitUserReview(payload: {
       const token = await auth.currentUser.getIdToken().catch(() => null);
       if (token) headers.Authorization = `Bearer ${token}`;
     } else {
-      const localToken = typeof window !== 'undefined' ? window.localStorage.getItem('hbm_session_token') : null;
+      const localToken = getLocalSessionToken();
       if (localToken) {
         headers['x-habimora-session'] = localToken;
         headers.Authorization = `Bearer ${localToken}`;

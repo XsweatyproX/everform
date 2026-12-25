@@ -922,7 +922,7 @@ export const AdminDashboardSheet: React.FC<AdminDashboardSheetProps> = ({
               </section>
 
               <p className="text-[11px] text-[var(--ef-ink-muted)] leading-relaxed">
-                Password hashes and recovery keys are never transmitted or displayed. To also list all Firebase Auth Google/Apple accounts, configure <code>FIREBASE_SERVICE_ACCOUNT_JSON</code> on the server.
+                Password hashes and recovery keys are never transmitted or displayed. Google account directory listing requires server-side directory access to be enabled by the site administrator.
               </p>
             </div>
           )}

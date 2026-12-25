@@ -280,17 +280,15 @@ export async function apiResetPassword(
 // ---- Data Repository Implementation for Password Accounts ----
 export const serverDataRepository: DataRepository = {
   async loadProfile(_userId: string): Promise<UserProfile | null> {
-    try {
-      const res = await fetch(apiUrl('/api/data/profile'), {
-        headers: await getAuthHeaders(),
-        credentials: 'include',
-      });
-      if (!res.ok) return null;
-      const data = await safeParseJson<{ profile?: UserProfile }>(res);
-      return data?.profile || null;
-    } catch {
-      return null;
+    const res = await fetch(apiUrl('/api/data/profile'), {
+      headers: await getAuthHeaders(),
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      throw new Error('Unable to load profile right now. Please try again shortly.');
     }
+    const data = await safeParseJson<{ profile?: UserProfile }>(res);
+    return data?.profile || null;
   },
 
   async saveProfile(profile: UserProfile): Promise<void> {
@@ -306,19 +304,17 @@ export const serverDataRepository: DataRepository = {
   },
 
   async loadHabits(_userId: string): Promise<Habit[]> {
-    try {
-      const res = await fetch(apiUrl('/api/data/habits'), {
-        headers: await getAuthHeaders(),
-        credentials: 'include',
-      });
-      if (!res.ok) return [];
-      const data = await safeParseJson<{ habits?: Habit[] }>(res);
-      const items = data?.habits || [];
-      items.sort((a, b) => a.sortOrder - b.sortOrder);
-      return items;
-    } catch {
-      return [];
+    const res = await fetch(apiUrl('/api/data/habits'), {
+      headers: await getAuthHeaders(),
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      throw new Error('Unable to load habits right now. Please try again shortly.');
     }
+    const data = await safeParseJson<{ habits?: Habit[] }>(res);
+    const items = data?.habits || [];
+    items.sort((a, b) => a.sortOrder - b.sortOrder);
+    return items;
   },
 
   async saveHabit(habit: Habit): Promise<void> {
@@ -345,17 +341,15 @@ export const serverDataRepository: DataRepository = {
   },
 
   async loadEntries(_userId: string): Promise<HabitEntry[]> {
-    try {
-      const res = await fetch(apiUrl('/api/data/entries'), {
-        headers: await getAuthHeaders(),
-        credentials: 'include',
-      });
-      if (!res.ok) return [];
-      const data = await safeParseJson<{ entries?: HabitEntry[] }>(res);
-      return data?.entries || [];
-    } catch {
-      return [];
+    const res = await fetch(apiUrl('/api/data/entries'), {
+      headers: await getAuthHeaders(),
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      throw new Error('Unable to load habit entries right now. Please try again shortly.');
     }
+    const data = await safeParseJson<{ entries?: HabitEntry[] }>(res);
+    return data?.entries || [];
   },
 
   async saveEntry(entry: HabitEntry): Promise<void> {

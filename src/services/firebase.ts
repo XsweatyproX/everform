@@ -17,7 +17,40 @@ import {
   persistentMultipleTabManager,
   type Firestore,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import bundledFirebaseConfig from '../../firebase-applet-config.json';
+
+interface ClientFirebaseConfig {
+  projectId: string;
+  appId: string;
+  apiKey: string;
+  authDomain: string;
+  firestoreDatabaseId: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  measurementId?: string;
+}
+
+const viteEnv = (
+  typeof import.meta !== 'undefined'
+    ? (import.meta as { env?: Record<string, string | undefined> }).env
+    : undefined
+) || {};
+
+const envProjectId = (viteEnv.VITE_FIREBASE_PROJECT_ID || '').trim();
+const envDbId = (viteEnv.VITE_FIRESTORE_DATABASE_ID || '').trim();
+const sameProjectAsBundled = !envProjectId || envProjectId === bundledFirebaseConfig.projectId;
+
+const firebaseConfig: ClientFirebaseConfig = {
+  ...bundledFirebaseConfig,
+  projectId: envProjectId || bundledFirebaseConfig.projectId,
+  appId: (viteEnv.VITE_FIREBASE_APP_ID || '').trim() || bundledFirebaseConfig.appId,
+  apiKey: (viteEnv.VITE_FIREBASE_API_KEY || '').trim() || bundledFirebaseConfig.apiKey,
+  authDomain: (viteEnv.VITE_FIREBASE_AUTH_DOMAIN || '').trim() || bundledFirebaseConfig.authDomain,
+  storageBucket: (viteEnv.VITE_FIREBASE_STORAGE_BUCKET || '').trim() || bundledFirebaseConfig.storageBucket,
+  messagingSenderId: (viteEnv.VITE_FIREBASE_MESSAGING_SENDER_ID || '').trim() || bundledFirebaseConfig.messagingSenderId,
+  firestoreDatabaseId:
+    envDbId || (sameProjectAsBundled ? bundledFirebaseConfig.firestoreDatabaseId : '(default)'),
+};
 
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 
@@ -111,8 +144,13 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error:', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  const isProdBuild = typeof import.meta !== 'undefined' && Boolean((import.meta as { env?: { PROD?: boolean } }).env?.PROD);
+  if (isProdBuild) {
+    console.error('Firestore Error:', JSON.stringify({ error: errInfo.error, operationType, path }));
+  } else {
+    console.error('Firestore Error:', JSON.stringify(errInfo));
+  }
+  throw new Error(JSON.stringify(isProdBuild ? { error: errInfo.error, operationType, path } : errInfo));
 }
 
 export async function testConnection(): Promise<boolean> {
